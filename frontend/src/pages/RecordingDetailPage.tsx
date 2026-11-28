@@ -4,11 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CalendarDays,
-  Clock3,
+  Copy,
   Download,
+  FileArchive,
   FileAudio,
   FileVideo,
+  Info,
   RefreshCw,
+  Users,
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -17,11 +20,34 @@ import {
   formatRecordingDuration,
   formatRecordingSize,
   recordingDate,
+  recordingDetailPath,
   recordingMediaFile,
   recordingPreviewFile,
   safeRecordingUrl,
 } from "../recordingPresentation";
 import "./recordings.css";
+import "./recording-detail.css";
+
+const recordingMaterials = [
+  {
+    type: "tracks_archive",
+    label: "Архив дорожек",
+    format: "ZIP",
+    Icon: FileArchive,
+  },
+  {
+    type: "final_mp4",
+    label: "Видеозапись",
+    format: "MP4",
+    Icon: FileVideo,
+  },
+  {
+    type: "final_audio",
+    label: "Аудиозапись",
+    format: "MP4",
+    Icon: FileAudio,
+  },
+] as const;
 
 /** RecordingDetailPage открывает приватную запись только в контексте указанной встречи.
  * Идентификатор записи сам по себе не даёт права доступа: все материалы подтверждает API.
@@ -84,6 +110,9 @@ function RecordingDetailContent({
   const [mediaFailed, setMediaFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [mediaRevision, setMediaRevision] = useState(0);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">(
+    "idle",
+  );
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -124,6 +153,19 @@ function RecordingDetailContent({
     refetchOnReconnect: false,
   });
   const backPath = `/recordings?${new URLSearchParams({ conference: conferenceId })}`;
+  const shareUrl = new URL(
+    recordingDetailPath(conferenceId, recordingId),
+    window.location.origin,
+  ).href;
+
+  async function copyRecordingLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      if (mounted.current) setCopyState("copied");
+    } catch {
+      if (mounted.current) setCopyState("manual");
+    }
+  }
 
   /** refresh проверяет доступ заново и получает свежие серверные ссылки после ошибки воспроизведения.
    * Автоматических повторов и циклического продления ссылок нет; повторное нажатие блокируется до ответа.
@@ -156,8 +198,7 @@ function RecordingDetailContent({
 
   const backLink = (
     <Link className="recordings-back" to={backPath}>
-      <ArrowLeft size={18} aria-hidden="true" />
-      Назад к записям
+      <ArrowLeft size={18} aria-hidden="true" />К списку записей
     </Link>
   );
   if (
@@ -196,71 +237,128 @@ function RecordingDetailContent({
 
   const meeting = conference.data.item;
   const item = recording.data.item;
+  const tracks = item.mode === "individual_tracks";
+  const ready = item.status === "ready";
+  const files = item.files ?? [];
   const media =
     item.mode === "audio_only"
-      ? item.files.find(
+      ? files.find(
           (file) =>
             file.fileType === "final_audio" && safeRecordingUrl(file.url),
         )
       : recordingMediaFile(item);
   const mediaUrl = safeRecordingUrl(media?.url);
   const previewUrl = safeRecordingUrl(recordingPreviewFile(item)?.url);
-  const playable = item.status === "ready" && !!mediaUrl;
-  const audioOnly = media?.fileType === "final_audio";
+  const playable = ready && !!mediaUrl;
+  const audioOnly =
+    item.mode === "audio_only" || media?.fileType === "final_audio";
+  const materials = ready
+    ? recordingMaterials.flatMap((material) => {
+        const file = files.find(
+          (candidate) =>
+            candidate.fileType === material.type &&
+            safeRecordingUrl(candidate.url),
+        );
+        const url = safeRecordingUrl(file?.url);
+        return url
+          ? [
+              {
+                ...material,
+                url,
+                sizeBytes: file?.sizeBytes,
+                label:
+                  tracks && material.type === "final_audio"
+                    ? "Общий аудиомикс"
+                    : material.label,
+              },
+            ]
+          : [];
+      })
+    : [];
+  const archive = materials.find(
+    (material) => material.type === "tracks_archive",
+  );
   const meetingHistory =
     history.isSuccess && history.data.item.conference.id === conferenceId
       ? history.data.item
       : undefined;
+  const participantCount =
+    meetingHistory?.participantCount ?? meeting.participantCount;
+  const isTracksCover = tracks && ready && (playable || !!archive);
+  const unavailable = !isTracksCover && (!playable || mediaFailed);
+  const fileSize = archive ? archive.sizeBytes : media?.sizeBytes;
 
   return (
     <div className="recordings-page recording-detail-page">
       {backLink}
       <header className="recordings-heading recording-detail-heading">
-        <div>
-          <h1>{meeting.title || "Запись встречи"}</h1>
-          <p className="recordings-meta">
+        <p className="recording-detail-kind">
+          {tracks
+            ? "Дорожки участников"
+            : audioOnly
+              ? "Аудиозапись"
+              : "Видеозапись"}
+        </p>
+        <h1>{meeting.title || "Запись встречи"}</h1>
+        <p className="recordings-meta">
+          <span>
+            <CalendarDays size={15} aria-hidden="true" />
+            {recordingDate(item)}
+          </span>
+          {typeof participantCount === "number" && (
             <span>
-              <CalendarDays size={15} aria-hidden="true" />
-              {recordingDate(item)}
+              <Users size={15} aria-hidden="true" />
+              Участников: {participantCount}
             </span>
-            <span>
-              <Clock3 size={15} aria-hidden="true" />
-              {formatRecordingDuration(item.durationSec)}
-            </span>
-          </p>
-        </div>
-        {playable && (
-          <a
-            className="button button-primary"
-            href={mediaUrl}
-            download
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Download size={17} aria-hidden="true" />
-            Скачать запись
-          </a>
-        )}
+          )}
+        </p>
       </header>
       <div className="recording-detail-layout">
         <div className="recording-detail-main">
           <div
-            className={`recording-detail-player${audioOnly ? " recording-detail-player-audio" : ""}${!playable || mediaFailed ? " recording-detail-player-unavailable" : ""}`}
+            className={`recording-detail-player${unavailable ? " recording-detail-player-unavailable" : ""}`}
           >
+            {isTracksCover && (
+              <div className="recording-detail-cover recording-detail-cover-tracks">
+                <div className="recording-detail-track-art" aria-hidden="true">
+                  {[0, 1, 2].map((track) => (
+                    <span key={track} />
+                  ))}
+                </div>
+                <div className="recording-detail-cover-caption">
+                  <strong>Отдельная дорожка каждого участника</strong>
+                  {archive && <p>Скачайте архив в разделе «Материалы».</p>}
+                </div>
+              </div>
+            )}
             {playable && !mediaFailed ? (
               audioOnly ? (
-                <div className="recording-detail-audio">
-                  <FileAudio size={48} aria-hidden="true" />
-                  <p>Аудиозапись встречи</p>
-                  <audio
-                    key={mediaRevision}
-                    aria-label="Аудиозапись встречи"
-                    controls
-                    preload="metadata"
-                    src={mediaUrl}
-                    onError={() => setMediaFailed(true)}
-                  />
-                </div>
+                <>
+                  {!isTracksCover && (
+                    <div className="recording-detail-cover recording-detail-cover-audio">
+                      <div
+                        className="recording-detail-wave"
+                        aria-hidden="true"
+                      />
+                      <FileAudio size={40} aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="recording-detail-audio-controls">
+                    <span>
+                      {tracks ? "Общий аудиомикс" : "Аудиозапись встречи"}
+                    </span>
+                    <audio
+                      key={mediaRevision}
+                      aria-label={
+                        tracks ? "Общий аудиомикс" : "Аудиозапись встречи"
+                      }
+                      controls
+                      preload="metadata"
+                      src={mediaUrl}
+                      onError={() => setMediaFailed(true)}
+                    />
+                  </div>
+                </>
               ) : (
                 <video
                   key={mediaRevision}
@@ -274,25 +372,35 @@ function RecordingDetailContent({
                 />
               )
             ) : (
-              <div className="recordings-empty recording-detail-unavailable">
-                <FileVideo size={40} aria-hidden="true" />
-                <h2>Запись пока недоступна</h2>
-                <p>
-                  {mediaFailed
-                    ? "Не удалось воспроизвести запись. Обновите ссылку и попробуйте снова."
-                    : "Не удалось открыть материалы записи. Попробуйте обновить страницу позже."}
-                </p>
-                <Button
-                  variant="secondary"
-                  busy={refreshing}
-                  onClick={() => void refresh()}
-                >
-                  <RefreshCw size={16} aria-hidden="true" />
-                  {mediaFailed ? "Обновить ссылку" : "Обновить запись"}
-                </Button>
-              </div>
+              (unavailable || mediaFailed) && (
+                <div className="recordings-empty recording-detail-unavailable">
+                  <FileVideo size={40} aria-hidden="true" />
+                  <h2>
+                    {mediaFailed
+                      ? "Не удалось воспроизвести запись"
+                      : "Запись пока недоступна"}
+                  </h2>
+                  <p>
+                    {mediaFailed
+                      ? "Обновите ссылку и попробуйте снова."
+                      : "Не удалось открыть материалы записи. Попробуйте обновить страницу позже."}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    busy={refreshing}
+                    onClick={() => void refresh()}
+                  >
+                    <RefreshCw size={16} aria-hidden="true" />
+                    {mediaFailed ? "Обновить ссылку" : "Обновить запись"}
+                  </Button>
+                </div>
+              )
             )}
           </div>
+          <p className="recording-detail-access">
+            <Info size={16} aria-hidden="true" />
+            Ссылка откроется у пользователей с доступом к записи.
+          </p>
         </div>
         <aside className="recording-detail-sidebar">
           <section
@@ -309,10 +417,10 @@ function RecordingDetailContent({
                 <dt>Длительность записи</dt>
                 <dd>{formatRecordingDuration(item.durationSec)}</dd>
               </div>
-              {media && (
+              {fileSize !== undefined && (
                 <div>
-                  <dt>Размер файла</dt>
-                  <dd>{formatRecordingSize(media.sizeBytes)}</dd>
+                  <dt>{archive ? "Размер архива" : "Размер файла"}</dt>
+                  <dd>{formatRecordingSize(fileSize)}</dd>
                 </div>
               )}
               {meetingHistory?.owner.displayName && (
@@ -321,14 +429,72 @@ function RecordingDetailContent({
                   <dd>{meetingHistory.owner.displayName}</dd>
                 </div>
               )}
-              {meetingHistory && (
+              {typeof participantCount === "number" && (
                 <div>
                   <dt>Участники встречи</dt>
-                  <dd>{meetingHistory.participantCount}</dd>
+                  <dd>{participantCount}</dd>
                 </div>
               )}
             </dl>
+            <div className="recording-detail-share">
+              <Button
+                variant="secondary"
+                onClick={() => void copyRecordingLink()}
+              >
+                <Copy size={16} aria-hidden="true" />
+                Копировать ссылку
+              </Button>
+              <span role="status" className="recording-detail-copy-status">
+                {copyState === "copied" && "Ссылка скопирована"}
+              </span>
+              {copyState === "manual" && (
+                <label>
+                  Скопируйте ссылку вручную
+                  <input
+                    value={shareUrl}
+                    readOnly
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                </label>
+              )}
+            </div>
           </section>
+          {materials.length > 0 && (
+            <section className="recording-detail-section">
+              <h2>Материалы</h2>
+              <ul className="recording-detail-materials">
+                {materials.map(
+                  ({ type, label, format, Icon, sizeBytes, url }) => (
+                    <li key={type}>
+                      <span className="recording-detail-material-icon">
+                        <Icon size={20} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <strong>{label}</strong>
+                        <small>
+                          {format}
+                          {sizeBytes === undefined
+                            ? ""
+                            : ` · ${formatRecordingSize(sizeBytes)}`}
+                        </small>
+                      </div>
+                      <a
+                        className="icon-button"
+                        aria-label={`Скачать: ${label}`}
+                        title={`Скачать: ${label}`}
+                        href={url}
+                        download
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        <Download size={20} aria-hidden="true" />
+                      </a>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          )}
         </aside>
       </div>
     </div>

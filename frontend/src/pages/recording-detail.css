@@ -1,0 +1,323 @@
+.recordings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  color: var(--link);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.recording-detail-heading {
+  margin-bottom: 20px;
+}
+.recording-detail-heading h1 {
+  margin: 4px 0 0;
+  font-size: var(--text-title);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.recording-detail-kind {
+  margin: 0;
+  color: var(--primary);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+
+.recording-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.recording-detail-main,
+.recording-detail-sidebar {
+  min-width: 0;
+}
+.recording-detail-player {
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--room-surface);
+}
+.recording-detail-player > video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+}
+.recording-detail-player-unavailable {
+  background: transparent;
+}
+.recording-detail-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  aspect-ratio: 16 / 10;
+  padding: 24px;
+  isolation: isolate;
+  color: var(--room-text);
+  background: var(--room-surface);
+}
+.recording-detail-cover-tracks {
+  background: var(--room-bg);
+}
+.recording-detail-cover-caption {
+  min-width: 0;
+  max-width: 20rem;
+  text-align: center;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.recording-detail-cover-caption strong {
+  font-size: var(--text-lg);
+}
+.recording-detail-cover-caption p {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  color: var(--room-muted);
+}
+.recording-detail-track-art {
+  position: absolute;
+  z-index: -1;
+  inset: 18% 7%;
+  display: grid;
+  gap: 8px;
+  opacity: 0.6;
+}
+.recording-detail-track-art span {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--room-surface-raised);
+}
+.recording-detail-track-art span::after,
+.recording-detail-wave {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--room-muted) 0 3px,
+    transparent 3px 8px
+  );
+  clip-path: polygon(
+    0 42%,
+    8% 36%,
+    14% 17%,
+    23% 35%,
+    30% 12%,
+    38% 25%,
+    46% 8%,
+    53% 31%,
+    60% 20%,
+    65% 39%,
+    73% 11%,
+    82% 32%,
+    87% 23%,
+    96% 39%,
+    100% 46%,
+    100% 57%,
+    95% 64%,
+    89% 79%,
+    82% 68%,
+    73% 90%,
+    66% 68%,
+    61% 84%,
+    53% 74%,
+    46% 91%,
+    38% 68%,
+    31% 83%,
+    23% 65%,
+    14% 82%,
+    8% 59%,
+    0 56%
+  );
+}
+.recording-detail-track-art span::after {
+  content: "";
+  display: block;
+  width: 88%;
+  height: 100%;
+  margin-inline: auto;
+  opacity: 0.28;
+}
+.recording-detail-track-art span:nth-child(2)::after {
+  transform: scaleY(0.7);
+}
+.recording-detail-track-art span:nth-child(3)::after {
+  transform: scaleX(-1);
+}
+.recording-detail-cover-audio {
+  background: var(--room-surface-raised);
+}
+.recording-detail-wave {
+  position: absolute;
+  z-index: -1;
+  inset: 25% 7%;
+  opacity: 0.23;
+}
+.recording-detail-cover-audio > svg {
+  box-sizing: content-box;
+  padding: 15px;
+  border: 1px solid var(--room-border);
+  border-radius: 50%;
+  background: var(--room-surface);
+}
+.recording-detail-audio-controls {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--room-muted);
+  font-size: var(--text-xs);
+  color-scheme: dark;
+}
+.recording-detail-audio-controls audio {
+  min-width: 0;
+  width: 100%;
+}
+.recording-detail-access {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+.recording-detail-access > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.recording-detail-sidebar {
+  display: grid;
+  gap: 14px;
+}
+.recording-detail-section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+.recording-detail-section h2 {
+  margin: 0 0 10px;
+  font-size: calc(16px * var(--text-scale));
+}
+.recording-detail-info,
+.recording-detail-materials {
+  margin: 0;
+}
+.recording-detail-info > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.recording-detail-info > div + div,
+.recording-detail-materials > li + li {
+  border-top: 1px solid var(--border);
+}
+.recording-detail-info dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.recording-detail-info dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.recording-detail-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.recording-detail-share > .button {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+}
+.recording-detail-copy-status,
+.recording-detail-share label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.recording-detail-copy-status:empty {
+  position: absolute;
+}
+.recording-detail-share label {
+  width: 100%;
+}
+.recording-detail-share input {
+  width: 100%;
+  margin-top: 4px;
+}
+.recording-detail-materials {
+  padding: 0;
+  list-style: none;
+}
+.recording-detail-materials > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  font-size: var(--text-sm);
+}
+.recording-detail-material-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.recording-detail-materials strong,
+.recording-detail-materials small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.recording-detail-materials small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.recording-detail-materials .icon-button {
+  color: var(--primary);
+}
+.recording-detail-unavailable {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+html[data-large-text="true"] .recording-detail-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .recording-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+@media (max-width: 767px) {
+  .recording-detail-heading {
+    margin-bottom: 16px;
+  }
+  .recording-detail-heading h1 {
+    font-size: calc(23px * var(--text-scale));
+  }
+  .recording-detail-cover {
+    aspect-ratio: 16 / 11;
+  }
+  .recording-detail-player > video {
+    aspect-ratio: 16 / 11;
+  }
+  .recording-detail-audio-controls {
+    padding: 10px 12px;
+  }
+}

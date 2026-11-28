@@ -5,9 +5,13 @@ import {
   CalendarDays,
   Clapperboard,
   FileArchive,
+  FolderOpen,
+  Mic,
   Play,
   Search,
+  Trash2,
   Users,
+  Video,
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -21,7 +25,6 @@ import type {
 } from "../types";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import { FilterSelect } from "../components/FilterSelect";
-import { RecordingActions } from "../components/RecordingActions";
 import { DeleteRecordingDialog } from "../components/DeleteRecordingDialog";
 import {
   formatRecordingDuration,
@@ -63,16 +66,19 @@ export function RecordingCard({
   const audioOnly = record.mode === "audio_only";
   const tracks = record.mode === "individual_tracks";
   const modeLabel = tracks
-    ? "Аудиомикс и дорожки"
+    ? "Дорожки участников"
     : audioOnly
       ? "Аудиозапись"
       : "Видеозапись";
+  const ModeIcon = tracks ? Users : audioOnly ? Mic : Video;
+  const ViewIcon = tracks ? FolderOpen : Play;
+  const viewLabel = tracks ? "Материалы" : audioOnly ? "Слушать" : "Смотреть";
   return (
     <article className="recordings-row" data-testid="recordings-row">
       <Link
         to={path}
         className={`recordings-thumbnail${hasPreview ? "" : " recordings-thumbnail-placeholder"}${audioOnly ? " recordings-thumbnail-audio" : ""}${tracks ? " recordings-thumbnail-tracks" : ""}`}
-        aria-label={`Смотреть запись: ${conference.title}`}
+        aria-label={`Открыть запись: ${conference.title}`}
       >
         {hasPreview ? (
           <img
@@ -83,7 +89,6 @@ export function RecordingCard({
           />
         ) : (
           <>
-            <span className="recordings-thumbnail-label">{modeLabel}</span>
             {audioOnly ? (
               <span className="recordings-thumbnail-wave" aria-hidden="true">
                 {Array.from({ length: 19 }, (_, index) => (
@@ -124,30 +129,39 @@ export function RecordingCard({
             )}
           </>
         )}
-        {record.durationSec !== undefined && (
+        {!hasPreview && (
+          <span className="recordings-thumbnail-icon" aria-hidden="true">
+            <ModeIcon size={16} />
+          </span>
+        )}
+        {record.durationSec != null && (
           <span className="recordings-thumbnail-duration">
             {formatRecordingDuration(record.durationSec)}
           </span>
         )}
       </Link>
       <div className="recordings-row-info">
+        <p className="recordings-kind">
+          <ModeIcon size={13} aria-hidden="true" />
+          {modeLabel}
+        </p>
         <Link to={path} className="recordings-row-title">
           {conference.title}
         </Link>
         <p className="recordings-meta">
           <span>{recordingDate(record)}</span>
-          <span aria-hidden="true">·</span>
-          <span>{modeLabel}</span>
-        </p>
-        <p className="recordings-meta">
           {history && (
-            <span>
-              <Users size={13} aria-hidden="true" />
-              {history.participantCount} участников встречи
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span>Участники: {history.participantCount}</span>
+            </>
           )}
-          {history && <span aria-hidden="true">·</span>}
-          <span>{formatRecordingSize(file?.sizeBytes)}</span>
+          {file?.sizeBytes != null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{formatRecordingSize(file.sizeBytes)}</span>
+            </>
+          )}
         </p>
         {history?.owner.displayName && (
           <p className="recordings-row-owner">
@@ -156,15 +170,21 @@ export function RecordingCard({
         )}
       </div>
       <div className="recordings-row-actions">
-        <Link to={path} className="button button-primary recordings-watch">
-          <Play size={15} aria-hidden="true" /> Смотреть
+        <Link to={path} className="button recordings-watch">
+          <ViewIcon size={16} aria-hidden="true" /> {viewLabel}
         </Link>
-        <RecordingActions
-          title={conference.title}
-          path={path}
-          downloadUrl={file?.url}
-          onDelete={canDelete ? () => setConfirmDelete(true) : undefined}
-        />
+        {canDelete && (
+          <button
+            type="button"
+            className="icon-button recordings-delete-button"
+            aria-label={`Удалить запись: ${conference.title}`}
+            aria-haspopup="dialog"
+            title="Удалить запись"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 size={18} aria-hidden="true" />
+          </button>
+        )}
       </div>
       {confirmDelete && canDelete && (
         <DeleteRecordingDialog
@@ -310,6 +330,7 @@ export function RecordingsPage() {
               }}
             >
               {label}
+              {value === "active" && <span aria-hidden="true" />}
             </button>
           ))}
         </div>
@@ -361,12 +382,8 @@ export function RecordingsPage() {
             </select>
           </label>
         </div>
-        <div className="recordings-selection-footer">
-          <p className="recordings-selection-note">
-            Поиск выполняется по загруженным встречам. Записи загружаются только
-            для выбранной встречи.
-          </p>
-          {conferences.hasNextPage && (
+        {conferences.hasNextPage && (
+          <div className="recordings-selection-footer">
             <Button
               variant="outline"
               busy={conferences.isFetchingNextPage}
@@ -374,8 +391,8 @@ export function RecordingsPage() {
             >
               Ещё встречи
             </Button>
-          )}
-        </div>
+          </div>
+        )}
         {search && !visibleConferences.length && (
           <p className="recordings-selection-note" role="status">
             В загруженных встречах совпадений нет.
