@@ -69,7 +69,6 @@ select:focus-visible {
     .folders-heading h1,
     .calendar-page h1,
     .home-intro-title,
-    .recordings-heading h1,
     .conference-heading h1
   ) {
   text-decoration: underline;

@@ -4,12 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CalendarDays,
-  Copy,
   Download,
   FileArchive,
   FileAudio,
   FileVideo,
-  Info,
   RefreshCw,
   Users,
 } from "lucide-react";
@@ -20,7 +18,6 @@ import {
   formatRecordingDuration,
   formatRecordingSize,
   recordingDate,
-  recordingDetailPath,
   recordingMediaFile,
   recordingPreviewFile,
   safeRecordingUrl,
@@ -110,9 +107,6 @@ function RecordingDetailContent({
   const [mediaFailed, setMediaFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [mediaRevision, setMediaRevision] = useState(0);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">(
-    "idle",
-  );
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -153,19 +147,6 @@ function RecordingDetailContent({
     refetchOnReconnect: false,
   });
   const backPath = `/recordings?${new URLSearchParams({ conference: conferenceId })}`;
-  const shareUrl = new URL(
-    recordingDetailPath(conferenceId, recordingId),
-    window.location.origin,
-  ).href;
-
-  async function copyRecordingLink() {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      if (mounted.current) setCopyState("copied");
-    } catch {
-      if (mounted.current) setCopyState("manual");
-    }
-  }
 
   /** refresh проверяет доступ заново и получает свежие серверные ссылки после ошибки воспроизведения.
    * Автоматических повторов и циклического продления ссылок нет; повторное нажатие блокируется до ответа.
@@ -397,10 +378,6 @@ function RecordingDetailContent({
               )
             )}
           </div>
-          <p className="recording-detail-access">
-            <Info size={16} aria-hidden="true" />
-            Ссылка откроется у пользователей с доступом к записи.
-          </p>
         </div>
         <aside className="recording-detail-sidebar">
           <section
@@ -436,28 +413,6 @@ function RecordingDetailContent({
                 </div>
               )}
             </dl>
-            <div className="recording-detail-share">
-              <Button
-                variant="secondary"
-                onClick={() => void copyRecordingLink()}
-              >
-                <Copy size={16} aria-hidden="true" />
-                Копировать ссылку
-              </Button>
-              <span role="status" className="recording-detail-copy-status">
-                {copyState === "copied" && "Ссылка скопирована"}
-              </span>
-              {copyState === "manual" && (
-                <label>
-                  Скопируйте ссылку вручную
-                  <input
-                    value={shareUrl}
-                    readOnly
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                </label>
-              )}
-            </div>
           </section>
           {materials.length > 0 && (
             <section className="recording-detail-section">

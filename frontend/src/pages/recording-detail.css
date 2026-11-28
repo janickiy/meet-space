@@ -173,20 +173,6 @@
   min-width: 0;
   width: 100%;
 }
-.recording-detail-access {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.55;
-}
-.recording-detail-access > svg {
-  flex: none;
-  margin-top: 1px;
-}
-
 .recording-detail-sidebar {
   display: grid;
   gap: 14px;
@@ -227,33 +213,6 @@
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
-}
-.recording-detail-share {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.recording-detail-share > .button {
-  min-height: 44px;
-  padding: 6px 10px;
-  font-size: var(--text-xs);
-}
-.recording-detail-copy-status,
-.recording-detail-share label {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.recording-detail-copy-status:empty {
-  position: absolute;
-}
-.recording-detail-share label {
-  width: 100%;
-}
-.recording-detail-share input {
-  width: 100%;
-  margin-top: 4px;
 }
 .recording-detail-materials {
   padding: 0;
