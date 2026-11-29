@@ -88,6 +88,8 @@ type Repository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Edit(context.Context, string, string, string, string) (domain.Message, error)
+	// SetReaction saves or clears the account's reaction and returns its scoped summary.
+	SetReaction(ctx context.Context, userID, scopeID, messageID, emoji string) ([]domain.MessageReaction, error)
 	// Delete удаляет запрошенное сообщение чата с учётом области видимости вызывающей стороны и
 	// правил жизненного цикла ресурса.
 	//
@@ -373,6 +375,8 @@ type Events interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Broadcast(context.Context, realtime.Envelope) error
+	// BroadcastMessageReactionsUpdated invalidates a message for viewers of the configured scope.
+	BroadcastMessageReactionsUpdated(ctx context.Context, scopeID, messageID string) error
 	// SendToParticipant публикует доверенное событие для физических сеансов выбранного
 	// авторизованного участника.
 	//
@@ -511,6 +515,27 @@ func (s *Service) Edit(ctx context.Context, user, conference, id string, request
 	return message, err
 }
 
+// SetReaction sets the account's reaction or clears it when emoji is nil.
+func (s *Service) SetReaction(ctx context.Context, userID, scopeID, messageID string, emoji *string) ([]domain.MessageReaction, error) {
+	var value string
+	if emoji != nil {
+		value = *emoji
+		if !domain.AllowedMessageReaction(value) {
+			return nil, apperrors.New(apperrors.ErrInvalidInput, "unsupported message reaction")
+		}
+	}
+	items, err := s.repo.SetReaction(ctx, userID, scopeID, messageID, value)
+	if err != nil {
+		return nil, err
+	}
+	if s.events != nil {
+		if err := s.events.BroadcastMessageReactionsUpdated(ctx, scopeID, messageID); err != nil {
+			slog.Warn("chat reaction realtime delivery deferred to client refresh", "scope_id", scopeID)
+		}
+	}
+	return items, nil
+}
+
 // Delete удаляет запрошенное сообщение чата с учётом области видимости вызывающей стороны и
 // правил жизненного цикла ресурса.
 //
@@ -541,6 +566,7 @@ func (s *Service) Delete(ctx context.Context, user, conference, id string) (doma
 //   - message: Сохраненное или отправленное сообщение в чате.
 func (s *Service) publish(ctx context.Context, kind string, message domain.Message) {
 	if s.events != nil {
+		message.Reactions = nil // Reaction selections are specific to each viewer.
 		if err := s.events.Broadcast(ctx, realtime.Event(kind, message.ConferenceID, message)); err != nil {
 			slog.Warn("chat realtime delivery deferred to client refresh", "conference_id", message.ConferenceID, "event_type", kind)
 		}

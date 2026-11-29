@@ -8,6 +8,14 @@
 
 package realtime
 
+const MessageReactionsUpdated = "chat.message.reactions.updated"
+
+// MessageReactionsUpdate identifies a message whose reaction summary should be fetched again.
+type MessageReactionsUpdate struct {
+	ConversationID string `json:"conversationId,omitempty"`
+	MessageID      string `json:"messageId"`
+}
+
 // AllowedReaction проверяет, относится ли реакция к фиксированному набору реакций,
 // поддерживаемых протоколом.
 //
@@ -32,7 +40,7 @@ func AllowedReaction(emoji string) bool {
 //     ли успешное изменение ее условного состояния.
 func LowPriorityEvent(kind string) bool {
 	switch kind {
-	case "reaction.created", "chat.message.created", "chat.message.updated", "chat.message.deleted", "chat.read.updated":
+	case "reaction.created", "chat.message.created", "chat.message.updated", "chat.message.deleted", "chat.read.updated", MessageReactionsUpdated:
 		return true
 	default:
 		return false

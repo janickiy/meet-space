@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -20,10 +18,7 @@ import (
 
 func TestProfileBioMigrationPreservesExistingAccounts(t *testing.T) {
 	db := auditDatabase(t, 0)
-	dir := copyTableMigrations(t)
-	if err := os.Remove(filepath.Join(dir, "000105_user_profile_bio.up.sql")); err != nil {
-		t.Fatal(err)
-	}
+	dir := copyTableMigrations(t, 104)
 	if err := RunMigrations(db, dir); err != nil {
 		t.Fatal(err)
 	}

@@ -1,3 +1,5 @@
+import type { QUICK_REACTION_EMOJIS } from "./emoji";
+
 /**
  * User описывает публичные сведения учётной записи без пароля.
  *
@@ -461,6 +463,16 @@ export interface ChatMessage {
   call?: DirectCallHistory;
   /** Серверная подпись автора пересланного сообщения без приватной ссылки на источник. */
   forwardedFrom?: { senderName: string };
+  reactions?: MessageReaction[];
+}
+
+export type MessageReactionEmoji =
+  (typeof QUICK_REACTION_EMOJIS)[number]["emoji"];
+
+export interface MessageReaction {
+  emoji: MessageReactionEmoji;
+  count: number;
+  selected: boolean;
 }
 
 export type DirectCallStatus =

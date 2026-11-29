@@ -125,7 +125,7 @@ func (r *PersonalRepository) ConversationMaterials(ctx context.Context, user, id
 		if err := repo.messageQuery(tx).Where("conversation_messages.conversation_id=? AND conversation_messages.id IN ? AND conversation_messages.sequence>? AND conversation_messages.deleted_at IS NULL", id, ids, cutoff).Find(&messages).Error; err != nil {
 			return err
 		}
-		if err := repo.decorateMessages(tx, messages, cutoff); err != nil {
+		if err := repo.decorateMessagesForViewer(tx, messages, user, cutoff); err != nil {
 			return err
 		}
 		byID := make(map[string]chat.Message, len(messages))

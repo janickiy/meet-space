@@ -646,6 +646,11 @@ func (h *Hub) Broadcast(ctx context.Context, event domain.Envelope) error {
 	return h.store.Publish(ctx, domain.Bus{Kind: "event", ConferenceID: event.ConferenceID, Event: &event})
 }
 
+// BroadcastMessageReactionsUpdated invalidates a message in its conference room.
+func (h *Hub) BroadcastMessageReactionsUpdated(ctx context.Context, conferenceID, messageID string) error {
+	return h.Broadcast(ctx, domain.Event(domain.MessageReactionsUpdated, conferenceID, domain.MessageReactionsUpdate{MessageID: messageID}))
+}
+
 // SendToParticipant публикует доверенное событие для физических сеансов выбранного
 // авторизованного участника.
 //

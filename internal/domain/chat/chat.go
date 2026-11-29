@@ -59,6 +59,25 @@ type Message struct {
 	Call                *CallHistory   `json:"call,omitempty" gorm:"-"`
 	ForwardedSenderName *string        `json:"-"`
 	ForwardedFrom       *ForwardedFrom `json:"forwardedFrom,omitempty" gorm:"-"`
+
+	Reactions []MessageReaction `json:"reactions,omitempty" gorm:"-"`
+}
+
+// MessageReaction contains the aggregate and the requesting account's selection.
+type MessageReaction struct {
+	Emoji    string `json:"emoji"`
+	Count    int    `json:"count"`
+	Selected bool   `json:"selected"`
+}
+
+// AllowedMessageReaction checks the emoji supported for persistent chat messages.
+func AllowedMessageReaction(emoji string) bool {
+	switch emoji {
+	case "👍", "❤️", "😂", "😮", "😢", "🙏":
+		return true
+	default:
+		return false
+	}
 }
 
 // ForwardedFrom is a name snapshot, without private source-chat identifiers.

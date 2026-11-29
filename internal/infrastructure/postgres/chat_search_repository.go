@@ -87,7 +87,7 @@ func (r *ChatRepository) SearchMessagePage(ctx context.Context, userID, scopeID,
 			page.Items = page.Items[:limit]
 			page.NextCursor = chatCursor(scopeID, page.Items[len(page.Items)-1].Sequence)
 		}
-		if err := r.decorateMessages(tx, page.Items, cutoff); err != nil {
+		if err := r.decorateMessagesForViewer(tx, page.Items, userID, cutoff); err != nil {
 			return err
 		}
 		if err := r.markImportant(tx, userID, scopeID, page.Items); err != nil {
@@ -147,7 +147,7 @@ func (r *ChatRepository) ChatMessageContext(ctx context.Context, userID, scopeID
 			page.Items = append(page.Items, older[i])
 		}
 		page.Items = append(page.Items, newer...)
-		if err := r.decorateMessages(tx, page.Items, cutoff); err != nil {
+		if err := r.decorateMessagesForViewer(tx, page.Items, userID, cutoff); err != nil {
 			return err
 		}
 		if err := r.markImportant(tx, userID, scopeID, page.Items); err != nil {

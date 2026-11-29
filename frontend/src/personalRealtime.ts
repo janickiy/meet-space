@@ -121,6 +121,7 @@ export interface PersonalEvent {
   type: string;
   data: {
     conversationId?: string;
+    messageId?: string;
     type?: string;
     message?: ChatMessage;
     userId?: string;
@@ -143,6 +144,13 @@ export function acceptPersonalEvent(
   } catch {
     return null;
   }
+  if (event?.type === "chat.message.reactions.updated")
+    return typeof event.data?.conversationId === "string" &&
+      !!event.data.conversationId &&
+      typeof event.data.messageId === "string" &&
+      !!event.data.messageId
+      ? event
+      : null;
   if (
     !event ||
     ![
@@ -322,6 +330,12 @@ export function usePersonalRealtime(userId?: string) {
           const event = acceptPersonalEvent(data, seen);
           if (!event) return;
           const id = event.data.conversationId!;
+          if (event.type === "chat.message.reactions.updated") {
+            void client.invalidateQueries({
+              queryKey: ["personal-chat", id, userId],
+            });
+            return;
+          }
           if (event.type === "conversation.pins.updated") {
             void client.resetQueries({
               queryKey: ["personal-chat-pins", id, userId],

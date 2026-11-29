@@ -131,6 +131,9 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 	if json.Unmarshal(data, &event) != nil {
 		return nil
 	}
+	if event.Type == domain.MessageReactionsUpdated {
+		return h.deliverMessageReactionsUpdated(ctx, user, event, write)
+	}
 	if !strings.HasPrefix(event.Type, "message.") && !strings.HasPrefix(event.Type, "conversation.") {
 		return write(data)
 	}
@@ -255,4 +258,33 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 		return write(data)
 	}
 	return nil
+}
+
+func (h *UserHandler) deliverMessageReactionsUpdated(ctx context.Context, user string, event domain.Envelope, write func([]byte) error) error {
+	guard, ok := h.accounts.(conversationMessageDeliveryGuard)
+	var payload domain.MessageReactionsUpdate
+	if !ok || event.ConferenceID != "" || json.Unmarshal(event.Data, &payload) != nil {
+		return nil
+	}
+	conversationID, err := chat.UUID(payload.ConversationID)
+	if err != nil || conversationID != payload.ConversationID {
+		return nil
+	}
+	messageID, err := chat.UUID(payload.MessageID)
+	if err != nil || messageID != payload.MessageID {
+		return nil
+	}
+	_, err = guard.WithConversationMessageDelivery(ctx, conversationID, user, messageID, func(bool, int64) error {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		event.Data = raw
+		outbound, err := json.Marshal(event)
+		if err != nil {
+			return err
+		}
+		return write(outbound)
+	})
+	return err
 }

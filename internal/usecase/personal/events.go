@@ -95,6 +95,14 @@ func (e *Events) Broadcast(ctx context.Context, event realtime.Envelope) error {
 	return e.PublishConversation(ctx, m.ConversationID, strings.TrimPrefix(event.Type, "chat."), map[string]any{"conversationId": m.ConversationID, "type": kind, "message": m})
 }
 
+// BroadcastMessageReactionsUpdated invalidates a message for its conversation members.
+func (e *Events) BroadcastMessageReactionsUpdated(ctx context.Context, conversationID, messageID string) error {
+	return e.PublishConversation(ctx, conversationID, realtime.MessageReactionsUpdated, realtime.MessageReactionsUpdate{
+		ConversationID: conversationID,
+		MessageID:      messageID,
+	})
+}
+
 // PublishConversation публикует зафиксированное изменение в диалоге для авторизованных текущих
 // участников.
 //

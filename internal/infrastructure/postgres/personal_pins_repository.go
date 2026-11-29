@@ -91,7 +91,7 @@ func (r *PersonalRepository) ConversationPins(ctx context.Context, user, id, cur
 			page.Items = page.Items[:limit]
 			page.NextCursor = chatCursor(id, page.Items[len(page.Items)-1].Sequence)
 		}
-		return repo.decorateMessages(tx, page.Items, cutoff)
+		return repo.decorateMessagesForViewer(tx, page.Items, user, cutoff)
 	})
 	return page, err
 }

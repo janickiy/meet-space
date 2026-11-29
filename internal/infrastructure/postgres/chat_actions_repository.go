@@ -401,7 +401,7 @@ func (r *ChatRepository) ChatMaterials(ctx context.Context, userID, conferenceID
 		if err := q.Order("chat_messages.sequence DESC").Limit(limit + 1).Find(&messages).Error; err != nil {
 			return err
 		}
-		if err := r.decorateMessages(tx, messages); err != nil {
+		if err := r.decorateMessagesForViewer(tx, messages, userID, 0); err != nil {
 			return err
 		}
 		if err := r.markImportant(tx, userID, conferenceID, messages); err != nil {
@@ -480,7 +480,7 @@ func (r *ChatRepository) ChatPins(ctx context.Context, userID, conferenceID, cur
 			page.Items = page.Items[:limit]
 			page.NextCursor = chatCursor(conferenceID, page.Items[len(page.Items)-1].Sequence)
 		}
-		if err := r.decorateMessages(tx, page.Items); err != nil {
+		if err := r.decorateMessagesForViewer(tx, page.Items, userID, 0); err != nil {
 			return err
 		}
 		return r.markImportant(tx, userID, conferenceID, page.Items)

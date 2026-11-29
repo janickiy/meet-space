@@ -37,6 +37,8 @@ import type {
   CursorItems,
   ChatPage,
   ChatMessage,
+  MessageReaction,
+  MessageReactionEmoji,
   ChatReadState,
   ChatAttachment,
   ReactionEmoji,
@@ -1788,6 +1790,15 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
       request<Item<ChatMessage>>(
         `${base(id)}/messages/${encodeURIComponent(messageId)}`,
         { method: "DELETE", signal },
+      ),
+    reactToMessage: (
+      id: string,
+      messageId: string,
+      emoji: MessageReactionEmoji | null,
+    ) =>
+      request<Items<MessageReaction>>(
+        `${base(id)}/messages/${encodeURIComponent(messageId)}/reaction`,
+        { method: "PUT", body: { emoji } },
       ),
     chatRead: (id: string, signal?: AbortSignal) =>
       request<Item<ChatReadState>>(`${base(id)}/chat/read`, { signal }),

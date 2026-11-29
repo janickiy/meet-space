@@ -9,6 +9,7 @@
 package chatapp
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -133,6 +134,38 @@ func (h *Handler) Edit(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
+}
+
+// SetReaction replaces the account's reaction to a message or clears it with explicit null.
+func (h *Handler) SetReaction(c *gin.Context) {
+	id, ok := parameter(c, "id")
+	if !ok {
+		return
+	}
+	messageID, ok := parameter(c, "messageId")
+	if !ok {
+		return
+	}
+	var request struct {
+		Emoji json.RawMessage `json:"emoji"`
+	}
+	if !httpresponse.BindJSON(c, &request, false) {
+		return
+	}
+	var emoji *string
+	if json.Unmarshal(request.Emoji, &emoji) != nil {
+		httpresponse.Fail(c, apperrors.New(apperrors.ErrInvalidInput, "emoji must be a string or null"))
+		return
+	}
+	items, err := h.service.SetReaction(c.Request.Context(), httpmiddleware.UserID(c), id, messageID, emoji)
+	if err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	if items == nil {
+		items = []chat.MessageReaction{}
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "items": items})
 }
 
 // Delete удаляет запрошенное сообщение в чате с учётом прав вызывающей стороны

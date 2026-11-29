@@ -1,0 +1,45 @@
+.chat-message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 6px;
+}
+
+.chat-message-reaction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 36px;
+  min-height: 28px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-size: calc(12px * var(--text-scale));
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.chat-message-reaction[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.chat-message-reaction:not(:disabled):hover {
+  border-color: var(--primary);
+}
+
+.chat-message-reaction:disabled {
+  cursor: default;
+}
+
+.chat-reaction-emoji {
+  font-family:
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 14px;
+  line-height: 1;
+}

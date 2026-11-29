@@ -33,6 +33,7 @@ import { useAuth } from "../auth";
 import { useAppearance } from "../appearance";
 import { mergeChatPages, formatBytes } from "../collaboration";
 import { deleteChatMessages } from "../chatDeletion";
+import { QUICK_REACTION_EMOJIS } from "../emoji";
 import {
   chatDayKey,
   chatDayLabel,
@@ -44,6 +45,7 @@ import type {
   ChatAttachment,
   ChatMessage,
   ChatPage,
+  MessageReactionEmoji,
   Participant,
 } from "../types";
 import { AttachmentUploader } from "./AttachmentUploader";
@@ -60,6 +62,7 @@ import "./chat-design.css";
 import "./personal-messenger.css";
 import "./conference-messenger.css";
 import "./chat-selection.css";
+import "./message-reactions.css";
 
 function isAccessDenied(error: unknown) {
   return error instanceof ApiError && [403, 404].includes(error.status);
@@ -428,6 +431,39 @@ export function MessageThread({
     },
     onError: invalidateChangedMessage,
   });
+  const reaction = useMutation({
+    mutationFn: ({
+      messageId,
+      emoji,
+    }: {
+      key: readonly [string, string, string];
+      messageId: string;
+      emoji: MessageReactionEmoji | null;
+    }) => transport.reactToMessage(scopeId, messageId, emoji),
+    onSuccess: async ({ items }, { key, messageId }) => {
+      await client.cancelQueries({ queryKey: key });
+      client.setQueriesData<InfiniteData<ChatPage>>(
+        { queryKey: key },
+        (current) =>
+          current && {
+            ...current,
+            pages: current.pages.map((page) => ({
+              ...page,
+              items: page.items.map((message) =>
+                message.id === messageId && !message.deletedAt
+                  ? { ...message, reactions: items }
+                  : message,
+              ),
+            })),
+          },
+      );
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+  function react(messageId: string, emoji: MessageReactionEmoji | null) {
+    if (!user || readOnly || historyUnavailable || reaction.isPending) return;
+    reaction.mutate({ key: [historyKey, scopeId, user.id], messageId, emoji });
+  }
   const removeSelected = useMutation({
     mutationFn: async (ids: string[]) => {
       const controller = new AbortController();
@@ -1070,6 +1106,15 @@ export function MessageThread({
               const selectable = canSelectMessage(message);
               const selected = selectedMessages.has(message.id) && selectable;
               const pinned = personal && pinnedIds.has(message.id);
+              const reactions =
+                message.deletedAt || message.call
+                  ? []
+                  : message.reactions || [];
+              const selectedReaction = reactions.find(
+                (item) => item.selected,
+              )?.emoji;
+              const canReact =
+                !!user && !readOnly && !message.deletedAt && !message.call;
               const photos = message.attachments.filter(
                 canPreviewChatAttachment,
               );
@@ -1084,6 +1129,7 @@ export function MessageThread({
                 !message.call &&
                 !message.forwardedFrom &&
                 !message.replyPreview &&
+                reactions.length === 0 &&
                 message.attachments.length === 0 &&
                 !/[\r\n]/.test(message.text);
               const day = chatDayKey(message.createdAt);
@@ -1244,6 +1290,47 @@ export function MessageThread({
                               {attachmentDownload(file)}
                             </div>
                           ))}
+                        {!!reactions.length && (
+                          <div
+                            className="chat-message-reactions"
+                            role="group"
+                            aria-label="Реакции на сообщение"
+                          >
+                            {reactions.map(
+                              ({ emoji, count, selected: active }) => {
+                                const label =
+                                  QUICK_REACTION_EMOJIS.find(
+                                    (item) => item.emoji === emoji,
+                                  )?.label || emoji;
+                                return (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    className="chat-message-reaction"
+                                    aria-label={`${label}, реакций: ${count}`}
+                                    aria-pressed={active}
+                                    disabled={
+                                      !canReact ||
+                                      selectingMessages ||
+                                      reaction.isPending
+                                    }
+                                    onClick={() =>
+                                      react(message.id, active ? null : emoji)
+                                    }
+                                  >
+                                    <span
+                                      className="chat-reaction-emoji"
+                                      aria-hidden="true"
+                                    >
+                                      {emoji}
+                                    </span>
+                                    <span aria-hidden="true">{count}</span>
+                                  </button>
+                                );
+                              },
+                            )}
+                          </div>
+                        )}
                         <footer className="chat-message-footer">
                           {pinned && (
                             <span title="Закреплено">
@@ -1294,6 +1381,25 @@ export function MessageThread({
                         <div className="chat-message-tools">
                           <ItemActions
                             label={`Действия с сообщением: ${message.senderName}, ${chatTime(message.createdAt)}`}
+                            quickReactions={
+                              canReact
+                                ? QUICK_REACTION_EMOJIS.map(
+                                    ({ emoji, label }) => ({
+                                      emoji,
+                                      label,
+                                      selected: selectedReaction === emoji,
+                                      disabled: reaction.isPending,
+                                      run: () =>
+                                        react(
+                                          message.id,
+                                          selectedReaction === emoji
+                                            ? null
+                                            : emoji,
+                                        ),
+                                    }),
+                                  )
+                                : undefined
+                            }
                             actions={
                               [
                                 ...(selectable
@@ -1440,6 +1546,7 @@ export function MessageThread({
           </Button>
         )}
         <ErrorNotice error={downloadError || null} />
+        <ErrorNotice error={reaction.error} />
         {selectionNotice && (
           <p className="chat-selection-notice" role="status">
             {selectionNotice}

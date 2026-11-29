@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func tableMigrationDirectory() string {
 
 // Copy only the deployable table files. All integration cases therefore run
 // without a historical SQL directory, even while old files exist in a checkout.
-func copyTableMigrations(t *testing.T) string {
+func copyTableMigrations(t *testing.T, throughVersion ...int) string {
 	t.Helper()
 	dir := t.TempDir()
 	files, err := filepath.Glob(filepath.Join(tableMigrationDirectory(), "*.sql"))
@@ -28,11 +29,22 @@ func copyTableMigrations(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, file := range files {
+		name := filepath.Base(file)
+		if len(throughVersion) > 0 {
+			match := numberedMigrationName.FindStringSubmatch(name)
+			if match == nil {
+				continue
+			}
+			version, _ := strconv.Atoi(match[1])
+			if version > throughVersion[0] {
+				continue
+			}
+		}
 		content, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(file)), content, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

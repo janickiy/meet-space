@@ -326,7 +326,7 @@ func (r *ChatRepository) List(ctx context.Context, userID, conferenceID, cursor 
 		for i, j := 0, len(page.Items)-1; i < j; i, j = i+1, j-1 {
 			page.Items[i], page.Items[j] = page.Items[j], page.Items[i]
 		}
-		if err := r.decorateMessages(tx, page.Items, cutoff); err != nil {
+		if err := r.decorateMessagesForViewer(tx, page.Items, userID, cutoff); err != nil {
 			return err
 		}
 		if err := r.markImportant(tx, userID, conferenceID, page.Items); err != nil {
@@ -577,6 +577,9 @@ func (r *ChatRepository) Delete(ctx context.Context, userID, conferenceID, id st
 		}
 		if message.DeletedAt == nil {
 			if err := r.messages(tx).Where("id=?", id).Updates(map[string]any{"text": "", "deleted_at": gorm.Expr("clock_timestamp()"), "updated_at": gorm.Expr("clock_timestamp()"), "version": gorm.Expr("version+1")}).Error; err != nil {
+				return err
+			}
+			if err := tx.Exec("DELETE FROM "+r.reactionTable()+" WHERE message_id=?", id).Error; err != nil {
 				return err
 			}
 		}
