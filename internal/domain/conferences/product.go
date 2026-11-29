@@ -11,7 +11,9 @@ package conferences
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
@@ -116,7 +118,7 @@ func ValidateSchedule(at *time.Time, duration *int, now time.Time) error {
 	return nil
 }
 
-// TimelineQuery содержит серверные фильтры конференции для учетной записи и курсор пагинации.
+// TimelineQuery содержит фильтры и параметры пагинации списка конференций.
 type TimelineQuery struct {
 	View   string
 	Scope  string
@@ -124,7 +126,9 @@ type TimelineQuery struct {
 	Status Status
 	From   *time.Time
 	To     *time.Time
+	Search string
 	Cursor string
+	Offset *int
 	Limit  int
 }
 
@@ -152,6 +156,12 @@ func (q TimelineQuery) Validate() error {
 		return apperrors.New(apperrors.ErrInvalidInput, "sort must be newest or oldest")
 	}
 	if q.Limit < 1 || q.Limit > 100 || (q.From != nil && q.To != nil && q.From.After(*q.To)) {
+		return apperrors.ErrInvalidInput
+	}
+	if q.Offset != nil && (*q.Offset < 0 || q.Cursor != "") {
+		return apperrors.New(apperrors.ErrInvalidInput, "offset must be nonnegative and cannot be combined with a cursor")
+	}
+	if !utf8.ValidString(q.Search) || strings.ContainsRune(q.Search, '\x00') {
 		return apperrors.ErrInvalidInput
 	}
 	if q.Status != "" && q.Status != Created && q.Status != Scheduled && q.Status != Active && q.Status != Finished && q.Status != Cancelled {
@@ -213,10 +223,11 @@ func EncodeTimelineCursor(c Conference, sort string) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-// TimelinePage содержит отфильтрованные конференции и курсор для продолжения.
+// TimelinePage содержит отфильтрованные конференции и данные пагинации.
 type TimelinePage struct {
 	Items      []View  `json:"items"`
 	NextCursor *string `json:"nextCursor"`
+	Total      *int64  `json:"total,omitempty"`
 }
 
 // RecordingSummary объединяет состояния записи без дублирования метаданных файлов в

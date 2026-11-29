@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/app/httpresponse"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
+	domain "github.com/janickiy/meet-space/internal/domain/notifications"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 	usecase "github.com/janickiy/meet-space/internal/usecase/notifications"
 )
@@ -56,16 +57,24 @@ func (h *Handler) BeginDrain() {
 // @Parameters:
 //   - c: контекст запроса и ответа Gin, включая аутентифицированные данные.
 func (h *Handler) List(c *gin.Context) {
-	limit := 30
+	query := domain.ListQuery{Cursor: c.Query("cursor"), Limit: 30}
 	if raw := c.Query("limit"); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil {
 			httpresponse.Fail(c, apperrors.ErrInvalidInput)
 			return
 		}
-		limit = v
+		query.Limit = v
 	}
-	page, err := h.service.List(c.Request.Context(), httpmiddleware.UserID(c), c.Query("cursor"), limit)
+	if raw, exists := c.GetQuery("offset"); exists {
+		offset, err := strconv.Atoi(raw)
+		if err != nil {
+			httpresponse.Fail(c, apperrors.ErrInvalidInput)
+			return
+		}
+		query.Offset = &offset
+	}
+	page, err := h.service.List(c.Request.Context(), httpmiddleware.UserID(c), query)
 	if err != nil {
 		httpresponse.Fail(c, err)
 		return

@@ -11,6 +11,7 @@ package recordingsapp
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -83,6 +84,7 @@ type Service interface {
 	//   - result1: собранные значения карточек записей.
 	//   - result2: nil в случае успешного выполнения; в противном случае — ошибка валидации, доступа, передачи или сохранения.  //
 	List(context.Context, string, string, int, int) ([]records.RecordCard, error)
+	ListPlayable(context.Context, string, string, records.PlayablePageQuery) ([]records.RecordCard, int64, error)
 }
 
 // Обработчик адаптирует HTTP-запросы для управления жизненным циклом записи конференции, проверяет входные данные и
@@ -216,10 +218,45 @@ func (h *Handler) List(c *gin.Context) {
 	if !ok {
 		return
 	}
+	switch c.DefaultQuery("playable", "false") {
+	case "true":
+		h.listPlayable(c, id, limit, offset)
+		return
+	case "false":
+	default:
+		httpresponse.Fail(c, apperrors.New(apperrors.ErrInvalidInput, "playable must be true or false"))
+		return
+	}
 	items, err := h.service.List(c.Request.Context(), httpmiddleware.UserID(c), id, limit, offset)
 	if err != nil {
 		httpresponse.Fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success", "items": items})
+}
+
+func (h *Handler) listPlayable(c *gin.Context, id string, limit, offset int) {
+	query := records.PlayablePageQuery{Limit: limit, Offset: offset}
+	switch c.DefaultQuery("sort", "newest") {
+	case "oldest":
+		query.OldestFirst = true
+	case "newest":
+	default:
+		httpresponse.Fail(c, apperrors.New(apperrors.ErrInvalidInput, "sort must be newest or oldest"))
+		return
+	}
+	if raw, exists := c.GetQuery("from"); exists {
+		at, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			httpresponse.Fail(c, apperrors.New(apperrors.ErrInvalidInput, "from must be RFC3339 with timezone"))
+			return
+		}
+		query.From = &at
+	}
+	items, total, err := h.service.ListPlayable(c.Request.Context(), httpmiddleware.UserID(c), id, query)
+	if err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "success", "items": items, "total": total, "limit": limit, "offset": offset})
 }

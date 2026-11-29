@@ -28,14 +28,13 @@ type Repository interface {
 	//   операции.
 	//   - arg2: Идентификатор действующего аккаунта, используемый для ограничения
 	//   доступа.
-	//   - arg3: Непрозрачная граница продолжения с предыдущей страницы.
-	//   - arg4: Максимальное количество результатов или операций в этом пакете.
+	//   - arg3: Размер страницы и позиция в ленте.
 	//
 	// @returns:
 	//   - result1: Полученная страница.
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
-	List(context.Context, string, string, int) (domain.Page, error)
+	List(context.Context, string, domain.ListQuery) (domain.Page, error)
 	// Read — при идемпотентном чтении уведомление, принадлежащее учетной записи, помечается как
 	// прочитанное, и возвращается его сохраненное состояние.
 	//
@@ -159,15 +158,14 @@ func NewService(repo Repository, bus Publisher) *Service { return &Service{repo:
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
 //   - userID: Идентификатор действующего аккаунта, используемый для ограничения доступа.
-//   - cursor: Непрозрачная граница продолжения с предыдущей страницы.
-//   - limit: Максимальное количество результатов или операций в этом пакете.
+//   - query: Размер страницы и позиция в ленте.
 //
 // @returns:
 //   - result1: Полученная страница.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (s *Service) List(ctx context.Context, userID, cursor string, limit int) (domain.Page, error) {
-	return s.repo.List(ctx, userID, cursor, limit)
+func (s *Service) List(ctx context.Context, userID string, query domain.ListQuery) (domain.Page, error) {
+	return s.repo.List(ctx, userID, query)
 }
 
 // Read — при идемпотентном чтении уведомление, принадлежащее учетной записи, помечается как

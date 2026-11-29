@@ -107,7 +107,11 @@ func (h *Handler) History(c *gin.Context) {
 // @Parameters:
 //   - c: контекст запроса и ответа Gin, включая аутентифицированные данные.
 func (h *Handler) Timeline(c *gin.Context) {
-	query := conferences.TimelineQuery{View: c.DefaultQuery("view", "upcoming"), Scope: c.DefaultQuery("scope", "all"), Sort: c.DefaultQuery("sort", "newest"), Status: conferences.Status(c.Query("status")), Cursor: c.Query("cursor"), Limit: 20}
+	query := conferences.TimelineQuery{
+		View: c.DefaultQuery("view", "upcoming"), Scope: c.DefaultQuery("scope", "all"),
+		Sort: c.DefaultQuery("sort", "newest"), Status: conferences.Status(c.Query("status")),
+		Search: c.Query("q"), Cursor: c.Query("cursor"), Limit: 20,
+	}
 	if raw, exists := c.GetQuery("limit"); exists {
 		limit, err := strconv.Atoi(raw)
 		if err != nil {
@@ -115,6 +119,14 @@ func (h *Handler) Timeline(c *gin.Context) {
 			return
 		}
 		query.Limit = limit
+	}
+	if raw, exists := c.GetQuery("offset"); exists {
+		offset, err := strconv.Atoi(raw)
+		if err != nil {
+			httpresponse.Fail(c, apperrors.ErrInvalidInput)
+			return
+		}
+		query.Offset = &offset
 	}
 	for name, target := range map[string]**time.Time{"from": &query.From, "to": &query.To} {
 		if raw, exists := c.GetQuery(name); exists {
@@ -136,5 +148,11 @@ func (h *Handler) Timeline(c *gin.Context) {
 		httpresponse.Fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "success", "items": page.Items, "nextCursor": page.NextCursor})
+	response := gin.H{"status": "success", "items": page.Items, "nextCursor": page.NextCursor}
+	if query.Offset != nil {
+		response["total"] = page.Total
+		response["offset"] = *query.Offset
+		response["limit"] = query.Limit
+	}
+	c.JSON(http.StatusOK, response)
 }

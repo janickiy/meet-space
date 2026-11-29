@@ -23,8 +23,9 @@ import (
 // Срок хранения начинается с момента завершения, включая время обработки и загрузки.  Для исторических
 // записей терминалов без ended_at используется последняя зафиксированная временная метка
 // терминала.
-const expiredRecording = `status IN ('ready','partial_ready','failed','cancelled')
-	AND COALESCE(ended_at,stopped_at,updated_at,created_at) <= clock_timestamp() - (? * INTERVAL '1 day')`
+const expiredRecordingBefore = `status IN ('ready','partial_ready','failed','cancelled')
+	AND COALESCE(ended_at,stopped_at,updated_at,created_at) <= `
+const expiredRecording = expiredRecordingBefore + `clock_timestamp() - (? * INTERVAL '1 day')`
 
 func retentionDays(ctx context.Context, reader settings.Reader) (int, error) {
 	if reader == nil {

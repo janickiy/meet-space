@@ -1,20 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Bell, Check } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { notificationLabel } from "../components/NotificationBell";
 import { ListPagination } from "../components/ListPagination";
 import { Button, ErrorNotice, Loading } from "../components/ui";
-import {
-  demoNotificationPage,
-  notificationHistoryPageSize as pageSize,
-} from "../notificationHistory";
+import { demoNotificationPage } from "../notificationHistory";
 import { notificationLink } from "../notificationLinks";
 import { useListPagination } from "../useListPagination";
 import { formatDate } from "../utils";
@@ -47,62 +40,33 @@ function NotificationHistory({
     new Set(),
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const query = useInfiniteQuery({
+  const pagination = useListPagination({
     queryKey: [
       demo ? "notifications-demo" : "notifications",
       userId,
       "history",
-      pageSize,
     ],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
+    load: (offset, limit, signal) =>
       demo && userId
-        ? Promise.resolve(demoNotificationPage(userId, pageParam))
-        : api.notifications(pageParam, signal, pageSize),
-    getNextPageParam: (last) => last.nextCursor || undefined,
+        ? Promise.resolve(demoNotificationPage(userId, offset, limit))
+        : api.notificationsPage(offset, limit, signal),
     enabled: !!userId,
+    onPageChange: () => {
+      headingRef.current?.focus({ preventScroll: true });
+      headingRef.current?.scrollIntoView({ block: "start" });
+    },
   });
+  const { query } = pagination;
   const read = useMutation({
     mutationFn: api.readNotification,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ["notifications", userId] });
     },
   });
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } =
-    query;
-  const loadedPages = query.data?.pages.length;
-  useEffect(() => {
-    if (
-      loadedPages === 1 &&
-      hasNextPage &&
-      !isFetching &&
-      !isFetchNextPageError
-    )
-      void fetchNextPage({ cancelRefetch: false });
-  }, [
-    fetchNextPage,
-    hasNextPage,
-    isFetching,
-    isFetchNextPageError,
-    loadedPages,
-  ]);
-  const pagination = useListPagination(
-    query,
-    (pages) => [
-      ...new Map(
-        pages.flatMap((page) => page.items).map((item) => [item.id, item]),
-      ).values(),
-    ],
-    JSON.stringify([userId, demo]),
-    () => {
-      headingRef.current?.focus({ preventScroll: true });
-      headingRef.current?.scrollIntoView({ block: "start" });
-    },
-  );
   const rows = pagination.visible.map((item) =>
     demoReadIds.has(item.id) ? { ...item, readAt: item.createdAt } : item,
   );
-  const unread = (query.data?.pages[0]?.unreadCount ?? 0) - demoReadIds.size;
+  const unread = (query.data?.unreadCount ?? 0) - demoReadIds.size;
 
   function markRead(id: string) {
     if (demo) setDemoReadIds((ids) => new Set(ids).add(id));
@@ -131,7 +95,8 @@ function NotificationHistory({
       </section>
       <section className="content-card" aria-label="Список уведомлений">
         <ErrorNotice error={query.error || read.error} />
-        {query.isPending ? (
+        <ListPagination {...pagination} label="Страницы уведомлений" />
+        {pagination.loading ? (
           <Loading />
         ) : (
           <>
@@ -200,16 +165,8 @@ function NotificationHistory({
                 </article>
               ))}
             </div>
-            <ListPagination {...pagination} label="Страницы уведомлений" />
             {query.isError && (
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void (query.isFetchNextPageError
-                    ? query.fetchNextPage()
-                    : query.refetch())
-                }
-              >
+              <Button variant="outline" onClick={() => void query.refetch()}>
                 Попробовать снова
               </Button>
             )}

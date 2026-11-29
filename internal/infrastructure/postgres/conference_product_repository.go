@@ -10,6 +10,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
@@ -170,13 +172,48 @@ const timelineDate = "COALESCE(conferences.finished_at, conferences.scheduled_at
 //
 // @returns:
 //   - result1: Собранные данные о конференции.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
+//   - result2: Общее число подходящих конференций при пагинации по смещению.
+//   - result3: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *ConferenceRepository) Timeline(ctx context.Context, userID string, query conferences.TimelineQuery) ([]conferences.Conference, error) {
+func (r *ConferenceRepository) Timeline(ctx context.Context, userID string, query conferences.TimelineQuery) ([]conferences.Conference, int64, error) {
 	if err := query.Validate(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	q := r.db.WithContext(ctx).Model(&conferences.Conference{}).
+	rows := []conferences.Conference{}
+	var total int64
+	direction, comparison := "DESC", "<"
+	if query.Sort == "oldest" {
+		direction, comparison = "ASC", ">"
+	}
+	order := timelineDate + " " + direction + ", conferences.id " + direction
+	db := r.db.WithContext(ctx)
+	if query.Offset != nil {
+		err := db.Transaction(func(tx *gorm.DB) error {
+			filtered := filteredConferenceTimeline(tx, userID, query)
+			if err := filtered.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+				return err
+			}
+			if int64(*query.Offset) >= total {
+				return nil
+			}
+			return filtered.Select("conferences.*").Order(order).Offset(*query.Offset).Limit(query.Limit).Find(&rows).Error
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+		return rows, total, err
+	}
+	filtered := filteredConferenceTimeline(db, userID, query)
+	cursor, err := conferences.DecodeTimelineCursor(query.Cursor)
+	if err != nil {
+		return nil, 0, err
+	}
+	if cursor != nil {
+		filtered = filtered.Where("("+timelineDate+", conferences.id) "+comparison+" (?, ?)", cursor.At, cursor.ID)
+	}
+	err = filtered.Select("conferences.*").Order(order).Limit(query.Limit + 1).Find(&rows).Error
+	return rows, 0, err
+}
+
+func filteredConferenceTimeline(db *gorm.DB, userID string, query conferences.TimelineQuery) *gorm.DB {
+	q := db.Model(&conferences.Conference{}).
 		Where("conferences.kind = 'meeting'").
 		Joins("JOIN conference_participants p ON p.conference_id = conferences.id AND p.user_id = ?", userID).
 		Where("p.admission_state IN ('admitted','waiting')").
@@ -204,20 +241,10 @@ func (r *ConferenceRepository) Timeline(ctx context.Context, userID string, quer
 	if query.To != nil {
 		q = q.Where(timelineDate+" <= ?", *query.To)
 	}
-	cursor, err := conferences.DecodeTimelineCursor(query.Cursor)
-	if err != nil {
-		return nil, err
+	if search := strings.TrimSpace(query.Search); search != "" {
+		q = q.Where("strpos(lower(conferences.title), lower(?)) > 0", search)
 	}
-	direction, comparison := "DESC", "<"
-	if query.Sort == "oldest" {
-		direction, comparison = "ASC", ">"
-	}
-	if cursor != nil {
-		q = q.Where("("+timelineDate+", conferences.id) "+comparison+" (?, ?)", cursor.At, cursor.ID)
-	}
-	rows := []conferences.Conference{}
-	err = q.Select("conferences.*").Order(timelineDate + " " + direction + ", conferences.id " + direction).Limit(query.Limit + 1).Find(&rows).Error
-	return rows, err
+	return q
 }
 
 // History формирует авторизованное представление о завершенной конференции с историей

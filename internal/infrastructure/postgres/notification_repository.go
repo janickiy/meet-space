@@ -10,6 +10,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -52,37 +53,59 @@ func NewNotificationRepository(db *gorm.DB) *NotificationRepository {
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
 //   - userID: Идентификатор действующего аккаунта, используемый для ограничения доступа.
-//   - cursor: Непрозрачная граница продолжения с предыдущей страницы.
-//   - limit: Максимальное количество результатов или операций в этом пакете.
+//   - query: Размер страницы и позиция в ленте.
 //
 // @returns:
 //   - result1: Полученная страница.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *NotificationRepository) List(ctx context.Context, userID, cursor string, limit int) (domain.Page, error) {
+func (r *NotificationRepository) List(ctx context.Context, userID string, query domain.ListQuery) (domain.Page, error) {
 	page := domain.Page{Items: []domain.Notification{}}
-	if limit < 1 || limit > 100 {
+	if query.Limit < 1 || query.Limit > 100 || (query.Offset != nil && (*query.Offset < 0 || query.Cursor != "")) {
 		return page, apperrors.ErrInvalidInput
 	}
-	c, err := domain.DecodeCursor(cursor, userID)
+	cursor, err := domain.DecodeCursor(query.Cursor, userID)
 	if err != nil {
 		return page, err
 	}
-	q := r.db.WithContext(ctx).Where("user_id = ?", userID).
-		Where(notificationVisibilitySQL("notifications"))
-	if c != nil {
-		q = q.Where("(created_at, id) < (?, ?::uuid)", c.At, c.ID)
+	list := func(db *gorm.DB) error {
+		visible := db.Model(&domain.Notification{}).Where("user_id = ?", userID).
+			Where(notificationVisibilitySQL("notifications")).Session(&gorm.Session{})
+		items := visible.Order("created_at DESC, id DESC").Limit(query.Limit + 1)
+		if cursor != nil {
+			items = items.Where("(created_at, id) < (?, ?::uuid)", cursor.At, cursor.ID)
+		}
+		if query.Offset != nil {
+			items = items.Offset(*query.Offset)
+		}
+		if err := items.Find(&page.Items).Error; err != nil {
+			return err
+		}
+		if len(page.Items) > query.Limit {
+			page.Items = page.Items[:query.Limit]
+			next := domain.EncodeCursor(page.Items[query.Limit-1])
+			page.NextCursor = &next
+		}
+		if query.Offset == nil {
+			return visible.Where("read_at IS NULL").Count(&page.UnreadCount).Error
+		}
+		var counts struct {
+			Total       int64
+			UnreadCount int64
+		}
+		if err := visible.Select("COUNT(*) AS total, COUNT(*) FILTER (WHERE read_at IS NULL) AS unread_count").Scan(&counts).Error; err != nil {
+			return err
+		}
+		page.Total = &counts.Total
+		page.UnreadCount = counts.UnreadCount
+		return nil
 	}
-	if err := q.Order("created_at DESC, id DESC").Limit(limit + 1).Find(&page.Items).Error; err != nil {
-		return page, err
+	db := r.db.WithContext(ctx)
+	if query.Offset == nil {
+		err = list(db)
+	} else {
+		err = db.Transaction(list, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	}
-	if len(page.Items) > limit {
-		page.Items = page.Items[:limit]
-		next := domain.EncodeCursor(page.Items[limit-1])
-		page.NextCursor = &next
-	}
-	err = r.db.WithContext(ctx).Model(&domain.Notification{}).Where("user_id = ? AND read_at IS NULL", userID).
-		Where(notificationVisibilitySQL("notifications")).Count(&page.UnreadCount).Error
 	return page, err
 }
 

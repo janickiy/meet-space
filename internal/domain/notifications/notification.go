@@ -52,11 +52,19 @@ type Notification struct {
 //   - result1: Точное имя таблицы базы данных, используемое GORM.
 func (Notification) TableName() string { return "notifications" }
 
+// ListQuery задаёт размер страницы и позицию в ленте.
+type ListQuery struct {
+	Cursor string
+	Limit  int
+	Offset *int
+}
+
 // Page содержит одну страницу с ограниченным количеством уведомлений и метаданные продолжения.
 type Page struct {
 	Items       []Notification `json:"items"`
 	NextCursor  *string        `json:"nextCursor"`
 	UnreadCount int64          `json:"unreadCount"`
+	Total       *int64         `json:"total,omitempty"`
 }
 
 // Cursor содержит границы CreatedAt и ID следующей страницы с уведомлениями об аккаунте.

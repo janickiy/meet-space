@@ -63,9 +63,10 @@ type productRepository interface {
 	//
 	// @returns:
 	//   - result1: Собранные данные о конференции.
-	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
+	//   - result2: Общее число подходящих конференций при пагинации по смещению.
+	//   - result3: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
-	Timeline(context.Context, string, domain.TimelineQuery) ([]domain.Conference, error)
+	Timeline(context.Context, string, domain.TimelineQuery) ([]domain.Conference, int64, error)
 	// History формирует авторизованное представление о завершенной конференции с историей
 	// участников и краткими описаниями записей.
 	//
@@ -178,12 +179,14 @@ func (s *Service) Timeline(ctx context.Context, userID string, query domain.Time
 	if !ok {
 		return domain.TimelinePage{}, apperrors.ErrUnavailable
 	}
-	rows, err := repo.Timeline(ctx, userID, query)
+	rows, total, err := repo.Timeline(ctx, userID, query)
 	if err != nil {
 		return domain.TimelinePage{}, err
 	}
 	page := domain.TimelinePage{Items: []domain.View{}}
-	if len(rows) > query.Limit {
+	if query.Offset != nil {
+		page.Total = &total
+	} else if len(rows) > query.Limit {
 		rows = rows[:query.Limit]
 		cursor := domain.EncodeTimelineCursor(rows[len(rows)-1], query.Sort)
 		page.NextCursor = &cursor

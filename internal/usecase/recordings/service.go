@@ -87,6 +87,7 @@ type Repository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	List(context.Context, string, string, int, int) ([]records.Record, error)
+	ListPlayable(context.Context, string, string, records.PlayablePageQuery) ([]records.Record, int64, error)
 	// Delete удаляет запрошенную запись конференции, используя область видимости вызывающей
 	// стороны и правила управления жизненным циклом ресурсов.
 	//
@@ -329,6 +330,20 @@ func (s *Service) List(ctx context.Context, userID, conferenceID string, limit, 
 	if err != nil {
 		return nil, err
 	}
+	return s.recordCards(ctx, rows)
+}
+
+// ListPlayable returns the filtered total and signs the artifacts on the requested page.
+func (s *Service) ListPlayable(ctx context.Context, userID, conferenceID string, query records.PlayablePageQuery) ([]records.RecordCard, int64, error) {
+	rows, total, err := s.repo.ListPlayable(ctx, userID, conferenceID, query)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, err := s.recordCards(ctx, rows)
+	return items, total, err
+}
+
+func (s *Service) recordCards(ctx context.Context, rows []records.Record) ([]records.RecordCard, error) {
 	if batch, ok := s.reader.(interface {
 		// ReadComposites загружает авторизованные карточки с составными записями в ограниченном
 		// пакете.

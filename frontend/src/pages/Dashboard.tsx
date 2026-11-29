@@ -12,7 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import { useAuth } from "../auth";
-import { useConferences } from "../queries";
+import { api } from "../api";
 import { conferenceLink } from "../conferenceNavigation";
 import { formatDate } from "../utils";
 import { Button, ErrorNotice, StatusBadge } from "../components/ui";
@@ -147,14 +147,16 @@ function ConferenceDashboard() {
   const [period, setPeriod] = useState<ConferencePeriod | "custom">("all");
   const [sort, setSort] =
     useState<NonNullable<ConferenceFilters["sort"]>>("newest");
-  const query = useConferences({
+  const [search, setSearch] = useState("");
+  const term = search.trim();
+  const filters = {
     view: tab,
     scope,
     sort,
     from: from ? localSchedule(`${from}T00:00`) || undefined : undefined,
     to: to ? localDayEnd(to) || undefined : undefined,
-  });
-  const [search, setSearch] = useState("");
+    q: term,
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -192,22 +194,18 @@ function ConferenceDashboard() {
     document.getElementById(`tab-${views[next].id}`)?.focus();
   }
 
-  const term = search.trim().toLocaleLowerCase("ru");
-  const pagination = useListPagination(
-    query,
-    (pages) =>
-      [
-        ...new Map(
-          pages.flatMap((page) => page.items).map((item) => [item.id, item]),
-        ).values(),
-      ].filter((item) => item.title.toLocaleLowerCase("ru").includes(term)),
-    JSON.stringify([user?.id, tab, scope, sort, from, to, term]),
-    () => {
+  const pagination = useListPagination({
+    queryKey: ["conferences", user?.id, "numbered", filters],
+    load: (offset, limit, signal) =>
+      api.myConferencesPage(filters, offset, limit, signal),
+    enabled: !!user,
+    refetchInterval: 15000,
+    onPageChange: () => {
       listRef.current?.focus({ preventScroll: true });
       listRef.current?.scrollIntoView({ block: "start" });
     },
-  );
-  const visible = pagination.visible;
+  });
+  const { query, visible } = pagination;
   return (
     <div className="dashboard-page dashboard-all">
       <section className="page-heading dashboard-heading">
@@ -249,7 +247,7 @@ function ConferenceDashboard() {
                 <Search size={17} aria-hidden="true" />
                 <input
                   aria-label="Поиск конференции по названию"
-                  placeholder="Найти среди загруженных"
+                  placeholder="Найти встречу"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                 />
@@ -369,7 +367,8 @@ function ConferenceDashboard() {
             aria-labelledby={`tab-${tab}`}
             tabIndex={0}
           >
-            {query.isPending ? (
+            <ListPagination {...pagination} label="Страницы встреч" />
+            {pagination.loading ? (
               <MeetingSkeleton rows={4} />
             ) : visible.length ? (
               <div className="conference-list">
@@ -389,7 +388,7 @@ function ConferenceDashboard() {
                     <CalendarDays size={29} aria-hidden="true" />
                   </span>
                   <h3>
-                    {search
+                    {term
                       ? "Встречи не найдены"
                       : tab === "upcoming"
                         ? "Самое время для первой встречи"
@@ -398,13 +397,13 @@ function ConferenceDashboard() {
                           : "Завершённых встреч пока нет"}
                   </h3>
                   <p>
-                    {search
-                      ? "Поиск работает по загруженным встречам. Измените запрос или перейдите дальше, если есть ещё страницы."
+                    {term
+                      ? "Измените запрос или фильтры."
                       : tab === "upcoming"
                         ? "Создайте конференцию и пригласите коллег по ссылке."
                         : "Конференции появятся здесь, когда изменится их статус."}
                   </p>
-                  {tab === "upcoming" && !search && (
+                  {tab === "upcoming" && !term && (
                     <button
                       type="button"
                       className="text-button text-link"
@@ -418,7 +417,6 @@ function ConferenceDashboard() {
               )
             )}
           </div>
-          <ListPagination {...pagination} label="Страницы встреч" />
         </section>
       </div>
       {creating && <CreateConference onClose={() => setCreating(false)} />}

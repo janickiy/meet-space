@@ -8,6 +8,16 @@
 
 package records
 
+import "time"
+
+// PlayablePageQuery describes an offset page of playable recordings in one conference.
+type PlayablePageQuery struct {
+	Limit       int
+	Offset      int
+	OldestFirst bool
+	From        *time.Time
+}
+
 // Command содержит данные команд, используемые для метаданных записи.
 type Command struct {
 	Type               string `json:"type"`

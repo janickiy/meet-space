@@ -1,6 +1,4 @@
-import type { Notification, NotificationsPage } from "./types";
-
-export const notificationHistoryPageSize = 10;
+import type { Items, Notification } from "./types";
 
 const demoTypes = [
   "conference.invited",
@@ -14,14 +12,14 @@ const demoUnreadCount = 10;
 
 export function demoNotificationPage(
   userId: string,
-  cursor?: string,
-): NotificationsPage {
-  const start = cursor ? Number(cursor) : 0;
-  const end = Math.min(start + notificationHistoryPageSize, demoCount);
+  offset: number,
+  limit: number,
+): Items<Notification> & { total: number; unreadCount: number } {
+  const end = Math.min(offset + limit, demoCount);
   const items = Array.from(
-    { length: end - start },
-    (_, offset): Notification => {
-      const index = start + offset;
+    { length: Math.max(0, end - offset) },
+    (_, indexOnPage): Notification => {
+      const index = offset + indexOnPage;
       const createdAt = new Date(
         Date.UTC(2026, 10, 29, 12, -index * 5),
       ).toISOString();
@@ -40,7 +38,7 @@ export function demoNotificationPage(
   return {
     status: "ok",
     items,
-    nextCursor: end < demoCount ? String(end) : null,
+    total: demoCount,
     unreadCount: demoUnreadCount,
   };
 }

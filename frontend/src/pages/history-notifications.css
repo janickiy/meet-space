@@ -432,10 +432,9 @@
 }
 .notifications-page
   .content-card:has(> .list-pagination)
-  .notifications-page-list
-  .notification-row:last-child {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
+  .notification-row:first-child {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
 .notifications-page .page-heading h1 {
   scroll-margin-top: 96px;

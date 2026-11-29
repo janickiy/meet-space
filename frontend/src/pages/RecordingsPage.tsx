@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
   Clapperboard,
@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { useConferences } from "../queries";
 import { PAST_CONFERENCES_PATH } from "../conferenceNavigation";
 import { formatDate } from "../utils";
 import type {
@@ -31,15 +30,12 @@ import { DeleteRecordingDialog } from "../components/DeleteRecordingDialog";
 import {
   formatRecordingDuration,
   formatRecordingSize,
-  playableRecordings,
   recordingDate,
   recordingDetailPath,
   recordingMediaFile,
   recordingPreviewFile,
 } from "../recordingPresentation";
 import "./recordings.css";
-
-const pageSize = 20;
 
 /** RecordingCard показывает одну реальную готовую запись выбранной встречи.
  * @args record — запись; conference — встреча; history — доступная историческая сводка.
@@ -200,8 +196,7 @@ export function RecordingCard({
 }
 
 /** RecordingsPage открывает записи одной выбранной встречи без глобального каталога.
- * Список встреч читается курсором; файлы запрашиваются только для выбранной встречи,
- * поэтому страница не делает запрос материалов для каждой строки истории.
+ * Записи загружаются для выбранной встречи.
  * @return адаптивный выбор встречи, страницы её доступных записей и действия просмотра.
  */
 export function RecordingsPage() {
@@ -209,33 +204,22 @@ export function RecordingsPage() {
   const [params, setParams] = useSearchParams();
   const conferenceId = params.get("conference") || "";
   const [meetingView, setMeetingView] = useState<"past" | "active">("past");
-  const conferences = useConferences({ view: meetingView });
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState("all");
-  const [sort, setSort] = useState("newest");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
   const selectionId = useId();
   const recordsHeading = useRef<HTMLHeadingElement>(null);
-  const loadedConferences = [
-    ...new Map(
-      (conferences.data?.pages.flatMap((page) => page.items) || []).map(
-        (item) => [item.id, item],
-      ),
-    ).values(),
-  ];
-  const term = search.trim().toLocaleLowerCase("ru-RU");
-  const meetingPagination = useListPagination(
-    conferences,
-    (pages) =>
-      [
-        ...new Map(
-          pages.flatMap((page) => page.items).map((item) => [item.id, item]),
-        ).values(),
-      ].filter((item) => item.title.toLocaleLowerCase("ru-RU").includes(term)),
-    JSON.stringify([user?.id, meetingView, term]),
-    () => {},
-  );
-  const visibleConferences = meetingPagination.visible;
-  const firstConferenceId = loadedConferences[0]?.id;
+  const term = search.trim();
+  const meetingFilters = { view: meetingView, q: term };
+  const meetingPagination = useListPagination({
+    queryKey: ["conferences", user?.id, "numbered", meetingFilters],
+    load: (offset, limit, signal) =>
+      api.myConferencesPage(meetingFilters, offset, limit, signal),
+    enabled: !!user,
+    refetchInterval: 15000,
+  });
+  const { query: conferences, visible: visibleConferences } = meetingPagination;
+  const firstConferenceId = visibleConferences[0]?.id;
   useEffect(() => {
     if (conferenceId || !firstConferenceId) return;
     setParams(
@@ -257,32 +241,6 @@ export function RecordingsPage() {
     conference.data?.item.id === conferenceId
       ? conference.data.item
       : undefined;
-  const records = useInfiniteQuery({
-    queryKey: ["conference-recording-pages", user?.id, conferenceId],
-    enabled: !!user && !!selected && !conference.isError,
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      api.recordings(conferenceId, signal, {
-        limit: pageSize + 1,
-        offset: pageParam,
-      }),
-    getNextPageParam: (last, _pages, offset) =>
-      last.items.length > pageSize ? offset + pageSize : undefined,
-    retry: false,
-  });
-  const {
-    fetchNextPage: fetchMoreRecords,
-    hasNextPage: hasMoreRecords,
-    isFetching: fetchingRecords,
-    isError: recordsError,
-  } = records;
-  const loadingOldest = sort === "oldest" && hasMoreRecords;
-  // The API returns newest first. The oldest end is known only after the last
-  // batch, so don't show an oldest-first page that another batch could reorder.
-  useEffect(() => {
-    if (loadingOldest && !fetchingRecords && !recordsError)
-      void fetchMoreRecords({ cancelRefetch: false });
-  }, [fetchMoreRecords, fetchingRecords, loadingOldest, recordsError]);
   const history = useQuery({
     queryKey: ["recording-conference-history", user?.id, conferenceId],
     queryFn: ({ signal }) => api.history(conferenceId, signal),
@@ -293,33 +251,36 @@ export function RecordingsPage() {
       ["finished", "cancelled"].includes(selected.status),
     retry: false,
   });
-  const cutoff =
-    period === "all" ? -Infinity : Date.now() - Number(period) * 86_400_000;
-  const recordPagination = useListPagination(
-    records,
-    (pages) => {
-      const filtered = playableRecordings(
-        [
-          ...new Map(
-            pages
-              .flatMap((page) => page.items.slice(0, pageSize))
-              .map((item) => [item.uuid, item]),
-          ).values(),
-        ].filter((record) => record.conferenceId === conferenceId),
-      ).filter(
-        (record) =>
-          period === "all" ||
-          Date.parse(record.startedAt || record.createdAt) >= cutoff,
-      );
-      return sort === "oldest" ? filtered.reverse() : filtered;
-    },
-    JSON.stringify([user?.id, conferenceId, period, sort]),
-    () => {
+  const from = useMemo(
+    () =>
+      period === "all"
+        ? undefined
+        : new Date(Date.now() - Number(period) * 86_400_000).toISOString(),
+    [period],
+  );
+  const recordPagination = useListPagination({
+    queryKey: [
+      "conference-recording-pages",
+      user?.id,
+      conferenceId,
+      sort,
+      from,
+    ],
+    load: (offset, limit, signal) =>
+      api.playableRecordingsPage(
+        conferenceId,
+        { sort, from },
+        offset,
+        limit,
+        signal,
+      ),
+    enabled: !!user && !!selected && !conference.isError,
+    onPageChange: () => {
       recordsHeading.current?.focus({ preventScroll: true });
       recordsHeading.current?.scrollIntoView({ block: "start" });
     },
-  );
-  const visible = recordPagination.visible;
+  });
+  const { query: records, visible } = recordPagination;
 
   /** chooseConference меняет контекст списка, сохраняя независимый серверный кеш.
    * @args id — выбранный идентификатор доступной встречи.
@@ -373,12 +334,12 @@ export function RecordingsPage() {
       >
         <div className="recordings-selection-fields">
           <label className="recordings-search-field">
-            <span>Поиск по загруженным встречам</span>
+            <span>Поиск по встречам</span>
             <span className="recordings-search">
               <Search size={17} aria-hidden="true" />
               <input
                 type="search"
-                aria-label="Поиск по загруженным встречам"
+                aria-label="Поиск по встречам"
                 placeholder="Название встречи"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -395,7 +356,7 @@ export function RecordingsPage() {
               id={selectionId}
               value={conferenceId}
               onChange={(event) => chooseConference(event.target.value)}
-              disabled={!conferenceId && !loadedConferences.length}
+              disabled={!conferenceId && !visibleConferences.length}
             >
               {!conferenceId && <option value="">Выберите встречу</option>}
               {conferenceId &&
@@ -418,11 +379,14 @@ export function RecordingsPage() {
           {...meetingPagination}
           label="Страницы выбора встречи"
         />
-        {search && !visibleConferences.length && (
-          <p className="recordings-selection-note" role="status">
-            В загруженных встречах совпадений нет.
-          </p>
-        )}
+        {term &&
+          conferences.isSuccess &&
+          !meetingPagination.loading &&
+          !visibleConferences.length && (
+            <p className="recordings-selection-note" role="status">
+              Встречи не найдены.
+            </p>
+          )}
         {conferences.isError && (
           <div className="recordings-error">
             <ErrorNotice>Не удалось загрузить список встреч.</ErrorNotice>
@@ -454,31 +418,37 @@ export function RecordingsPage() {
           ]}
         />
         <FilterSelect
-          label="Сортировка загруженных записей"
+          label="Сортировка записей"
           value={sort}
           disabled={!selected || conference.isError}
-          onChange={setSort}
+          onChange={(value) => setSort(value as typeof sort)}
           options={[
             { value: "newest", label: "Сначала новые" },
             { value: "oldest", label: "Сначала старые" },
           ]}
         />
       </div>
-      {!conferenceId && conferences.isPending && <Loading />}
-      {!conferenceId && conferences.isSuccess && !loadedConferences.length && (
-        <section className="recordings-empty">
-          <Clapperboard size={36} aria-hidden="true" />
-          <h2>
-            {meetingView === "past"
-              ? "Завершённых встреч пока нет"
-              : "Встреч в эфире пока нет"}
-          </h2>
-          <p>После встречи с записью здесь можно будет открыть её материалы.</p>
-          <Link className="text-link" to="/meetings">
-            Перейти к встречам
-          </Link>
-        </section>
-      )}
+      {!conferenceId && meetingPagination.loading && <Loading />}
+      {!conferenceId &&
+        !term &&
+        conferences.isSuccess &&
+        !meetingPagination.loading &&
+        !visibleConferences.length && (
+          <section className="recordings-empty">
+            <Clapperboard size={36} aria-hidden="true" />
+            <h2>
+              {meetingView === "past"
+                ? "Завершённых встреч пока нет"
+                : "Встреч в эфире пока нет"}
+            </h2>
+            <p>
+              После встречи с записью здесь можно будет открыть её материалы.
+            </p>
+            <Link className="text-link" to="/meetings">
+              Перейти к встречам
+            </Link>
+          </section>
+        )}
       {conferenceId && conference.isPending && <Loading />}
       {conferenceId &&
         (conference.isError || (conference.isSuccess && !selected)) && (
@@ -517,29 +487,18 @@ export function RecordingsPage() {
                 )}
             </div>
           </div>
-          {records.hasNextPage && (
-            <p className="recordings-selection-note">
-              Период и сортировка применяются к загруженным записям.
-            </p>
-          )}
-          {records.isError && (!records.data || loadingOldest) ? (
+          <ListPagination {...recordPagination} label="Страницы записей" />
+          {records.isError && !records.data ? (
             <div className="recordings-error">
               <ErrorNotice>
                 Не удалось загрузить записи этой встречи. Проверьте доступ и
                 попробуйте ещё раз.
               </ErrorNotice>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void (records.isFetchNextPageError
-                    ? fetchMoreRecords()
-                    : records.refetch())
-                }
-              >
+              <Button variant="outline" onClick={() => void records.refetch()}>
                 Повторить загрузку записей
               </Button>
             </div>
-          ) : records.isPending || loadingOldest ? (
+          ) : recordPagination.loading ? (
             <Loading />
           ) : (
             <>
@@ -562,33 +521,14 @@ export function RecordingsPage() {
                 <div className="recordings-empty">
                   <Clapperboard size={36} aria-hidden="true" />
                   <h3>
-                    {records.hasNextPage
-                      ? "Среди загруженных записей совпадений нет"
-                      : period !== "all"
-                        ? "В выбранном периоде записей нет"
-                        : "Доступных записей пока нет"}
+                    {period !== "all"
+                      ? "В выбранном периоде записей нет"
+                      : "Доступных записей пока нет"}
                   </h3>
-                  <p>
-                    {records.hasNextPage
-                      ? "Среди загруженных записей совпадений нет. Перейдите дальше, чтобы найти остальные."
-                      : "Выберите другую встречу или вернитесь сюда позже."}
-                  </p>
+                  <p>Выберите другую встречу или вернитесь сюда позже.</p>
                 </div>
               )}
             </>
-          )}
-          {!loadingOldest && (
-            <ListPagination {...recordPagination} label="Страницы записей" />
-          )}
-          {records.isFetchNextPageError && !loadingOldest && (
-            <div className="recordings-error">
-              <ErrorNotice>
-                Не удалось загрузить следующую страницу.
-              </ErrorNotice>
-              <Button variant="outline" onClick={() => void fetchMoreRecords()}>
-                Повторить загрузку
-              </Button>
-            </div>
           )}
           {["finished", "cancelled"].includes(selected.status) && (
             <Link

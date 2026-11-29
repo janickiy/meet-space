@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	recordingsapp "github.com/janickiy/meet-space/internal/app/recordings"
 	"github.com/janickiy/meet-space/internal/domain/records"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
@@ -92,5 +94,88 @@ func TestRecordingLibraryRouteIsAuthenticatedAndHasExplicitEndCursor(t *testing.
 	r.ServeHTTP(response, guest)
 	if response.Code != http.StatusForbidden || s.calls != 1 {
 		t.Fatalf("guest escaped meeting scope: %d %s", response.Code, response.Body.String())
+	}
+}
+
+type playableConferenceRecordingsService struct {
+	recordingsapp.Service
+	actor, conference string
+	legacyCalls       int
+	playableCalls     int
+	query             records.PlayablePageQuery
+}
+
+func (s *playableConferenceRecordingsService) List(_ context.Context, _, _ string, _, _ int) ([]records.RecordCard, error) {
+	s.legacyCalls++
+	return []records.RecordCard{{Record: records.Record{Status: records.StatusRecording}}}, nil
+}
+
+func (s *playableConferenceRecordingsService) ListPlayable(_ context.Context, actor, conference string, query records.PlayablePageQuery) ([]records.RecordCard, int64, error) {
+	s.actor, s.conference, s.query = actor, conference, query
+	s.playableCalls++
+	return []records.RecordCard{}, 11, nil
+}
+
+func TestPlayableConferenceRecordingsRouteUsesOptInAndReturnsPageTotal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := &playableConferenceRecordingsService{}
+	r := gin.New()
+	RegisterConferenceRecordingRoutes(r, recordingsapp.NewHandler(s), httpmiddleware.Authenticate(recordingLibraryTokens{}))
+	conferenceID := uuid.NewString()
+	request := func(suffix string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/conferences/"+conferenceID+"/recordings"+suffix, nil)
+		req.Header.Set("Authorization", "Bearer synthetic-valid")
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		return res
+	}
+
+	legacy := request("")
+	var legacyPage map[string]json.RawMessage
+	if err := json.Unmarshal(legacy.Body.Bytes(), &legacyPage); err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Code != http.StatusOK || s.legacyCalls != 1 || s.playableCalls != 0 || legacyPage["total"] != nil {
+		t.Fatalf("legacy page: %d %s", legacy.Code, legacy.Body.String())
+	}
+
+	from := "2026-08-01T12:30:15.123+03:00"
+	response := request("?playable=true&sort=oldest&from=" + url.QueryEscape(from) + "&limit=5&offset=15")
+	expectedTime := time.Date(2026, 8, 1, 9, 30, 15, 123000000, time.UTC)
+	if response.Code != http.StatusOK || s.actor != "account" || s.conference != conferenceID ||
+		s.query.From == nil || !s.query.From.Equal(expectedTime) || !s.query.OldestFirst ||
+		s.query.Limit != 5 || s.query.Offset != 15 {
+		t.Fatalf("playable query: %d %+v", response.Code, s.query)
+	}
+	var body struct {
+		Items  []records.RecordCard
+		Total  int
+		Limit  int
+		Offset int
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Items == nil || len(body.Items) != 0 || body.Total != 11 || body.Limit != 5 || body.Offset != 15 {
+		t.Fatalf("empty page past the last result: %s", response.Body.String())
+	}
+
+	defaults := request("?playable=true")
+	if defaults.Code != http.StatusOK || s.query.Limit != 20 || s.query.Offset != 0 || s.query.OldestFirst || s.query.From != nil {
+		t.Fatalf("playable defaults: %d %+v", defaults.Code, s.query)
+	}
+	for _, since := range []string{
+		"?playable=maybe",
+		"?playable=true&sort=ascending",
+		"?playable=true&from=2026-08-01",
+		"?playable=true&offset=-1",
+		"?playable=true&limit=101",
+	} {
+		if invalid := request(since); invalid.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid request %s: %d %s", since, invalid.Code, invalid.Body.String())
+		}
+	}
+	if s.playableCalls != 2 {
+		t.Fatalf("invalid requests reached playable listing: %d calls", s.playableCalls)
 	}
 }

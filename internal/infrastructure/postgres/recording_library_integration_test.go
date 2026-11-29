@@ -203,3 +203,107 @@ func TestRecordingLibraryAuthorizationLifecycleAndPagination(t *testing.T) {
 		t.Fatalf("invalid cursor: %v", err)
 	}
 }
+
+func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T) {
+	db := recordingLibraryDatabase(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	ownerID, outsiderID := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{ownerID, outsiderID} {
+		if err := db.Create(&users.User{ID: id, Email: id + "@example.invalid", PasswordHash: "synthetic-not-a-login-hash"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	meetings := [2]string{uuid.NewString(), uuid.NewString()}
+	for _, id := range meetings {
+		conference := conferences.Conference{
+			ID: id, OwnerID: ownerID, Kind: "meeting", Title: "Playable fixtures", InviteCode: uuid.NewString()[:32],
+			Status: conferences.Active, StartedAt: &now, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := db.Create(&conference).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := conferences.Participant{
+		ID: uuid.NewString(), ConferenceID: meetings[0], UserID: &ownerID, DisplayName: "Owner",
+		Status: conferences.Joined, AdmissionState: conferences.AdmissionAdmitted, Role: conferences.Owner, JoinedAt: &now,
+	}
+	if err := db.Create(&member).Error; err != nil {
+		t.Fatal(err)
+	}
+	createRecord := func(conferenceID, status string, createdAt time.Time, startedAt *time.Time) records.Record {
+		t.Helper()
+		record := records.Record{
+			UUID: uuid.NewString(), Mode: records.ModeComposite, ConferenceID: conferenceID, PlatformConferenceID: &conferenceID,
+			SourceType: "conference", TransportType: "sfu", Status: status, QualityMode: "auto",
+			CreatedAt: createdAt, UpdatedAt: createdAt, StartedAt: startedAt, EndedAt: &createdAt,
+		}
+		if err := db.Create(&record).Error; err != nil {
+			t.Fatal(err)
+		}
+		return record
+	}
+	addFile := func(record records.Record, fileType, key string) {
+		t.Helper()
+		file := records.RecordFile{RecordID: record.ID, FileType: fileType, Bucket: "private", ObjectKey: key, MimeType: "video/mp4"}
+		if err := db.Create(&file).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cutoff, earlyStart, sameTime := now.Add(-2*time.Hour), now.Add(-3*time.Hour), now.Add(-30*time.Minute)
+	oldest := createRecord(meetings[0], records.StatusReady, cutoff, nil)
+	addFile(oldest, records.FileTypeFinalMP4, oldest.UUID+"/video.mp4")
+	startedBeforeCutoff := createRecord(meetings[0], records.StatusReady, now.Add(-time.Hour), &earlyStart)
+	addFile(startedBeforeCutoff, records.FileTypeFinalAudio, startedBeforeCutoff.UUID+"/audio.mp4")
+	firstTie := createRecord(meetings[0], records.StatusReady, sameTime, nil)
+	addFile(firstTie, records.FileTypeFinalMP4, firstTie.UUID+"/video.mp4")
+	secondTie := createRecord(meetings[0], records.StatusReady, sameTime, nil)
+	addFile(secondTie, records.FileTypeFinalMP4, secondTie.UUID+"/video.mp4")
+	addFile(secondTie, records.FileTypeFinalAudio, secondTie.UUID+"/audio.mp4")
+
+	invalid := createRecord(meetings[0], records.StatusReady, now, nil)
+	addFile(invalid, records.FileTypeFinalMP4, " \t ")
+	previewOnly := createRecord(meetings[0], records.StatusReady, now, nil)
+	addFile(previewOnly, records.FileTypePreviewJPG, previewOnly.UUID+"/preview.jpg")
+	partial := createRecord(meetings[0], records.StatusPartialReady, now, nil)
+	addFile(partial, records.FileTypeFinalMP4, partial.UUID+"/video.mp4")
+	expired := createRecord(meetings[0], records.StatusReady, now.Add(-8*24*time.Hour), nil)
+	addFile(expired, records.FileTypeFinalMP4, expired.UUID+"/video.mp4")
+	deleted := createRecord(meetings[0], records.StatusReady, now, nil)
+	addFile(deleted, records.FileTypeFinalMP4, deleted.UUID+"/video.mp4")
+	if err := db.Exec("UPDATE record SET deleted_at = ? WHERE id = ?", now, deleted.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	otherMeeting := createRecord(meetings[1], records.StatusReady, now, nil)
+	addFile(otherMeeting, records.FileTypeFinalMP4, otherMeeting.UUID+"/video.mp4")
+	inProgress := createRecord(meetings[0], records.StatusRecording, now, nil)
+
+	repo := NewConferenceRecordingRepository(db)
+	assertPage := func(query records.PlayablePageQuery, wantTotal int64, wantIDs ...int64) {
+		t.Helper()
+		items, total, err := repo.ListPlayable(ctx, ownerID, meetings[0], query)
+		if err != nil || total != wantTotal || items == nil || len(items) != len(wantIDs) {
+			t.Fatalf("page %+v: items=%d total=%d err=%v", query, len(items), total, err)
+		}
+		for i, id := range wantIDs {
+			if items[i].ID != id {
+				t.Fatalf("page %+v: row %d was %d, expected %d", query, i, items[i].ID, id)
+			}
+		}
+	}
+	assertPage(records.PlayablePageQuery{Limit: 2}, 4, secondTie.ID, firstTie.ID)
+	assertPage(records.PlayablePageQuery{Limit: 2, Offset: 2}, 4, startedBeforeCutoff.ID, oldest.ID)
+	assertPage(records.PlayablePageQuery{Limit: 3, OldestFirst: true}, 4, oldest.ID, startedBeforeCutoff.ID, firstTie.ID)
+	assertPage(records.PlayablePageQuery{Limit: 2, Offset: 8}, 4)
+	assertPage(records.PlayablePageQuery{Limit: 4, From: &cutoff}, 3, secondTie.ID, firstTie.ID, oldest.ID)
+	assertPage(records.PlayablePageQuery{Limit: 2, From: &now}, 0)
+
+	if _, _, err := repo.ListPlayable(ctx, outsiderID, meetings[0], records.PlayablePageQuery{Limit: 2}); !errors.Is(err, apperrors.ErrForbidden) {
+		t.Fatalf("outsider read playable recordings: %v", err)
+	}
+	legacy, err := repo.List(ctx, ownerID, meetings[0], 1, 0)
+	if err != nil || len(legacy) != 1 || legacy[0].ID != inProgress.ID {
+		t.Fatalf("default listing must still show ongoing recordings: %+v %v", legacy, err)
+	}
+}

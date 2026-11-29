@@ -11,12 +11,25 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	notificationsapp "github.com/janickiy/meet-space/internal/app/notifications"
+	domain "github.com/janickiy/meet-space/internal/domain/notifications"
 	"github.com/janickiy/meet-space/internal/domain/personal"
+	"github.com/janickiy/meet-space/internal/infrastructure/security"
+	httptransport "github.com/janickiy/meet-space/internal/transport/http"
+	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
+	usecase "github.com/janickiy/meet-space/internal/usecase/notifications"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -49,7 +62,7 @@ func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 		exec("ANALYZE " + table)
 	}
 	trace := &adminQueryTrace{Interface: logger.Discard}
-	page, err := NewNotificationRepository(db.Session(&gorm.Session{Logger: trace})).List(ctx, actor, "", 50)
+	page, err := NewNotificationRepository(db.Session(&gorm.Session{Logger: trace})).List(ctx, actor, domain.ListQuery{Limit: 50})
 	if err != nil || len(page.Items) != 50 || page.UnreadCount != 100 {
 		t.Fatalf("list items=%d unread=%d err=%v", len(page.Items), page.UnreadCount, err)
 	}
@@ -94,6 +107,99 @@ func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 		inspect(plans[0].Plan)
 		if found == 0 {
 			t.Fatal("message plan node missing")
+		}
+	}
+}
+
+func TestAuditNotificationNumberedPages(t *testing.T) {
+	db := auditDatabase(t)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := db.Exec(query, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	actor, other, empty := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	for _, id := range []string{actor, other, empty} {
+		exec("INSERT INTO users(id,email,password_hash) VALUES(?,?,'synthetic')", id, id+"@example.invalid")
+	}
+	conference := uuid.NewString()
+	exec("INSERT INTO conferences(id,owner_id,title,invite_code) VALUES(?,?,'Audit',?)", conference, other, strings.ReplaceAll(uuid.NewString(), "-", ""))
+	oldest := "00000000-0000-0000-0000-000000000001"
+	middle := "00000000-0000-0000-0000-000000000002"
+	latest := "00000000-0000-0000-0000-000000000003"
+	for _, item := range []struct {
+		id, userID, kind string
+		read             bool
+	}{
+		{oldest, actor, "conference.soon", false},
+		{middle, actor, "conference.soon", true},
+		{latest, actor, "conference.soon", false},
+		{"00000000-0000-0000-0000-000000000004", actor, "chat.message", false}, // Hidden because its source is missing.
+		{"00000000-0000-0000-0000-000000000005", other, "conference.soon", false},
+	} {
+		exec(`INSERT INTO notifications(id,user_id,type,payload,dedup_key,created_at,read_at)
+			VALUES(?,?,?,jsonb_build_object('conferenceId',?::text),?,TIMESTAMPTZ '2026-01-01 00:00:00Z',CASE WHEN ? THEN now() END)`,
+			item.id, item.userID, item.kind, conference, item.id, item.read)
+	}
+	tokens, err := security.NewTokenService("synthetic-notification-audit-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	handler := notificationsapp.NewHandler(usecase.NewService(NewNotificationRepository(db), nil), nil, tokens, nil, "audit")
+	httptransport.RegisterNotificationRoutes(router, handler, httpmiddleware.Authenticate(tokens))
+	request := func(userID, query string) *httptest.ResponseRecorder {
+		t.Helper()
+		token, err := tokens.Issue(userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/notifications?"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+	checkPage := func(userID, query string, wantTotal *int64, wantUnread int64, wantNext bool, wantIDs ...string) domain.Page {
+		t.Helper()
+		response := request(userID, query)
+		if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: unexpected response %d %s", query, response.Code, response.Body.String())
+		}
+		var page domain.Page
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Items == nil || page.UnreadCount != wantUnread || (page.NextCursor != nil) != wantNext {
+			t.Fatalf("%s: unexpected page %s", query, response.Body.String())
+		}
+		if wantTotal == nil {
+			if strings.Contains(response.Body.String(), `"total"`) {
+				t.Fatalf("%s: cursor response contains total %s", query, response.Body.String())
+			}
+		} else if page.Total == nil || *page.Total != *wantTotal {
+			t.Fatalf("%s: expected total %d in %s", query, *wantTotal, response.Body.String())
+		}
+		ids := make([]string, 0, len(page.Items))
+		for _, item := range page.Items {
+			ids = append(ids, item.ID)
+		}
+		if !slices.Equal(ids, wantIDs) {
+			t.Fatalf("%s: items %v, want %v", query, ids, wantIDs)
+		}
+		return page
+	}
+	total, zero := int64(3), int64(0)
+	checkPage(actor, "limit=2&offset=0", &total, 2, true, latest, middle)
+	checkPage(actor, "limit=2&offset=2", &total, 2, false, oldest)
+	checkPage(actor, "limit=2&offset="+strconv.Itoa(math.MaxInt), &total, 2, false)
+	checkPage(empty, "offset=0", &zero, 0, false)
+	first := checkPage(actor, "limit=2", nil, 2, true, latest, middle)
+	checkPage(actor, "limit=2&cursor="+url.QueryEscape(*first.NextCursor), nil, 2, false, oldest)
+	for _, query := range []string{"offset=-1", "offset=", "offset=1.5", "offset=9223372036854775808", "offset=0&cursor=" + url.QueryEscape(*first.NextCursor), "offset=0&limit=101"} {
+		if response := request(actor, query); response.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: expected invalid input, got %d %s", query, response.Code, response.Body.String())
 		}
 	}
 }

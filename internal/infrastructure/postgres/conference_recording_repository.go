@@ -10,6 +10,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -218,7 +219,7 @@ func requireRecordingAccount(tx *gorm.DB, userID string) error {
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (r *ConferenceRecordingRepository) Accessible(ctx context.Context, userID, conferenceID, recordID string) (records.Record, error) {
-	if err := r.authorizeRead(ctx, userID, conferenceID); err != nil {
+	if err := authorizeRecordingRead(r.db.WithContext(ctx), userID, conferenceID); err != nil {
 		return records.Record{}, err
 	}
 	var record records.Record
@@ -241,7 +242,7 @@ func (r *ConferenceRecordingRepository) Accessible(ctx context.Context, userID, 
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (r *ConferenceRecordingRepository) List(ctx context.Context, userID, conferenceID string, limit, offset int) ([]records.Record, error) {
-	if err := r.authorizeRead(ctx, userID, conferenceID); err != nil {
+	if err := authorizeRecordingRead(r.db.WithContext(ctx), userID, conferenceID); err != nil {
 		return nil, err
 	}
 	items := []records.Record{}
@@ -249,21 +250,54 @@ func (r *ConferenceRecordingRepository) List(ctx context.Context, userID, confer
 	return items, err
 }
 
-// authorizeRead проверяет, может ли действующий аккаунт прочитать запрошенную запись.
+// ListPlayable counts and reads the same filtered snapshot, including when the page is empty.
+func (r *ConferenceRecordingRepository) ListPlayable(ctx context.Context, userID, conferenceID string, page records.PlayablePageQuery) ([]records.Record, int64, error) {
+	items := []records.Record{}
+	var total int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := authorizeRecordingRead(tx, userID, conferenceID); err != nil {
+			return err
+		}
+		days, err := retentionDays(ctx, r.settings)
+		if err != nil {
+			return err
+		}
+		query := tx.Model(&records.Record{}).
+			Where("platform_conference_id = ? AND mode IN ('composite','audio_only','individual_tracks','screen_focus')", conferenceID).
+			Where("deleted_at IS NULL AND NOT ("+expiredRecordingBefore+"transaction_timestamp() - (? * INTERVAL '1 day'))", days).
+			Where("status = ?", records.StatusReady).
+			Where(`EXISTS (SELECT 1 FROM record_file f WHERE f.record_id = record.id
+				AND f.file_type IN ? AND f.object_key ~ '[^[:space:]]')`, []string{records.FileTypeFinalMP4, records.FileTypeFinalAudio})
+		if page.From != nil {
+			query = query.Where("COALESCE(started_at, created_at) >= ?", *page.From)
+		}
+		if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+			return err
+		}
+		order := "created_at DESC, id DESC"
+		if page.OldestFirst {
+			order = "created_at ASC, id ASC"
+		}
+		return query.Order(order).Limit(page.Limit).Offset(page.Offset).Find(&items).Error
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return items, total, err
+}
+
+// authorizeRecordingRead проверяет, может ли действующий аккаунт прочитать запрошенную запись.
 //
 // @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
+//   - db: База данных или транзакция для проверки доступа.
 //   - userID: Идентификатор действующего аккаунта, используемый для ограничения доступа.
 //   - conferenceID: Идентификатор конференции, ограничивающий область действия операции.
 //
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *ConferenceRecordingRepository) authorizeRead(ctx context.Context, userID, conferenceID string) error {
-	if _, err := findConference(r.db.WithContext(ctx), conferenceID, false); err != nil {
+func authorizeRecordingRead(db *gorm.DB, userID, conferenceID string) error {
+	if _, err := findConference(db, conferenceID, false); err != nil {
 		return err
 	}
-	participant, err := findMembership(r.db.WithContext(ctx), conferenceID, userID)
+	participant, err := findMembership(db, conferenceID, userID)
 	if err != nil {
 		return membershipError(err)
 	}

@@ -2,6 +2,7 @@ package conferencesapp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,7 +22,12 @@ type timelineCapture struct {
 // Timeline records the validated filters without invoking other service methods.
 func (s *timelineCapture) Timeline(_ context.Context, _ string, query conferences.TimelineQuery) (conferences.TimelinePage, error) {
 	s.called, s.query = true, query
-	return conferences.TimelinePage{Items: []conferences.View{}}, nil
+	page := conferences.TimelinePage{Items: []conferences.View{}}
+	if query.Offset != nil {
+		total := int64(0)
+		page.Total = &total
+	}
+	return page, nil
 }
 
 // TestTimelineSortQuery verifies HTTP defaults, explicit orders and cursor validation.
@@ -56,6 +62,49 @@ func TestTimelineSortQuery(t *testing.T) {
 				}
 			} else if service.called {
 				t.Fatal("invalid query reached the service")
+			}
+		})
+	}
+}
+
+func TestTimelineOffsetQuery(t *testing.T) {
+	meeting := conferences.Conference{ID: "00000000-0000-4000-8000-000000000001", CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
+	cursor := conferences.EncodeTimelineCursor(meeting, "newest")
+	for _, tc := range []struct {
+		name, query string
+		wantOffset  bool
+		code        int
+	}{
+		{name: "legacy cursor", query: "cursor=" + url.QueryEscape(cursor), code: http.StatusOK},
+		{name: "offset zero", query: "offset=0&limit=5&q=" + url.QueryEscape("%_!"), wantOffset: true, code: http.StatusOK},
+		{name: "negative offset", query: "offset=-1", code: http.StatusUnprocessableEntity},
+		{name: "fractional offset", query: "offset=1.5", code: http.StatusUnprocessableEntity},
+		{name: "empty offset", query: "offset=", code: http.StatusUnprocessableEntity},
+		{name: "conflicting paging", query: "offset=0&cursor=" + url.QueryEscape(cursor), code: http.StatusUnprocessableEntity},
+		{name: "invalid search", query: "offset=0&q=%00", code: http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(response)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/conferences?"+tc.query, nil)
+			service := &timelineCapture{}
+			NewHandler(service).Timeline(c)
+			if response.Code != tc.code || service.called != (tc.code == http.StatusOK) {
+				t.Fatalf("status=%d want=%d service called=%v body=%s", response.Code, tc.code, service.called, response.Body.String())
+			}
+			if !service.called {
+				return
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantOffset {
+				if service.query.Offset == nil || *service.query.Offset != 0 || service.query.Search != "%_!" || string(body["total"]) != "0" || string(body["offset"]) != "0" || string(body["limit"]) != "5" || string(body["nextCursor"]) != "null" {
+					t.Fatalf("query=%+v body=%s", service.query, response.Body.String())
+				}
+			} else if service.query.Offset != nil || len(body) != 3 || string(body["nextCursor"]) != "null" {
+				t.Fatalf("legacy query=%+v body=%s", service.query, response.Body.String())
 			}
 		})
 	}

@@ -6,7 +6,7 @@ import {
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { recordingDate } from "../recordingPresentation";
-import type { ConferenceRecording, Items } from "../types";
+import type { ConferenceRecording, Items, OffsetPage } from "../types";
 import { Button, ErrorNotice, Modal } from "./ui";
 
 /** Кэшированные артефакты удаляются только после того, как сервер подтвердит удаление из хранилища. */
@@ -35,17 +35,21 @@ export function DeleteRecordingDialog({
       await Promise.all(
         keys.map((queryKey) => client.cancelQueries({ queryKey })),
       );
-      const withoutRecord = (page: Items<ConferenceRecording>) => ({
+      const withoutRecord = <Page extends Items<ConferenceRecording>>(
+        page: Page,
+      ): Page => ({
         ...page,
         items: page.items.filter((item) => item.uuid !== record.uuid),
       });
-      for (const queryKey of [pagesKey, historyKey]) {
-        client.setQueriesData<InfiniteData<Items<ConferenceRecording>>>(
-          { queryKey },
-          (cached) =>
-            cached && { ...cached, pages: cached.pages.map(withoutRecord) },
-        );
-      }
+      client.setQueriesData<OffsetPage<ConferenceRecording>>(
+        { queryKey: pagesKey },
+        (cached) => cached && withoutRecord(cached),
+      );
+      client.setQueriesData<InfiniteData<Items<ConferenceRecording>>>(
+        { queryKey: historyKey },
+        (cached) =>
+          cached && { ...cached, pages: cached.pages.map(withoutRecord) },
+      );
       client.setQueryData<Items<ConferenceRecording>>(
         listKey,
         (cached) => cached && withoutRecord(cached),

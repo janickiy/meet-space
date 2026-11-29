@@ -6,26 +6,24 @@ export function ListPagination({
   page,
   pageCount,
   goTo,
-  hasMore,
-  loadingMore,
+  loading,
   label,
 }: {
   page: number;
   pageCount: number;
-  goTo: (page: number) => Promise<void>;
-  hasMore: boolean;
-  loadingMore: boolean;
+  goTo: (page: number) => void;
+  loading: boolean;
   label: string;
 }) {
   if (pageCount <= 1) return null;
   return (
-    <nav className="list-pagination" aria-label={label} aria-busy={loadingMore}>
+    <nav className="list-pagination" aria-label={label} aria-busy={loading}>
       <button
         type="button"
         className="list-page-step"
         aria-label="Предыдущая страница"
-        disabled={page === 1 || loadingMore}
-        onClick={() => void goTo(page - 1)}
+        disabled={page === 1 || loading}
+        onClick={() => goTo(page - 1)}
       >
         <ChevronLeft size={16} aria-hidden="true" />
         <span>Назад</span>
@@ -38,8 +36,8 @@ export function ListPagination({
               type="button"
               aria-label={`Страница ${item}`}
               aria-current={page === item ? "page" : undefined}
-              onClick={() => void goTo(item)}
-              disabled={loadingMore}
+              onClick={() => goTo(item)}
+              disabled={loading}
             >
               {item}
             </button>
@@ -49,20 +47,19 @@ export function ListPagination({
             </span>
           ),
         )}
-        {hasMore && <span aria-label="Есть следующие страницы">…</span>}
       </div>
       <button
         type="button"
         className="list-page-step"
         aria-label="Следующая страница"
-        disabled={page >= pageCount || loadingMore}
-        onClick={() => void goTo(page + 1)}
+        disabled={page >= pageCount || loading}
+        onClick={() => goTo(page + 1)}
       >
         <span>Далее</span>
         <ChevronRight size={16} aria-hidden="true" />
       </button>
       <span className="list-page-announcement" role="status">
-        Страница {page}
+        Страница {page} из {pageCount}
       </span>
     </nav>
   );

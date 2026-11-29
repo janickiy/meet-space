@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { api, configureAuth } from "../src/api.ts";
-import { pageLinks } from "../src/listPagination.ts";
-import {
-  demoNotificationPage,
-  notificationHistoryPageSize,
-} from "../src/notificationHistory.ts";
+import { listPageSize, pageLinks } from "../src/listPagination.ts";
+import { demoNotificationPage } from "../src/notificationHistory.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -27,25 +24,23 @@ test("notification history requests ten items independently of the unread total"
     assert.equal(url.pathname, "/api/v1/notifications");
     assert.equal(url.searchParams.get("limit"), "10");
     assert.equal(url.searchParams.has("cursor"), false);
+    assert.equal(url.searchParams.get("offset"), "0");
     assert.equal(init.signal, controller.signal);
-    return Response.json({ items: [], nextCursor: "next", unreadCount: 79 });
+    return Response.json({ items: [], total: 98, unreadCount: 79 });
   };
-  const page = await api.notifications(
-    undefined,
-    controller.signal,
-    notificationHistoryPageSize,
-  );
-  assert.equal(page.unreadCount, 79, "the unread total is not the page size");
-  assert.equal(page.nextCursor, "next");
+  const page = await api.notificationsPage(0, listPageSize, controller.signal);
+  assert.equal(page.unreadCount, 79);
+  assert.equal(page.total, 98);
+  assert.equal(pageLinks(1, Math.ceil(page.total / listPageSize)).at(-1), 10);
 });
 
 test("demo history returns fifteen unique notifications across two pages", () => {
-  const first = demoNotificationPage("demo");
+  const first = demoNotificationPage("demo", 0, listPageSize);
   assert.equal(first.items.length, 10);
-  assert.ok(first.nextCursor);
-  const second = demoNotificationPage("demo", first.nextCursor);
+  assert.equal(first.total, 15);
+  const second = demoNotificationPage("demo", listPageSize, listPageSize);
   assert.equal(second.items.length, 5);
-  assert.equal(second.nextCursor, null);
+  assert.equal(second.total, first.total);
   const items = [...first.items, ...second.items];
   assert.equal(new Set(items.map(({ id }) => id)).size, 15);
   assert.equal(items.filter(({ readAt }) => !readAt).length, first.unreadCount);

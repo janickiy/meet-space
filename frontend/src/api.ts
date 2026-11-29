@@ -534,6 +534,22 @@ export const api = {
       signal,
     });
   },
+  myConferencesPage: (
+    filters: ConferenceFilters & { q?: string },
+    offset: number,
+    limit: number,
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      offset: String(offset),
+      limit: String(limit),
+    });
+    for (const [key, value] of Object.entries(filters))
+      if (value) params.set(key, value);
+    return request<OffsetPage<Conference>>(`/me/conferences?${params}`, {
+      signal,
+    });
+  },
   /**
    * myMembership читает собственное членство и состояние допуска в конференции.
    *
@@ -875,6 +891,25 @@ export const api = {
       : null;
     return request<Items<ConferenceRecording>>(
       `/conferences/${encodeURIComponent(id)}/recordings${params ? `?${params}` : ""}`,
+      { signal },
+    );
+  },
+  playableRecordingsPage: (
+    id: string,
+    filters: { sort: "newest" | "oldest"; from?: string },
+    offset: number,
+    limit: number,
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      playable: "true",
+      limit: String(limit),
+      offset: String(offset),
+      sort: filters.sort,
+    });
+    if (filters.from) params.set("from", filters.from);
+    return request<OffsetPage<ConferenceRecording>>(
+      `/conferences/${encodeURIComponent(id)}/recordings?${params}`,
       { signal },
     );
   },
@@ -1456,6 +1491,11 @@ export const api = {
   notifications: (cursor?: string, signal?: AbortSignal, limit = 30) =>
     request<NotificationsPage>(
       `/notifications?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      { signal },
+    ),
+  notificationsPage: (offset: number, limit: number, signal?: AbortSignal) =>
+    request<Items<Notification> & { total: number; unreadCount: number }>(
+      `/notifications?limit=${limit}&offset=${offset}`,
       { signal },
     ),
   /**
