@@ -46,6 +46,7 @@ import { formatDate, initials } from "../utils";
 import { ConferenceInviteContent } from "./ConferenceInvitations";
 import { DirectCallButton } from "./DirectCallButton";
 import { MeetingInvitationQRCode } from "./MeetingInvitationLink";
+import { Switch } from "./Switch";
 import { Button, CopyLink, ErrorNotice, Loading, Modal } from "./ui";
 import "./conference-chat-info.css";
 
@@ -215,24 +216,18 @@ export function ConferenceChatInfoModal({
           </div>
           <div className="conference-chat-info-actions">
             {!past && (
-              <button
-                type="button"
-                className="conference-chat-info-action"
-                role="switch"
-                aria-label="Уведомления"
-                aria-checked={info.notificationsEnabled}
-                disabled={notifications.isPending}
-                onClick={() => notifications.mutate(!info.notificationsEnabled)}
-              >
+              <label className="conference-chat-info-action">
                 <Bell size={23} aria-hidden="true" />
-                Уведомления
-                <span
-                  className="conference-chat-info-switch"
-                  aria-hidden="true"
-                >
-                  <span />
-                </span>
-              </button>
+                <span>Уведомления</span>
+                <Switch
+                  aria-label="Уведомления"
+                  checked={info.notificationsEnabled}
+                  disabled={notifications.isPending}
+                  onChange={(event) =>
+                    notifications.mutate(event.currentTarget.checked)
+                  }
+                />
+              </label>
             )}
             <button
               type="button"

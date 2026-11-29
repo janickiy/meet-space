@@ -19,6 +19,7 @@ import { localSchedule, toLocalInput } from "../collaboration";
 import { PRODUCT_NAME } from "../brand";
 import { ConferenceInvitationModal } from "./ConferenceInvitations";
 import { MeetingInvitationLink } from "./MeetingInvitationLink";
+import { Switch } from "./Switch";
 import "./meeting-modals.css";
 
 /**
@@ -218,9 +219,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
                 <strong>Запланировать встречу</strong>
                 <small>Выберите дату и время заранее</small>
               </span>
-              <input
-                className="meeting-switch"
-                type="checkbox"
+              <Switch
                 checked={planned}
                 onChange={(event) => setPlanned(event.target.checked)}
                 disabled={mutation.isPending}
@@ -243,9 +242,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
                 <strong>Зал ожидания</strong>
                 <small>Для участников без допуска</small>
               </span>
-              <input
-                className="meeting-switch"
-                type="checkbox"
+              <Switch
                 checked={waitingRoom}
                 onChange={(event) => setWaitingRoom(event.target.checked)}
                 disabled={mutation.isPending}

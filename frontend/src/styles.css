@@ -2702,12 +2702,6 @@ textarea:disabled {
   margin: 12px 0;
   flex-wrap: wrap;
 }
-.preference-option input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
-  flex: 0 0 auto;
-}
 .demo-notice {
   padding: 12px 16px;
   background: #fff7df;

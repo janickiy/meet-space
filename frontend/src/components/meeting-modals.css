@@ -107,46 +107,6 @@
   margin-top: 4px;
   color: var(--muted);
 }
-.meeting-switch {
-  appearance: none;
-  position: relative;
-  margin: 0;
-  width: 48px;
-  height: 44px;
-  flex: none;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.meeting-switch::before {
-  content: "";
-  position: absolute;
-  inset: 11px 2px;
-  background: #8c99aa;
-  border-radius: 16px;
-}
-.meeting-switch::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 13px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px #0002;
-}
-.meeting-switch:checked::before {
-  background: var(--primary);
-}
-.meeting-switch:checked::after {
-  left: 26px;
-}
-.meeting-switch:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
 .meeting-design-modal .meeting-waiting-policy {
   padding: 0 0 16px 52px;
   font-size: calc(12px * var(--text-scale));

@@ -1,0 +1,108 @@
+.ui-switch {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 48px;
+  block-size: 44px;
+}
+
+.ui-switch > .ui-switch-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ui-switch-track {
+  position: relative;
+  inline-size: 44px;
+  block-size: 22px;
+  border-radius: 999px;
+  background: #7f8c9d;
+  pointer-events: none;
+  transition: background-color 150ms;
+}
+
+.ui-switch-track::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #0002;
+  content: "";
+  transition:
+    inset-inline-start 150ms,
+    background-color 150ms;
+}
+
+.ui-switch-input:checked + .ui-switch-track {
+  background: var(--primary);
+}
+
+.ui-switch-input:checked + .ui-switch-track::after {
+  inset-inline-start: 24px;
+  background: var(--primary-contrast);
+}
+
+.ui-switch-input:focus-visible + .ui-switch-track {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.ui-switch-input:disabled {
+  cursor: default;
+}
+
+.ui-switch-input:disabled + .ui-switch-track {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-switch-track,
+  .ui-switch-track::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ui-switch-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px ButtonText;
+  }
+
+  .ui-switch-track::after {
+    background: ButtonText;
+    box-shadow: none;
+  }
+
+  .ui-switch-input:checked + .ui-switch-track {
+    background: Highlight;
+    box-shadow: none;
+  }
+
+  .ui-switch-input:checked + .ui-switch-track::after {
+    background: HighlightText;
+  }
+
+  .ui-switch-input:focus-visible + .ui-switch-track {
+    outline-color: Highlight;
+  }
+
+  .ui-switch-input:disabled + .ui-switch-track {
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px GrayText;
+    opacity: 1;
+  }
+
+  .ui-switch-input:disabled + .ui-switch-track::after {
+    background: GrayText;
+  }
+}

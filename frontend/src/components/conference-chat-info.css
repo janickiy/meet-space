@@ -122,12 +122,16 @@
   text-align: start;
   cursor: pointer;
 }
-.conference-chat-info-action:not(:disabled):hover {
+.conference-chat-info-action:not(:disabled, :has(:disabled)):hover {
   background: var(--surface-soft);
 }
-.conference-chat-info-action:disabled {
-  opacity: 0.5;
+.conference-chat-info-action:disabled,
+.conference-chat-info-action:has(:disabled) {
   cursor: default;
+}
+.conference-chat-info-action:disabled,
+.conference-chat-info-action:has(:disabled) > :not(.ui-switch) {
+  opacity: 0.5;
 }
 .conference-chat-info-action > svg {
   flex-shrink: 0;
@@ -136,31 +140,8 @@
   margin-inline-start: auto;
   color: var(--muted);
 }
-.conference-chat-info-switch {
-  width: 40px;
-  height: 24px;
-  background: var(--border);
-  border-radius: 16px;
+.conference-chat-info-action > .ui-switch {
   margin-inline-start: auto;
-  position: relative;
-  flex-shrink: 0;
-}
-.conference-chat-info-switch > span {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  top: 3px;
-  inset-inline-start: 3px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px #0002;
-  transition: transform 150ms;
-}
-[aria-checked="true"] .conference-chat-info-switch {
-  background: var(--primary);
-}
-[aria-checked="true"] .conference-chat-info-switch > span {
-  transform: translateX(16px);
 }
 .conference-chat-info-back {
   margin-bottom: 19px;

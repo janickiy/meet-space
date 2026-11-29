@@ -9,6 +9,7 @@ import {
   type DevicePreferences,
 } from "../../prejoinDevices";
 import { Button, ErrorNotice, Modal } from "../ui";
+import { Switch } from "../Switch";
 import { VolumeControl } from "../VolumeControl";
 
 /** Настройки уже подключённых устройств: не открывают камеру и микрофон повторно.
@@ -175,14 +176,13 @@ export function ConferenceDevicesModal({
           {playing ? "Воспроизводим…" : "Проверить звук"}
         </Button>
         <label className="conference-device-toggle">
-          <input
-            type="checkbox"
+          <span>Шумоподавление</span>
+          <Switch
             checked={preferences.noiseSuppression}
             onChange={(event) =>
               update({ noiseSuppression: event.target.checked })
             }
           />
-          Шумоподавление
         </label>
         <p className="field-hint">
           Выбор применяется к подключённым устройствам. Выключенные камера и

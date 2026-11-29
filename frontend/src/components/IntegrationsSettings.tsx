@@ -8,6 +8,7 @@ import type {
   NotificationPreferences,
 } from "../types";
 import { formatDate } from "../utils";
+import { Switch } from "./Switch";
 import { Button, ErrorNotice, Loading } from "./ui";
 import { playDeviceTone } from "../deviceSound";
 import {
@@ -243,18 +244,17 @@ function PreferencesForm({
         <div className="preferences-options">
           {(["invitation", "reminder", "recording"] as const).map((name) => (
             <label className="preference-option" key={name}>
-              <input
-                type="checkbox"
-                checked={draft[name]}
-                onChange={(event) =>
-                  setDraft({ ...draft, [name]: event.target.checked })
-                }
-              />
               <span className="preference-copy">
                 <span className="preference-title">
                   {preferenceLabels[name]}
                 </span>
               </span>
+              <Switch
+                checked={draft[name]}
+                onChange={(event) =>
+                  setDraft({ ...draft, [name]: event.target.checked })
+                }
+              />
             </label>
           ))}
         </div>
@@ -262,8 +262,14 @@ function PreferencesForm({
       <fieldset className="preferences-fieldset">
         <legend>Звук уведомлений</legend>
         <label className="preference-option">
-          <input
-            type="checkbox"
+          <span className="preference-copy">
+            <span className="preference-title">Звуковой сигнал</span>
+            <span className="field-hint">
+              Новые сообщения, ответы и другие уведомления. Настройка
+              сохраняется в этом браузере.
+            </span>
+          </span>
+          <Switch
             checked={soundEnabled}
             onChange={(event) => {
               const enabled = event.target.checked;
@@ -277,13 +283,6 @@ function PreferencesForm({
                 });
             }}
           />
-          <span className="preference-copy">
-            <span className="preference-title">Звуковой сигнал</span>
-            <span className="field-hint">
-              Новые сообщения, ответы и другие уведомления. Настройка
-              сохраняется в этом браузере.
-            </span>
-          </span>
         </label>
         <div className="notification-sound-controls">
           <Button
@@ -322,18 +321,17 @@ function PreferencesForm({
         <legend>Каналы доставки</legend>
         <div className="preferences-options">
           <label className="preference-option">
-            <input
-              type="checkbox"
+            <span className="preference-copy">
+              <span className="preference-title">{preferenceLabels.email}</span>
+              <span className="field-hint">{modes[capabilities.email]}</span>
+            </span>
+            <Switch
               disabled={capabilities.email === "noop"}
               checked={draft.email}
               onChange={(event) =>
                 setDraft({ ...draft, email: event.target.checked })
               }
             />
-            <span className="preference-copy">
-              <span className="preference-title">{preferenceLabels.email}</span>
-              <span className="field-hint">{modes[capabilities.email]}</span>
-            </span>
           </label>
         </div>
       </fieldset>

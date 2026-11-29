@@ -1074,15 +1074,10 @@
 .conference-device-toggle {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   min-height: 44px;
-}
-.conference-device-toggle input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--primary);
+  cursor: pointer;
 }
 .conference-dialog-actions {
   display: flex;

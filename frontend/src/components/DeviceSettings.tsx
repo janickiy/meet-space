@@ -10,6 +10,7 @@ import {
 } from "../prejoinDevices";
 import type { DevicePreferences } from "../prejoinDevices";
 import { playDeviceTone } from "../deviceSound";
+import { Switch } from "./Switch";
 import { VolumeControl } from "./VolumeControl";
 import "./device-settings.css";
 
@@ -206,14 +207,11 @@ function Toggle({
         {label}
         {hint && <small>{hint}</small>}
       </span>
-      <input
-        type="checkbox"
-        role="switch"
+      <Switch
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
-      <span className="device-switch" aria-hidden="true" />
     </label>
   );
 }
