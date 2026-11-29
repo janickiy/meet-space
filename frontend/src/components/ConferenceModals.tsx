@@ -91,7 +91,9 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
   const [validation, setValidation] = useState("");
   const [created, setCreated] = useState<Conference | null>(null);
   const [waitingRoom, setWaitingRoom] = useState(false);
-  const [planned, setPlanned] = useState(params.get("scheduled") === "1");
+  const [planned, setPlanned] = useState(
+    !onClose && params.get("scheduled") === "1",
+  );
   const [scheduledAt, setScheduledAt] = useState(
     /**
      * Обработчик useState выполняет переданный шаг вызова useState в конференциях, расписании и истории.
@@ -99,7 +101,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
      *
      * @returns вычисленное значение: toLocalInput(new Date(Date.now() + 3600000).toISOString()).
      */ () => {
-      const selected = localSchedule(params.get("at") || "");
+      const selected = onClose ? null : localSchedule(params.get("at") || "");
       return selected
         ? toLocalInput(selected)
         : toLocalInput(new Date(Date.now() + 3600000).toISOString());

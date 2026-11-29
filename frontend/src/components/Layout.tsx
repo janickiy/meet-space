@@ -2,6 +2,7 @@ import { MessageCircle } from "lucide-react";
 import { usePersonalRealtime } from "../personalRealtime";
 import "../pages/personal.css";
 import {
+  lazy,
   startTransition,
   Suspense,
   useCallback,
@@ -44,6 +45,38 @@ import { AccountSettingsModal } from "./AccountSettingsModal";
 import { AccountSettingsContext } from "./AccountSettingsContext";
 import { Copyright } from "./Copyright";
 import { DirectCallsProvider } from "./DirectCalls";
+
+const CreateConference = lazy(() =>
+  import("./ConferenceModals").then(({ CreateConference }) => ({
+    default: CreateConference,
+  })),
+);
+
+function ChromeCreateMeeting() {
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="chrome-create"
+        aria-label="Создать встречу"
+        aria-haspopup="dialog"
+        title="Создать встречу"
+        onClick={(event) => {
+          event.currentTarget.focus();
+          setCreating(true);
+        }}
+      >
+        <Plus size={20} aria-hidden="true" />
+      </button>
+      {creating && (
+        <Suspense fallback={null}>
+          <CreateConference onClose={() => setCreating(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
 
 /**
  * Layout объединяет навигацию, поиск и личный профиль, не управляя соединениями комнаты.
@@ -252,14 +285,7 @@ export function Layout() {
               </span>
               <strong>{sectionContext}</strong>
             </div>
-            <Link
-              to="/conferences/new"
-              className="chrome-create"
-              aria-label="Создать встречу"
-              title="Создать встречу"
-            >
-              <Plus size={20} aria-hidden="true" />
-            </Link>
+            <ChromeCreateMeeting key={location.key} />
           </div>
           <aside
             id="app-sidebar"

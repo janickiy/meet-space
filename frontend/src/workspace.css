@@ -216,7 +216,10 @@ body {
   flex-shrink: 0;
   display: grid;
   place-items: center;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-sm);
+  background: transparent;
   color: inherit;
 }
 .chrome-create:hover {
