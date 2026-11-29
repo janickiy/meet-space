@@ -330,27 +330,34 @@
   flex: none;
 }
 .recordings-watch.button {
+  min-width: 7rem;
   min-height: 44px;
+  justify-content: flex-start;
   font-size: calc(13px * var(--text-scale));
   padding: 8px 12px;
   text-decoration: none;
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--surface);
+  color: var(--text);
   box-shadow: none;
-  border-color: transparent;
+  border-color: var(--border);
 }
 .recordings-watch.button:hover {
-  border-color: var(--primary);
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
 }
-.recordings-delete-button.icon-button {
+.recordings-delete-button {
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   flex: none;
+  padding: 0;
+  border: 0;
   border-radius: 10px;
+  background: transparent;
   color: var(--danger);
 }
-.recordings-delete-button.icon-button:hover {
-  color: var(--danger);
+.recordings-delete-button:hover {
   background: var(--danger-soft);
 }
 .recordings-delete-title {
@@ -455,7 +462,7 @@
 .recordings-row-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 .recordings-thumbnail-art > span {
   display: grid;

@@ -1,45 +1,64 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import {
-  ArrowUpRight,
-  Bell,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { ArrowUpRight, Bell, Check } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { notificationLabel } from "../components/NotificationBell";
+import { ListPagination } from "../components/ListPagination";
 import { Button, ErrorNotice, Loading } from "../components/ui";
+import {
+  demoNotificationPage,
+  notificationHistoryPageSize as pageSize,
+} from "../notificationHistory";
 import { notificationLink } from "../notificationLinks";
+import { useListPagination } from "../useListPagination";
 import { formatDate } from "../utils";
 import "./history-notifications.css";
 
-const pageSize = 15;
-
-/** Resets pagination when the signed-in account changes. */
 export function NotificationsPage() {
   const { user } = useAuth();
+  const [params] = useSearchParams();
+  const demo =
+    params.get("demo") === "1" &&
+    (import.meta.env.DEV || location.hostname === "chat.stage.org.ru");
   return (
-    <NotificationHistory key={user?.id || "anonymous"} userId={user?.id} />
+    <NotificationHistory
+      key={JSON.stringify([user?.id, demo])}
+      userId={user?.id}
+      demo={demo}
+    />
   );
 }
 
-/** Displays one cursor-backed page of fifteen notifications for userId. */
-function NotificationHistory({ userId }: { userId?: string }) {
+function NotificationHistory({
+  userId,
+  demo,
+}: {
+  userId?: string;
+  demo: boolean;
+}) {
   const client = useQueryClient();
-  const [pageIndex, setPageIndex] = useState(0);
+  const [demoReadIds, setDemoReadIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useInfiniteQuery({
-    queryKey: ["notifications", userId, "history", pageSize],
+    queryKey: [
+      demo ? "notifications-demo" : "notifications",
+      userId,
+      "history",
+      pageSize,
+    ],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      api.notifications(pageParam, signal, pageSize),
+      demo && userId
+        ? Promise.resolve(demoNotificationPage(userId, pageParam))
+        : api.notifications(pageParam, signal, pageSize),
     getNextPageParam: (last) => last.nextCursor || undefined,
     enabled: !!userId,
   });
@@ -49,38 +68,45 @@ function NotificationHistory({ userId }: { userId?: string }) {
       void client.invalidateQueries({ queryKey: ["notifications", userId] });
     },
   });
-  const pages = query.data?.pages || [];
-  const lastLoadedPage = pages.reduce(
-    (last, page, index) => (page.items.length ? index : last),
-    0,
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } =
+    query;
+  const loadedPages = query.data?.pages.length;
+  useEffect(() => {
+    if (
+      loadedPages === 1 &&
+      hasNextPage &&
+      !isFetching &&
+      !isFetchNextPageError
+    )
+      void fetchNextPage({ cancelRefetch: false });
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isFetchNextPageError,
+    loadedPages,
+  ]);
+  const pagination = useListPagination(
+    query,
+    (pages) => [
+      ...new Map(
+        pages.flatMap((page) => page.items).map((item) => [item.id, item]),
+      ).values(),
+    ],
+    JSON.stringify([userId, demo]),
+    () => {
+      headingRef.current?.focus({ preventScroll: true });
+      headingRef.current?.scrollIntoView({ block: "start" });
+    },
   );
-  const currentPage = Math.min(pageIndex, lastLoadedPage);
-  const rows = [
-    ...new Map(
-      (pages[currentPage]?.items || []).map((item) => [item.id, item]),
-    ).values(),
-  ].slice(0, pageSize);
-  const unread = query.data?.pages[0]?.unreadCount || 0;
-  const hasNext = currentPage < lastLoadedPage || query.hasNextPage;
+  const rows = pagination.visible.map((item) =>
+    demoReadIds.has(item.id) ? { ...item, readAt: item.createdAt } : item,
+  );
+  const unread = (query.data?.pages[0]?.unreadCount ?? 0) - demoReadIds.size;
 
-  /** Moves to a loaded page and returns focus to the list heading. */
-  function showPage(index: number) {
-    setPageIndex(index);
-    headingRef.current?.focus({ preventScroll: true });
-    headingRef.current?.scrollIntoView({ block: "start" });
-  }
-
-  /** Advances only after the next cursor page has loaded successfully. */
-  async function nextPage() {
-    if (query.isFetching || !hasNext) return;
-    const next = currentPage + 1;
-    if (next <= lastLoadedPage && pages[next]?.items.length) {
-      showPage(next);
-      return;
-    }
-    const result = await query.fetchNextPage();
-    if (!result.isError && result.data?.pages[next]?.items.length)
-      showPage(next);
+  function markRead(id: string) {
+    if (demo) setDemoReadIds((ids) => new Set(ids).add(id));
+    else read.mutate(id);
   }
 
   return (
@@ -90,7 +116,14 @@ function NotificationHistory({ userId }: { userId?: string }) {
           <h1 ref={headingRef} tabIndex={-1}>
             Уведомления
           </h1>
-          <p>Сообщения и ответы в чатах, приглашения и материалы встреч.</p>
+          {demo ? (
+            <p>
+              Тестовые уведомления.{" "}
+              <Link to="/notifications">К обычным уведомлениям</Link>
+            </p>
+          ) : (
+            <p>Сообщения и ответы в чатах, приглашения и материалы встреч.</p>
+          )}
         </div>
         <span className="notifications-count" role="status">
           Непрочитанных: {unread}
@@ -135,27 +168,28 @@ function NotificationHistory({ userId }: { userId?: string }) {
                       {formatDate(item.createdAt)}
                     </time>
                     <div className="notification-page-actions">
-                      {(item.payload.conferenceId ||
-                        item.payload.conversationId) && (
-                        <Link
-                          to={notificationLink(item)}
-                          onClick={() => {
-                            if (!item.readAt) read.mutate(item.id);
-                          }}
-                        >
-                          {item.payload.conversationId
-                            ? "Открыть чат"
-                            : item.type === "chat.message"
-                              ? "Открыть комментарий"
-                              : "Открыть встречу"}{" "}
-                          <ArrowUpRight size={15} aria-hidden="true" />
-                        </Link>
-                      )}
+                      {!item.payload.qaTestNumber &&
+                        (item.payload.conferenceId ||
+                          item.payload.conversationId) && (
+                          <Link
+                            to={notificationLink(item)}
+                            onClick={() => {
+                              if (!item.readAt) markRead(item.id);
+                            }}
+                          >
+                            {item.payload.conversationId
+                              ? "Открыть чат"
+                              : item.type === "chat.message"
+                                ? "Открыть комментарий"
+                                : "Открыть встречу"}{" "}
+                            <ArrowUpRight size={15} aria-hidden="true" />
+                          </Link>
+                        )}
                       {!item.readAt && (
                         <Button
                           variant="outline"
                           busy={read.isPending && read.variables === item.id}
-                          onClick={() => read.mutate(item.id)}
+                          onClick={() => markRead(item.id)}
                           aria-label={`Отметить как прочитанное: ${notificationLabel(item)}`}
                         >
                           <Check size={17} /> Прочитано
@@ -166,46 +200,13 @@ function NotificationHistory({ userId }: { userId?: string }) {
                 </article>
               ))}
             </div>
-            {(currentPage > 0 || hasNext) && (
-              <nav
-                className="notifications-pagination"
-                aria-label="Страницы уведомлений"
-                aria-busy={query.isFetching}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label="Предыдущая страница"
-                  disabled={currentPage === 0 || query.isFetching}
-                  onClick={() => showPage(currentPage - 1)}
-                >
-                  <ChevronLeft size={17} aria-hidden="true" />
-                  <span>Назад</span>
-                </Button>
-                <span className="notifications-page-number" role="status">
-                  Страница {currentPage + 1}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label="Следующая страница"
-                  disabled={!hasNext || query.isFetching}
-                  busy={query.isFetchingNextPage}
-                  onClick={() => void nextPage()}
-                >
-                  <span>Далее</span>
-                  {!query.isFetchingNextPage && (
-                    <ChevronRight size={17} aria-hidden="true" />
-                  )}
-                </Button>
-              </nav>
-            )}
+            <ListPagination {...pagination} label="Страницы уведомлений" />
             {query.isError && (
               <Button
                 variant="outline"
                 onClick={() =>
                   void (query.isFetchNextPageError
-                    ? nextPage()
+                    ? query.fetchNextPage()
                     : query.refetch())
                 }
               >

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -25,6 +25,8 @@ import type {
 } from "../types";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import { FilterSelect } from "../components/FilterSelect";
+import { ListPagination } from "../components/ListPagination";
+import { useListPagination } from "../useListPagination";
 import { DeleteRecordingDialog } from "../components/DeleteRecordingDialog";
 import {
   formatRecordingDuration,
@@ -176,7 +178,7 @@ export function RecordingCard({
         {canDelete && (
           <button
             type="button"
-            className="icon-button recordings-delete-button"
+            className="recordings-delete-button"
             aria-label={`Удалить запись: ${conference.title}`}
             aria-haspopup="dialog"
             title="Удалить запись"
@@ -212,6 +214,7 @@ export function RecordingsPage() {
   const [period, setPeriod] = useState("all");
   const [sort, setSort] = useState("newest");
   const selectionId = useId();
+  const recordsHeading = useRef<HTMLHeadingElement>(null);
   const loadedConferences = [
     ...new Map(
       (conferences.data?.pages.flatMap((page) => page.items) || []).map(
@@ -219,11 +222,19 @@ export function RecordingsPage() {
       ),
     ).values(),
   ];
-  const visibleConferences = loadedConferences.filter((item) =>
-    item.title
-      .toLocaleLowerCase("ru-RU")
-      .includes(search.trim().toLocaleLowerCase("ru-RU")),
+  const term = search.trim().toLocaleLowerCase("ru-RU");
+  const meetingPagination = useListPagination(
+    conferences,
+    (pages) =>
+      [
+        ...new Map(
+          pages.flatMap((page) => page.items).map((item) => [item.id, item]),
+        ).values(),
+      ].filter((item) => item.title.toLocaleLowerCase("ru-RU").includes(term)),
+    JSON.stringify([user?.id, meetingView, term]),
+    () => {},
   );
+  const visibleConferences = meetingPagination.visible;
   const firstConferenceId = loadedConferences[0]?.id;
   useEffect(() => {
     if (conferenceId || !firstConferenceId) return;
@@ -252,13 +263,26 @@ export function RecordingsPage() {
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
       api.recordings(conferenceId, signal, {
-        limit: pageSize,
+        limit: pageSize + 1,
         offset: pageParam,
       }),
     getNextPageParam: (last, _pages, offset) =>
-      last.items.length === pageSize ? offset + pageSize : undefined,
+      last.items.length > pageSize ? offset + pageSize : undefined,
     retry: false,
   });
+  const {
+    fetchNextPage: fetchMoreRecords,
+    hasNextPage: hasMoreRecords,
+    isFetching: fetchingRecords,
+    isError: recordsError,
+  } = records;
+  const loadingOldest = sort === "oldest" && hasMoreRecords;
+  // The API returns newest first. The oldest end is known only after the last
+  // batch, so don't show an oldest-first page that another batch could reorder.
+  useEffect(() => {
+    if (loadingOldest && !fetchingRecords && !recordsError)
+      void fetchMoreRecords({ cancelRefetch: false });
+  }, [fetchMoreRecords, fetchingRecords, loadingOldest, recordsError]);
   const history = useQuery({
     queryKey: ["recording-conference-history", user?.id, conferenceId],
     queryFn: ({ signal }) => api.history(conferenceId, signal),
@@ -269,25 +293,33 @@ export function RecordingsPage() {
       ["finished", "cancelled"].includes(selected.status),
     retry: false,
   });
-  const readable = playableRecordings(
-    (records.data?.pages.flatMap((page) => page.items) || []).filter(
-      (record) => record.conferenceId === conferenceId,
-    ),
-  );
   const cutoff =
     period === "all" ? -Infinity : Date.now() - Number(period) * 86_400_000;
-  const visible = readable
-    .filter(
-      (record) =>
-        period === "all" ||
-        Date.parse(record.startedAt || record.createdAt) >= cutoff,
-    )
-    .sort((a, b) => {
-      const time =
-        (Date.parse(a.startedAt || a.createdAt) || 0) -
-        (Date.parse(b.startedAt || b.createdAt) || 0);
-      return sort === "oldest" ? time : -time;
-    });
+  const recordPagination = useListPagination(
+    records,
+    (pages) => {
+      const filtered = playableRecordings(
+        [
+          ...new Map(
+            pages
+              .flatMap((page) => page.items.slice(0, pageSize))
+              .map((item) => [item.uuid, item]),
+          ).values(),
+        ].filter((record) => record.conferenceId === conferenceId),
+      ).filter(
+        (record) =>
+          period === "all" ||
+          Date.parse(record.startedAt || record.createdAt) >= cutoff,
+      );
+      return sort === "oldest" ? filtered.reverse() : filtered;
+    },
+    JSON.stringify([user?.id, conferenceId, period, sort]),
+    () => {
+      recordsHeading.current?.focus({ preventScroll: true });
+      recordsHeading.current?.scrollIntoView({ block: "start" });
+    },
+  );
+  const visible = recordPagination.visible;
 
   /** chooseConference меняет контекст списка, сохраняя независимый серверный кеш.
    * @args id — выбранный идентификатор доступной встречи.
@@ -382,17 +414,10 @@ export function RecordingsPage() {
             </select>
           </label>
         </div>
-        {conferences.hasNextPage && (
-          <div className="recordings-selection-footer">
-            <Button
-              variant="outline"
-              busy={conferences.isFetchingNextPage}
-              onClick={() => void conferences.fetchNextPage()}
-            >
-              Ещё встречи
-            </Button>
-          </div>
-        )}
+        <ListPagination
+          {...meetingPagination}
+          label="Страницы выбора встречи"
+        />
         {search && !visibleConferences.length && (
           <p className="recordings-selection-note" role="status">
             В загруженных встречах совпадений нет.
@@ -475,7 +500,13 @@ export function RecordingsPage() {
         >
           <div className="recordings-library-heading">
             <div>
-              <h2 id="recordings-selected-title">{selected.title}</h2>
+              <h2
+                id="recordings-selected-title"
+                ref={recordsHeading}
+                tabIndex={-1}
+              >
+                {selected.title}
+              </h2>
               {history.data?.item.owner.displayName &&
                 !history.isError &&
                 history.data.item.conference.id === conferenceId && (
@@ -488,21 +519,27 @@ export function RecordingsPage() {
           </div>
           {records.hasNextPage && (
             <p className="recordings-selection-note">
-              Период и сортировка применяются к загруженным записям. Нажмите
-              «Ещё записи», чтобы расширить список.
+              Период и сортировка применяются к загруженным записям.
             </p>
           )}
-          {records.isError ? (
+          {records.isError && (!records.data || loadingOldest) ? (
             <div className="recordings-error">
               <ErrorNotice>
                 Не удалось загрузить записи этой встречи. Проверьте доступ и
                 попробуйте ещё раз.
               </ErrorNotice>
-              <Button variant="outline" onClick={() => void records.refetch()}>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  void (records.isFetchNextPageError
+                    ? fetchMoreRecords()
+                    : records.refetch())
+                }
+              >
                 Повторить загрузку записей
               </Button>
             </div>
-          ) : records.isPending ? (
+          ) : records.isPending || loadingOldest ? (
             <Loading />
           ) : (
             <>
@@ -533,21 +570,23 @@ export function RecordingsPage() {
                   </h3>
                   <p>
                     {records.hasNextPage
-                      ? "На этой странице записей для просмотра нет. Загрузите следующие записи."
+                      ? "Среди загруженных записей совпадений нет. Перейдите дальше, чтобы найти остальные."
                       : "Выберите другую встречу или вернитесь сюда позже."}
                   </p>
                 </div>
               )}
             </>
           )}
-          {records.hasNextPage && !records.isError && (
-            <div className="recordings-pagination">
-              <Button
-                variant="outline"
-                busy={records.isFetchingNextPage}
-                onClick={() => void records.fetchNextPage()}
-              >
-                Ещё записи
+          {!loadingOldest && (
+            <ListPagination {...recordPagination} label="Страницы записей" />
+          )}
+          {records.isFetchNextPageError && !loadingOldest && (
+            <div className="recordings-error">
+              <ErrorNotice>
+                Не удалось загрузить следующую страницу.
+              </ErrorNotice>
+              <Button variant="outline" onClick={() => void fetchMoreRecords()}>
+                Повторить загрузку
               </Button>
             </div>
           )}

@@ -560,6 +560,7 @@ export interface Notification {
     recordingId?: string;
     scheduledAt?: string;
     admissionState?: string;
+    qaTestNumber?: number;
   };
   createdAt: string;
   readAt: string | null;

@@ -41,6 +41,9 @@ function notificationIcon(item: Notification) {
  * @returns string — вычисленное значение: "Запись встречи готова"; "Скоро начнётся встреча"; "Вас пригласили войти во встречу"; "Запрос на вход отклонён"; "Вы исключены из встречи"; "Обновление вашей конференции".
  */
 export function notificationLabel(item: Notification): string {
+  const testNumber = item.payload.qaTestNumber;
+  if (testNumber && Number.isInteger(testNumber) && testNumber > 0)
+    return `Тестовое уведомление №${testNumber}`;
   if (item.type === "chat.message") {
     const place = item.payload.conversationId
       ? item.payload.conversationType === "group"
@@ -204,31 +207,32 @@ export function NotificationBell() {
                             <time dateTime={item.createdAt}>
                               {formatDate(item.createdAt)}
                             </time>
-                            {(item.payload.conferenceId ||
-                              item.payload.conversationId) && (
-                              <Link
-                                className="notification-modal-link"
-                                to={notificationLink(item)}
-                                onClick={
-                                  /**
-                                   * onClick обрабатывает соответствующее событие интерфейса и изменяет состояние текущего действия.
-                                   *
-                                   *
-                                   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-                                   */ () => {
-                                    if (!item.readAt) read.mutate(item.id);
-                                    setOpen(false);
+                            {!item.payload.qaTestNumber &&
+                              (item.payload.conferenceId ||
+                                item.payload.conversationId) && (
+                                <Link
+                                  className="notification-modal-link"
+                                  to={notificationLink(item)}
+                                  onClick={
+                                    /**
+                                     * onClick обрабатывает соответствующее событие интерфейса и изменяет состояние текущего действия.
+                                     *
+                                     *
+                                     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+                                     */ () => {
+                                      if (!item.readAt) read.mutate(item.id);
+                                      setOpen(false);
+                                    }
                                   }
-                                }
-                              >
-                                {item.payload.conversationId
-                                  ? "Открыть чат"
-                                  : item.type === "chat.message"
-                                    ? "Открыть комментарий"
-                                    : "Открыть встречу"}
-                                <ArrowUpRight size={14} aria-hidden="true" />
-                              </Link>
-                            )}
+                                >
+                                  {item.payload.conversationId
+                                    ? "Открыть чат"
+                                    : item.type === "chat.message"
+                                      ? "Открыть комментарий"
+                                      : "Открыть встречу"}
+                                  <ArrowUpRight size={14} aria-hidden="true" />
+                                </Link>
+                              )}
                           </div>
                           {!item.readAt && (
                             <Button

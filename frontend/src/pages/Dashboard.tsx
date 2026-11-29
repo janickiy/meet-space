@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   ArrowRight,
@@ -22,6 +22,8 @@ import { MeetingSkeleton } from "../components/MeetingSkeleton";
 import { NewDirectChatModal } from "../components/NewDirectChatModal";
 import { CurrentDateTime } from "../components/CurrentDateTime";
 import { FilterSelect } from "../components/FilterSelect";
+import { ListPagination } from "../components/ListPagination";
+import { useListPagination } from "../useListPagination";
 import type { Conference, ConferenceFilters } from "../types";
 import { localDayEnd, localSchedule } from "../collaboration";
 import {
@@ -129,6 +131,7 @@ export function Dashboard({
 }
 
 function ConferenceDashboard() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const tab: NonNullable<ConferenceFilters["view"]> =
@@ -153,6 +156,7 @@ function ConferenceDashboard() {
   });
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
   /** Applies a quick period to the same server bounds as the date inputs. */
   function selectPeriod(value: ConferencePeriod) {
@@ -188,11 +192,22 @@ function ConferenceDashboard() {
     document.getElementById(`tab-${views[next].id}`)?.focus();
   }
 
-  const conferences = query.data?.pages.flatMap((page) => page.items) || [];
-  const filtered = conferences.filter((item) =>
-    item.title.toLocaleLowerCase("ru").includes(search.toLocaleLowerCase("ru")),
+  const term = search.trim().toLocaleLowerCase("ru");
+  const pagination = useListPagination(
+    query,
+    (pages) =>
+      [
+        ...new Map(
+          pages.flatMap((page) => page.items).map((item) => [item.id, item]),
+        ).values(),
+      ].filter((item) => item.title.toLocaleLowerCase("ru").includes(term)),
+    JSON.stringify([user?.id, tab, scope, sort, from, to, term]),
+    () => {
+      listRef.current?.focus({ preventScroll: true });
+      listRef.current?.scrollIntoView({ block: "start" });
+    },
   );
-  const visible = filtered;
+  const visible = pagination.visible;
   return (
     <div className="dashboard-page dashboard-all">
       <section className="page-heading dashboard-heading">
@@ -349,6 +364,7 @@ function ConferenceDashboard() {
           )}
           <div
             id="conference-list"
+            ref={listRef}
             role="tabpanel"
             aria-labelledby={`tab-${tab}`}
             tabIndex={0}
@@ -383,7 +399,7 @@ function ConferenceDashboard() {
                   </h3>
                   <p>
                     {search
-                      ? "Поиск работает по загруженным встречам. Попробуйте другое название или загрузите ещё."
+                      ? "Поиск работает по загруженным встречам. Измените запрос или перейдите дальше, если есть ещё страницы."
                       : tab === "upcoming"
                         ? "Создайте конференцию и пригласите коллег по ссылке."
                         : "Конференции появятся здесь, когда изменится их статус."}
@@ -402,15 +418,7 @@ function ConferenceDashboard() {
               )
             )}
           </div>
-          {query.hasNextPage && (
-            <Button
-              variant="outline"
-              busy={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              Загрузить ещё встречи
-            </Button>
-          )}
+          <ListPagination {...pagination} label="Страницы встреч" />
         </section>
       </div>
       {creating && <CreateConference onClose={() => setCreating(false)} />}
