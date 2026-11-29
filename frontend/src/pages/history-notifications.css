@@ -403,6 +403,17 @@
   max-width: none;
   margin-inline: 0;
 }
+.workspace-main:has(> .notifications-page):focus,
+.notifications-page .page-heading h1:focus {
+  outline: none;
+}
+.workspace-main:focus-visible > .notifications-page .page-heading h1,
+.notifications-page .page-heading h1:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
 .notifications-page > .page-heading {
   flex-wrap: wrap;
 }
@@ -421,43 +432,46 @@
 }
 .notifications-pagination {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  justify-content: center;
   align-items: center;
-  gap: 16px;
-  margin-top: 24px;
-  padding-top: 20px;
+  gap: 12px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
+}
+.content-card:has(> .notifications-pagination)
+  .notifications-page-list
+  .notification-row:last-child {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
 }
 .notifications-pagination > .button {
   justify-content: center;
+  min-width: 44px;
   min-height: 44px;
-  max-width: 100%;
-  white-space: normal;
+  padding: 8px 12px;
+}
+.notifications-pagination > .button > svg {
+  flex-shrink: 0;
 }
 .notifications-page-number {
-  display: grid;
-  gap: 4px;
   min-width: 0;
   color: var(--text);
   font-size: calc(13px * var(--text-scale));
   line-height: 1.5;
   text-align: center;
-}
-.notifications-page-number small {
-  color: var(--muted);
-  font-size: calc(11px * var(--text-scale));
+  overflow-wrap: anywhere;
 }
 .notifications-page .page-heading h1 {
   scroll-margin-top: 96px;
 }
 @media (max-width: 600px) {
-  .notifications-pagination {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+  .notifications-pagination > .button {
+    width: 44px;
+    padding: 0;
   }
-  .notifications-page-number {
-    grid-column: 1 / -1;
-    grid-row: 1;
+  .notifications-pagination > .button > span {
+    display: none;
   }
 }
 .notifications-page-list .notification-row {

@@ -166,34 +166,37 @@ function NotificationHistory({ userId }: { userId?: string }) {
                 </article>
               ))}
             </div>
-            {(rows.length > 0 || currentPage > 0) && (
+            {(currentPage > 0 || hasNext) && (
               <nav
                 className="notifications-pagination"
                 aria-label="Страницы уведомлений"
                 aria-busy={query.isFetching}
               >
                 <Button
+                  type="button"
                   variant="outline"
                   aria-label="Предыдущая страница"
                   disabled={currentPage === 0 || query.isFetching}
                   onClick={() => showPage(currentPage - 1)}
                 >
                   <ChevronLeft size={17} aria-hidden="true" />
-                  Назад
+                  <span>Назад</span>
                 </Button>
                 <span className="notifications-page-number" role="status">
                   Страница {currentPage + 1}
-                  <small>По {pageSize} уведомлений</small>
                 </span>
                 <Button
+                  type="button"
                   variant="outline"
                   aria-label="Следующая страница"
                   disabled={!hasNext || query.isFetching}
                   busy={query.isFetchingNextPage}
                   onClick={() => void nextPage()}
                 >
-                  Далее
-                  <ChevronRight size={17} aria-hidden="true" />
+                  <span>Далее</span>
+                  {!query.isFetchingNextPage && (
+                    <ChevronRight size={17} aria-hidden="true" />
+                  )}
                 </Button>
               </nav>
             )}
