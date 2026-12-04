@@ -3,13 +3,12 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  CalendarDays,
   Download,
   FileArchive,
   FileAudio,
   FileVideo,
+  Play,
   RefreshCw,
-  Users,
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -45,6 +44,65 @@ const recordingMaterials = [
     Icon: FileAudio,
   },
 ] as const;
+
+const participantPlural = new Intl.PluralRules("ru-RU");
+
+function participantLabel(count: number) {
+  const form = participantPlural.select(count);
+  return `${count} ${form === "one" ? "участник" : form === "few" ? "участника" : "участников"}`;
+}
+
+/** Большая кнопка запуска использует тот же элемент, что и нативные контролы. */
+function VideoRecordingPlayer({
+  src,
+  poster,
+  onError,
+}: {
+  src: string;
+  poster?: string;
+  onError: () => void;
+}) {
+  const player = useRef<HTMLVideoElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const [started, setStarted] = useState(false);
+
+  function startPlayback() {
+    // При отказе браузера кнопка и нативные контролы остаются доступны.
+    void player.current?.play().catch(() => {});
+  }
+
+  return (
+    <div className="recording-detail-video-stage">
+      {!started && (
+        <button
+          ref={startButton}
+          type="button"
+          className="recording-detail-play"
+          aria-label="Воспроизвести видеозапись"
+          onClick={startPlayback}
+        >
+          <Play size={26} aria-hidden="true" />
+        </button>
+      )}
+      <video
+        ref={player}
+        aria-label="Видеозапись встречи"
+        controls
+        playsInline
+        preload="metadata"
+        src={src}
+        poster={poster}
+        onPlay={() => {
+          if (document.activeElement === startButton.current) {
+            player.current?.focus({ preventScroll: true });
+          }
+          setStarted(true);
+        }}
+        onError={onError}
+      />
+    </div>
+  );
+}
 
 /** RecordingDetailPage открывает приватную запись только в контексте указанной встречи.
  * Идентификатор записи сам по себе не даёт права доступа: все материалы подтверждает API.
@@ -84,6 +142,7 @@ export function RecordingDetailPage() {
     <RecordingDetailContent
       key={`${user.id}:${conferenceId}:${id}`}
       userId={user.id}
+      userDisplayName={user.displayName}
       conferenceId={conferenceId}
       recordingId={id}
     />
@@ -97,10 +156,12 @@ export function RecordingDetailPage() {
  */
 function RecordingDetailContent({
   userId,
+  userDisplayName,
   conferenceId,
   recordingId,
 }: {
   userId: string;
+  userDisplayName: string | null;
   conferenceId: string;
   recordingId: string;
 }) {
@@ -265,6 +326,9 @@ function RecordingDetailContent({
       : undefined;
   const participantCount =
     meetingHistory?.participantCount ?? meeting.participantCount;
+  const ownMeeting = meeting.ownerId === userId;
+  const ownerName =
+    meetingHistory?.owner.displayName || (ownMeeting ? userDisplayName : null);
   const isTracksCover = tracks && ready && (playable || !!archive);
   const unavailable = !isTracksCover && (!playable || mediaFailed);
   const fileSize = archive ? archive.sizeBytes : media?.sizeBytes;
@@ -282,15 +346,12 @@ function RecordingDetailContent({
         </p>
         <h1>{meeting.title || "Запись встречи"}</h1>
         <p className="recordings-meta">
-          <span>
-            <CalendarDays size={15} aria-hidden="true" />
-            {recordingDate(item)}
-          </span>
+          <span>{recordingDate(item)}</span>
           {typeof participantCount === "number" && (
-            <span>
-              <Users size={15} aria-hidden="true" />
-              Участников: {participantCount}
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{participantLabel(participantCount)}</span>
+            </>
           )}
         </p>
       </header>
@@ -341,12 +402,8 @@ function RecordingDetailContent({
                   </div>
                 </>
               ) : (
-                <video
+                <VideoRecordingPlayer
                   key={mediaRevision}
-                  aria-label="Видеозапись встречи"
-                  controls
-                  playsInline
-                  preload="metadata"
                   src={mediaUrl}
                   poster={previewUrl}
                   onError={() => setMediaFailed(true)}
@@ -391,32 +448,43 @@ function RecordingDetailContent({
                 <dd>{recordingDate(item)}</dd>
               </div>
               <div>
-                <dt>Длительность записи</dt>
+                <dt>Длительность</dt>
                 <dd>{formatRecordingDuration(item.durationSec)}</dd>
               </div>
               {fileSize !== undefined && (
                 <div>
-                  <dt>{archive ? "Размер архива" : "Размер файла"}</dt>
+                  <dt>{archive ? "Размер архива" : "Размер"}</dt>
                   <dd>{formatRecordingSize(fileSize)}</dd>
                 </div>
               )}
-              {meetingHistory?.owner.displayName && (
+              {(ownerName || ownMeeting) && (
                 <div>
-                  <dt>Организатор встречи</dt>
-                  <dd>{meetingHistory.owner.displayName}</dd>
+                  <dt>Организатор</dt>
+                  <dd>
+                    {ownerName
+                      ? `${ownerName}${ownMeeting ? " (вы)" : ""}`
+                      : "Вы"}
+                  </dd>
                 </div>
               )}
               {typeof participantCount === "number" && (
                 <div>
-                  <dt>Участники встречи</dt>
+                  <dt>Участники</dt>
                   <dd>{participantCount}</dd>
                 </div>
               )}
+              <div>
+                <dt>Доступ</dt>
+                <dd>Участники встречи</dd>
+              </div>
             </dl>
           </section>
           {materials.length > 0 && (
-            <section className="recording-detail-section">
-              <h2>Материалы</h2>
+            <section
+              className="recording-detail-section"
+              aria-labelledby="recording-materials-title"
+            >
+              <h2 id="recording-materials-title">Материалы</h2>
               <ul className="recording-detail-materials">
                 {materials.map(
                   ({ type, label, format, Icon, sizeBytes, url }) => (

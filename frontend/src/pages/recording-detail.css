@@ -1,3 +1,10 @@
+.workspace-main:has(> .recording-detail-page) {
+  background: var(--canvas);
+}
+.recording-detail-page {
+  container: recording-detail / inline-size;
+}
+
 .recordings-back {
   display: inline-flex;
   align-items: center;
@@ -10,26 +17,32 @@
 }
 
 .recording-detail-heading {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
-.recording-detail-heading h1 {
-  margin: 4px 0 0;
-  font-size: var(--text-title);
-  line-height: 1.25;
+.recording-detail-page .recording-detail-heading h1 {
+  margin: 8px 0;
+  font-size: calc(28px * var(--text-scale));
+  letter-spacing: -0.035em;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .recording-detail-kind {
   margin: 0;
   color: var(--primary);
   font-size: var(--text-xs);
-  font-weight: 650;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.recording-detail-heading .recordings-meta {
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 .recording-detail-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 22px;
+  gap: var(--space-4);
 }
 .recording-detail-main,
 .recording-detail-sidebar {
@@ -40,11 +53,43 @@
   overflow: hidden;
   background: var(--room-surface);
 }
-.recording-detail-player > video {
+.recording-detail-video-stage {
+  position: relative;
+  color-scheme: dark;
+}
+.recording-detail-video-stage > video {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: contain;
+  background: var(--room-surface);
+}
+.recording-detail-play {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--room-text) 48%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--room-bg) 82%, transparent);
+  color: var(--room-text);
+  box-shadow: var(--shadow-float);
+}
+.recording-detail-play:hover {
+  background: var(--room-bg);
+}
+.recording-detail-play:focus-visible,
+.recording-detail-video-stage > video:focus-visible {
+  outline: 2px solid var(--room-text);
+}
+.recording-detail-video-stage > video:focus-visible {
+  outline-offset: -3px;
 }
 .recording-detail-player-unavailable {
   background: transparent;
@@ -175,18 +220,18 @@
 }
 .recording-detail-sidebar {
   display: grid;
-  gap: 14px;
+  gap: var(--space-4);
 }
 .recording-detail-section {
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
 }
 .recording-detail-section h2 {
-  margin: 0 0 10px;
-  font-size: calc(16px * var(--text-scale));
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
 }
 .recording-detail-info,
 .recording-detail-materials {
@@ -194,15 +239,15 @@
 }
 .recording-detail-info > div {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   align-items: baseline;
   gap: 12px;
-  padding: 8px 0;
+  padding: 10px 0;
   font-size: var(--text-sm);
   line-height: 1.5;
 }
 .recording-detail-info > div + div,
-.recording-detail-materials > li + li {
+.recording-detail-materials > li {
   border-top: 1px solid var(--border);
 }
 .recording-detail-info dt {
@@ -223,13 +268,13 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
+  padding: 10px 0;
   font-size: var(--text-sm);
 }
 .recording-detail-material-icon {
   display: grid;
   place-items: center;
-  width: 38px;
+  width: 36px;
   height: 40px;
   border-radius: var(--radius-md);
   color: var(--primary);
@@ -246,6 +291,8 @@
   font-size: var(--text-xs);
 }
 .recording-detail-materials .icon-button {
+  min-width: 44px;
+  min-height: 44px;
   color: var(--primary);
 }
 .recording-detail-unavailable {
@@ -254,27 +301,31 @@
   background: var(--surface);
 }
 
+@container recording-detail (min-width: 620px) {
+  .recording-detail-layout {
+    grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr);
+    gap: clamp(16px, 2cqi, 24px);
+  }
+}
 html[data-large-text="true"] .recording-detail-layout {
   grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 900px) {
-  .recording-detail-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
 }
 @media (max-width: 767px) {
   .recording-detail-heading {
     margin-bottom: 16px;
   }
-  .recording-detail-heading h1 {
+  .recording-detail-page .recording-detail-heading h1 {
     font-size: calc(23px * var(--text-scale));
   }
   .recording-detail-cover {
     aspect-ratio: 16 / 11;
   }
-  .recording-detail-player > video {
+  .recording-detail-video-stage > video {
     aspect-ratio: 16 / 11;
+  }
+  .recording-detail-play {
+    width: 56px;
+    height: 56px;
   }
   .recording-detail-audio-controls {
     padding: 10px 12px;

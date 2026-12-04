@@ -2,21 +2,22 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
-  CalendarDays,
   Clapperboard,
-  FileArchive,
   FolderOpen,
+  Grid2X2,
+  List,
   Mic,
   Play,
   Search,
   Trash2,
+  UserRound,
   Users,
   Video,
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { PAST_CONFERENCES_PATH } from "../conferenceNavigation";
-import { formatDate } from "../utils";
+import { formatDate, initials } from "../utils";
 import type {
   Conference,
   ConferenceHistory,
@@ -36,6 +37,99 @@ import {
   recordingPreviewFile,
 } from "../recordingPresentation";
 import "./recordings.css";
+import "./recordings-list-layout.css";
+
+type RecordingListView = "list" | "grid";
+type RecordingListSort = "newest" | "oldest";
+const peopleLabel = new Intl.PluralRules("ru-RU");
+const numberLabel = new Intl.NumberFormat("ru-RU");
+
+function participantLabel(count: number) {
+  const form = peopleLabel.select(count);
+  return `${numberLabel.format(count)} ${form === "one" ? "участник" : form === "few" ? "участника" : "участников"}`;
+}
+
+function CoverWave() {
+  return (
+    <span className="recordings-cover-wave" aria-hidden="true">
+      {Array.from({ length: 19 }, (_, bar) => (
+        <i key={bar} />
+      ))}
+    </span>
+  );
+}
+
+function RecordingsListToolbar({
+  period,
+  sort,
+  view,
+  onPeriodChange,
+  onSortChange,
+  onViewChange,
+}: {
+  period: string;
+  sort: RecordingListSort;
+  view: RecordingListView;
+  onPeriodChange: (value: string) => void;
+  onSortChange: (value: RecordingListSort) => void;
+  onViewChange: (value: RecordingListView) => void;
+}) {
+  return (
+    <div className="recordings-list-toolbar">
+      <div
+        className="recordings-filters"
+        role="group"
+        aria-label="Период и сортировка записей"
+      >
+        <FilterSelect
+          label="Период записей"
+          value={period}
+          onChange={onPeriodChange}
+          options={[
+            { value: "all", label: "Всё время" },
+            { value: "7", label: "Последние 7 дней" },
+            { value: "30", label: "Последние 30 дней" },
+            { value: "90", label: "Последние 90 дней" },
+          ]}
+        />
+        <FilterSelect
+          label="Сортировка записей"
+          value={sort}
+          onChange={(value) =>
+            onSortChange(value === "oldest" ? "oldest" : "newest")
+          }
+          options={[
+            { value: "newest", label: "Сначала новые" },
+            { value: "oldest", label: "Сначала старые" },
+          ]}
+        />
+      </div>
+      <div
+        className="recordings-view-switch"
+        role="group"
+        aria-label="Вид записей"
+      >
+        {(
+          [
+            ["list", List, "Список"],
+            ["grid", Grid2X2, "Плитка"],
+          ] as const
+        ).map(([option, Icon, label]) => (
+          <button
+            type="button"
+            key={option}
+            aria-label={label}
+            aria-pressed={view === option}
+            title={label}
+            onClick={() => onViewChange(option)}
+          >
+            <Icon size={18} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** RecordingCard показывает одну реальную готовую запись выбранной встречи.
  * @args record — запись; conference — встреча; history — доступная историческая сводка.
@@ -71,6 +165,12 @@ export function RecordingCard({
   const ModeIcon = tracks ? Users : audioOnly ? Mic : Video;
   const ViewIcon = tracks ? FolderOpen : Play;
   const viewLabel = tracks ? "Материалы" : audioOnly ? "Слушать" : "Смотреть";
+  const people = history?.participants?.slice(0, 4) ?? [];
+  const participantCount =
+    history?.participantCount ?? conference.participantCount;
+  const ownMeeting = !!user && user.id === conference.ownerId;
+  const ownerName =
+    history?.owner.displayName || (ownMeeting ? user.displayName : "");
   return (
     <article className="recordings-row" data-testid="recordings-row">
       <Link
@@ -85,53 +185,43 @@ export function RecordingCard({
             loading="lazy"
             onError={() => setBrokenPreview(preview!.url!)}
           />
+        ) : audioOnly ? (
+          <span className="recordings-cover-audio" aria-hidden="true">
+            <CoverWave />
+          </span>
+        ) : tracks ? (
+          <span className="recordings-cover-tracks" aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <span key={row} className="recordings-cover-track">
+                <span className="recordings-cover-track-label">
+                  {people[row]?.displayName ? (
+                    initials(people[row].displayName)
+                  ) : (
+                    <UserRound size={12} />
+                  )}
+                </span>
+                <CoverWave />
+              </span>
+            ))}
+          </span>
         ) : (
-          <>
-            {audioOnly ? (
-              <span className="recordings-thumbnail-wave" aria-hidden="true">
-                {Array.from({ length: 19 }, (_, index) => (
-                  <i
-                    key={index}
-                    style={{ height: `${12 + ((index * 13) % 37)}px` }}
-                  />
-                ))}
+          <span className="recordings-cover-people" aria-hidden="true">
+            {[0, 1, 2, 3].map((tile) => (
+              <span key={tile}>
+                <b>
+                  {people[tile]?.displayName ? (
+                    initials(people[tile].displayName)
+                  ) : (
+                    <UserRound size={14} />
+                  )}
+                </b>
               </span>
-            ) : tracks ? (
-              <span
-                className="recordings-thumbnail-tracks-art"
-                aria-hidden="true"
-              >
-                <FileArchive size={25} />
-                <span>
-                  {[0, 1, 2].map((row) => (
-                    <i key={row}>
-                      <b />
-                      <b />
-                      <b />
-                      <b />
-                      <b />
-                      <b />
-                    </i>
-                  ))}
-                </span>
-              </span>
-            ) : (
-              <span className="recordings-thumbnail-art" aria-hidden="true">
-                <Clapperboard size={27} />
-                <span>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </span>
-            )}
-          </>
-        )}
-        {!hasPreview && (
-          <span className="recordings-thumbnail-icon" aria-hidden="true">
-            <ModeIcon size={16} />
+            ))}
           </span>
         )}
+        <span className="recordings-thumbnail-icon" aria-hidden="true">
+          <ModeIcon size={16} />
+        </span>
         {record.durationSec != null && (
           <span className="recordings-thumbnail-duration">
             {formatRecordingDuration(record.durationSec)}
@@ -148,10 +238,10 @@ export function RecordingCard({
         </Link>
         <p className="recordings-meta">
           <span>{recordingDate(record)}</span>
-          {history && (
+          {participantCount != null && (
             <>
               <span aria-hidden="true">·</span>
-              <span>Участники: {history.participantCount}</span>
+              <span>{participantLabel(participantCount)}</span>
             </>
           )}
           {file?.sizeBytes != null && (
@@ -161,9 +251,10 @@ export function RecordingCard({
             </>
           )}
         </p>
-        {history?.owner.displayName && (
+        {(ownerName || ownMeeting) && (
           <p className="recordings-row-owner">
-            Организатор: {history.owner.displayName}
+            Организатор: {ownerName || "Вы"}
+            {ownerName && ownMeeting ? " (вы)" : ""}
           </p>
         )}
       </div>
@@ -206,7 +297,8 @@ export function RecordingsPage() {
   const [meetingView, setMeetingView] = useState<"past" | "active">("past");
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState("all");
-  const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const [sort, setSort] = useState<RecordingListSort>("newest");
+  const [recordingView, setRecordingView] = useState<RecordingListView>("list");
   const selectionId = useId();
   const recordsHeading = useRef<HTMLHeadingElement>(null);
   const term = search.trim();
@@ -292,7 +384,7 @@ export function RecordingsPage() {
   }
 
   return (
-    <div className="recordings-page">
+    <div className="recordings-page recordings-catalog">
       <section className="page-heading recordings-heading">
         <div>
           <h1>Записи</h1>
@@ -399,35 +491,6 @@ export function RecordingsPage() {
           </div>
         )}
       </section>
-      <div
-        className="recordings-filters"
-        role="group"
-        aria-label="Период и сортировка записей"
-      >
-        <FilterSelect
-          label="Период записей"
-          icon={<CalendarDays size={16} />}
-          value={period}
-          disabled={!selected || conference.isError}
-          onChange={setPeriod}
-          options={[
-            { value: "all", label: "Все время" },
-            { value: "7", label: "Последние 7 дней" },
-            { value: "30", label: "Последние 30 дней" },
-            { value: "90", label: "Последние 90 дней" },
-          ]}
-        />
-        <FilterSelect
-          label="Сортировка записей"
-          value={sort}
-          disabled={!selected || conference.isError}
-          onChange={(value) => setSort(value as typeof sort)}
-          options={[
-            { value: "newest", label: "Сначала новые" },
-            { value: "oldest", label: "Сначала старые" },
-          ]}
-        />
-      </div>
       {!conferenceId && meetingPagination.loading && <Loading />}
       {!conferenceId &&
         !term &&
@@ -487,6 +550,14 @@ export function RecordingsPage() {
                 )}
             </div>
           </div>
+          <RecordingsListToolbar
+            period={period}
+            sort={sort}
+            view={recordingView}
+            onPeriodChange={setPeriod}
+            onSortChange={setSort}
+            onViewChange={setRecordingView}
+          />
           {records.isError && !records.data ? (
             <div className="recordings-error">
               <ErrorNotice>
@@ -501,7 +572,11 @@ export function RecordingsPage() {
             <Loading />
           ) : (
             <>
-              <div className="recordings-list">
+              <p className="recordings-results-summary" role="status">
+                Найдено:{" "}
+                {numberLabel.format(records.data?.total ?? visible.length)}
+              </p>
+              <div className="recordings-list" data-view={recordingView}>
                 {visible.map((record) => (
                   <RecordingCard
                     key={record.uuid}
