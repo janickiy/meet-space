@@ -1,0 +1,324 @@
+/* The catalog adapts to the workspace width, not to the full browser window. */
+.workspace-main:has(> .recordings-catalog) {
+  background: var(--canvas);
+}
+.recordings-catalog {
+  container: recordings-catalog / inline-size;
+}
+.recordings-catalog .recordings-list-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.recordings-catalog .recordings-list-toolbar .recordings-filters {
+  display: flex;
+  justify-content: flex-start;
+  flex: 1 1 280px;
+  gap: 9px;
+  width: auto;
+  margin: 0;
+}
+.recordings-catalog .recordings-filters .filter-select {
+  border-radius: var(--radius-md);
+}
+.recordings-catalog .recordings-filters .filter-select-content {
+  justify-content: space-between;
+  min-width: min(112px, 100%);
+  min-height: var(--recordings-control-height);
+}
+.recordings-view-switch {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.recordings-view-switch button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.recordings-view-switch button:hover {
+  background: var(--surface-soft);
+}
+.recordings-view-switch button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.recordings-view-switch button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.recordings-catalog .recordings-results-summary {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin: 16px 2px 10px;
+}
+.recordings-catalog .recordings-list {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.recordings-catalog .recordings-list .recordings-row {
+  grid-template-columns: clamp(120px, 19cqi, 150px) minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-xl);
+  min-width: 0;
+}
+.recordings-catalog .recordings-list .recordings-thumbnail {
+  aspect-ratio: 16 / 10;
+  isolation: isolate;
+}
+.recordings-catalog .recordings-thumbnail > img {
+  position: absolute;
+  inset: 0;
+}
+.recordings-catalog .recordings-thumbnail-placeholder {
+  background: #22273c;
+}
+.recordings-catalog .recordings-thumbnail-tracks {
+  background: #26233b;
+}
+.recordings-catalog .recordings-thumbnail-audio {
+  background: #21383b;
+}
+.recordings-cover-people,
+.recordings-cover-tracks,
+.recordings-cover-audio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  min-width: 0;
+}
+.recordings-cover-people {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 12px;
+}
+.recordings-cover-people > span {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #39435e;
+}
+.recordings-cover-people > span:nth-child(2) {
+  background: #423953;
+}
+.recordings-cover-people > span:nth-child(3) {
+  background: #254c4e;
+}
+.recordings-cover-people > span:nth-child(4) {
+  background: #4c4043;
+}
+.recordings-cover-people b {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: #596b98;
+  color: #fff;
+  font-size: 8px;
+}
+.recordings-cover-people > span:nth-child(2) b {
+  background: #79638c;
+}
+.recordings-cover-people > span:nth-child(3) b {
+  background: #3d807f;
+}
+.recordings-cover-people > span:nth-child(4) b {
+  background: #866b6c;
+}
+.recordings-cover-tracks {
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 12px;
+}
+.recordings-cover-track {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: rgb(255 255 255 / 5%);
+}
+.recordings-cover-track-label {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  color: #e4d8f6;
+  font-size: 8px;
+  font-weight: 600;
+}
+.recordings-cover-audio {
+  place-items: center;
+  padding: 15%;
+}
+.recordings-cover-wave {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  gap: 2px;
+  min-width: 0;
+}
+.recordings-cover-wave > i {
+  flex: 1 1 0;
+  max-width: 3px;
+  height: 42%;
+  border-radius: 2px;
+  background: #92a4d5;
+  opacity: 0.75;
+}
+.recordings-cover-wave > i:nth-child(2n) {
+  height: 72%;
+}
+.recordings-cover-wave > i:nth-child(5n + 1) {
+  height: 28%;
+}
+.recordings-cover-wave > i:nth-child(7n) {
+  height: 84%;
+}
+.recordings-cover-audio .recordings-cover-wave > i {
+  background: #76c9be;
+}
+.recordings-catalog .recordings-thumbnail-icon {
+  width: 38px;
+  height: 38px;
+  border-color: rgb(255 255 255 / 30%);
+  color: #fff;
+  background: rgb(24 31 52 / 80%);
+}
+.recordings-catalog .recordings-thumbnail-duration {
+  inset: auto 7px 7px auto;
+  max-width: calc(100% - 14px);
+  background: rgb(16 22 39 / 89%);
+}
+.recordings-catalog .recordings-kind {
+  margin: 0 0 4px;
+}
+.recordings-catalog .recordings-row-title {
+  line-height: 1.35;
+  font-weight: 650;
+}
+.recordings-catalog .recordings-row-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.recordings-catalog .recordings-row .recordings-watch {
+  display: inline-flex;
+  min-width: 0;
+  justify-content: center;
+  gap: 8px;
+  white-space: normal;
+}
+.recordings-catalog .recordings-watch svg {
+  flex: none;
+}
+.recordings-catalog .recordings-delete-button.button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.recordings-catalog .recordings-delete-button.button:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.recordings-catalog .recordings-list[data-view="grid"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.recordings-catalog .recordings-list[data-view="grid"] .recordings-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.recordings-catalog .recordings-list[data-view="grid"] .recordings-thumbnail {
+  aspect-ratio: 16 / 9;
+}
+.recordings-list[data-view="grid"] .recordings-row-actions {
+  justify-content: stretch;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+.recordings-list[data-view="grid"] .recordings-watch {
+  flex: 1 1 auto;
+}
+
+@container recordings-catalog (max-width: 800px) {
+  .recordings-catalog .recordings-list[data-view="grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container recordings-catalog (max-width: 600px) {
+  .recordings-catalog .recordings-list[data-view="list"] .recordings-row {
+    grid-template-columns: minmax(76px, 25%) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+  }
+  .recordings-catalog
+    .recordings-list[data-view="list"]
+    .recordings-row-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .recordings-catalog .recordings-thumbnail-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .recordings-list[data-view="list"] .recordings-cover-people,
+  .recordings-list[data-view="list"] .recordings-cover-tracks {
+    padding: 6px;
+    gap: 2px;
+  }
+  .recordings-list[data-view="list"] .recordings-cover-people b {
+    width: 16px;
+    height: 16px;
+  }
+  .recordings-list[data-view="list"] .recordings-cover-people b svg {
+    width: 10px;
+    height: 10px;
+  }
+  .recordings-list[data-view="list"] .recordings-cover-track {
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
+@container recordings-catalog (max-width: 470px) {
+  .recordings-catalog .recordings-list[data-view="grid"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-large-text="true"] .recordings-catalog .recordings-list[data-view] {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-large-text="true"]
+  .recordings-catalog
+  .recordings-list[data-view="list"]
+  .recordings-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-large-text="true"]
+  .recordings-catalog
+  .recordings-list[data-view="list"]
+  .recordings-row-actions {
+  grid-column: auto;
+  justify-content: flex-start;
+}
