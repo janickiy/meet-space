@@ -6,6 +6,10 @@
   padding: 12px;
   border-bottom: 1px solid var(--border);
 }
+.list-pagination-bottom {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
 
 .list-page-numbers {
   display: flex;

@@ -95,7 +95,6 @@ function NotificationHistory({
       </section>
       <section className="content-card" aria-label="Список уведомлений">
         <ErrorNotice error={query.error || read.error} />
-        <ListPagination {...pagination} label="Страницы уведомлений" />
         {pagination.loading ? (
           <Loading />
         ) : (
@@ -172,6 +171,11 @@ function NotificationHistory({
             )}
           </>
         )}
+        <ListPagination
+          {...pagination}
+          label="Страницы уведомлений"
+          placement="bottom"
+        />
       </section>
     </div>
   );

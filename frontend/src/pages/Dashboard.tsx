@@ -367,7 +367,6 @@ function ConferenceDashboard() {
             aria-labelledby={`tab-${tab}`}
             tabIndex={0}
           >
-            <ListPagination {...pagination} label="Страницы встреч" />
             {pagination.loading ? (
               <MeetingSkeleton rows={4} />
             ) : visible.length ? (
@@ -416,6 +415,11 @@ function ConferenceDashboard() {
                 </div>
               )
             )}
+            <ListPagination
+              {...pagination}
+              label="Страницы встреч"
+              placement="bottom"
+            />
           </div>
         </section>
       </div>

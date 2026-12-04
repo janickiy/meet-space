@@ -172,16 +172,16 @@ export function RecordingCard({
           <ViewIcon size={16} aria-hidden="true" /> {viewLabel}
         </Link>
         {canDelete && (
-          <button
+          <Button
             type="button"
+            variant="outline"
             className="recordings-delete-button"
             aria-label={`Удалить запись: ${conference.title}`}
             aria-haspopup="dialog"
-            title="Удалить запись"
             onClick={() => setConfirmDelete(true)}
           >
-            <Trash2 size={18} aria-hidden="true" />
-          </button>
+            <Trash2 size={16} aria-hidden="true" /> Удалить
+          </Button>
         )}
       </div>
       {confirmDelete && canDelete && (
@@ -487,7 +487,6 @@ export function RecordingsPage() {
                 )}
             </div>
           </div>
-          <ListPagination {...recordPagination} label="Страницы записей" />
           {records.isError && !records.data ? (
             <div className="recordings-error">
               <ErrorNotice>
@@ -530,6 +529,11 @@ export function RecordingsPage() {
               )}
             </>
           )}
+          <ListPagination
+            {...recordPagination}
+            label="Страницы записей"
+            placement="bottom"
+          />
           {["finished", "cancelled"].includes(selected.status) && (
             <Link
               className="recordings-history-link"
