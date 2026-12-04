@@ -189,17 +189,6 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.recordings-filters {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-  max-width: 100%;
-  min-width: 0;
-  width: 100%;
-  margin: 0 0 18px;
-}
 .recordings-library > .list-pagination-bottom {
   margin-top: 12px;
 }
@@ -426,9 +415,6 @@
     flex-direction: column;
     gap: 14px;
   }
-  .recordings-filters {
-    justify-content: flex-start;
-  }
 }
 @media (max-width: 600px) {
   .recordings-heading h1 {
@@ -527,20 +513,6 @@
   height: 6px;
 }
 @media (max-width: 767px) {
-  .recordings-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .recordings-filters .filter-select-content {
-    justify-content: space-between;
-    flex: 1;
-    padding-inline: 10px;
-  }
-  .recordings-filters
-    .filter-select-content
-    > svg:first-child:not(:last-child) {
-    display: none;
-  }
   .recordings-row {
     grid-template-columns: 84px minmax(0, 1fr) auto;
     gap: 8px;
@@ -584,7 +556,6 @@
   }
 }
 html[data-large-text="true"] .recordings-selection-fields,
-html[data-large-text="true"] .recordings-filters,
 html[data-large-text="true"] .recordings-row {
   grid-template-columns: minmax(0, 1fr);
 }

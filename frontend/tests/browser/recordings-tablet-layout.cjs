@@ -44,7 +44,7 @@ const records = Array.from({ length: 12 }, (_, index) => ({
         ? "audio_only"
         : "composite",
   status: "ready",
-  createdAt: stamp,
+  createdAt: new Date(Date.parse(stamp) - index * 60_000).toISOString(),
   durationSec: 180,
   files:
     index === 1 || index === 2
@@ -94,6 +94,7 @@ audio.writeUInt32LE(audio.length - 44, 40);
 
 async function mockAPI(page, user) {
   let deleteRequests = 0;
+  const recordingRequests = [];
   await page.route("**/recordings/browser-test.mp4?*", (route) =>
     route.fulfill({ contentType: "video/mp4", body: media }),
   );
@@ -147,8 +148,10 @@ async function mockAPI(page, user) {
           chatReadOnly: true,
         },
       });
-    if (endpoint === `/conferences/${meeting.id}/recordings`)
+    if (endpoint === `/conferences/${meeting.id}/recordings`) {
+      recordingRequests.push(url.searchParams);
       return sendPage(records);
+    }
     if (endpoint.startsWith(`/conferences/${meeting.id}/recordings/`)) {
       if (request.method() === "DELETE") {
         deleteRequests++;
@@ -164,7 +167,7 @@ async function mockAPI(page, user) {
       return route.fulfill({ status: 204 });
     return sendPage([]);
   });
-  return () => deleteRequests;
+  return { deleteRequests: () => deleteRequests, recordingRequests };
 }
 
 async function box(locator) {
@@ -175,19 +178,30 @@ async function box(locator) {
 }
 
 async function verifyList(page, base, width, user) {
-  const deleteRequests = await mockAPI(page, user);
+  const { deleteRequests, recordingRequests } = await mockAPI(page, user);
   await page.goto(`${base}/recordings?conference=${meeting.id}`);
   const rows = page.getByTestId("recordings-row");
   const first = rows.first();
-  const list = page.locator(".recordings-list");
-  const listToggle = page.getByRole("button", { name: "Список", exact: true });
-  const gridToggle = page.getByRole("button", { name: "Плитка", exact: true });
-  const sorting = page.getByRole("combobox", { name: "Сортировка записей" });
-  const period = page.getByRole("combobox", { name: "Период записей" });
   const footer = page.getByRole("navigation", { name: "Страницы записей" });
   await first.waitFor();
-  assert.equal(await list.getAttribute("data-view"), "list");
-  assert.equal(await listToggle.getAttribute("aria-pressed"), "true");
+  const chooser = page.getByRole("combobox", { name: "Встреча", exact: true });
+  await chooser.waitFor();
+  assert.equal(await chooser.inputValue(), meeting.id);
+  const removedControls = [
+    page.getByRole("button", { name: "Список", exact: true }),
+    page.getByRole("button", { name: "Плитка", exact: true }),
+    page.getByRole("combobox", { name: "Сортировка записей" }),
+    page.getByRole("combobox", { name: "Период записей" }),
+  ];
+  for (const control of removedControls)
+    assert.equal(await control.count(), 0, "The recordings toolbar is absent");
+  assert.ok(recordingRequests.length > 0);
+  assert.ok(
+    recordingRequests.every(
+      (params) => params.get("sort") === "newest" && !params.has("from"),
+    ),
+    "The paged API always receives newest-first order without a date limit",
+  );
   assert.equal(await rows.count(), 10);
   assert.match(
     await page.locator(".recordings-results-summary").innerText(),
@@ -195,20 +209,6 @@ async function verifyList(page, base, width, user) {
   );
 
   if (width >= 1024) {
-    const periodBox = await box(period);
-    const sortingBox = await box(sorting);
-    const toggleBox = await box(listToggle);
-    assert.ok(
-      sortingBox.x > periodBox.x &&
-        toggleBox.x > sortingBox.x + sortingBox.width &&
-        Math.abs(
-          periodBox.y +
-            periodBox.height / 2 -
-            toggleBox.y -
-            toggleBox.height / 2,
-        ) < 20,
-      "Tablet toolbar keeps filters on the left and view toggle on the right",
-    );
     const cover = await box(first.locator(".recordings-thumbnail"));
     const info = await box(first.locator(".recordings-row-info"));
     const action = await box(
@@ -219,27 +219,21 @@ async function verifyList(page, base, width, user) {
       "Tablet rows keep preview, content, and actions in order",
     );
   }
-  await gridToggle.click();
-  assert.equal(await gridToggle.getAttribute("aria-pressed"), "true");
-  assert.equal(await list.getAttribute("data-view"), "grid");
-  if (width >= 1024) {
-    const [left, right] = await Promise.all([box(first), box(rows.nth(1))]);
-    assert.ok(
-      left.x + left.width <= right.x && Math.abs(left.y - right.y) <= 1,
-      "Tablet grid uses side-by-side cards",
-    );
-  }
-  const [footerBox, lastRow] = await Promise.all([
+  const [firstRow, secondRow, footerBox, lastRow] = await Promise.all([
+    box(first),
+    box(rows.nth(1)),
     box(footer),
     box(rows.last()),
   ]);
   assert.ok(
+    Math.abs(firstRow.x - secondRow.x) <= 1 &&
+      secondRow.y >= firstRow.y + firstRow.height - 1,
+    "Recordings display in one vertical list rather than a grid",
+  );
+  assert.ok(
     footerBox.y >= lastRow.y + lastRow.height - 1,
     "Pagination stays beneath the last card",
   );
-  await listToggle.click();
-  assert.equal(await list.getAttribute("data-view"), "list");
-  assert.equal(await gridToggle.getAttribute("aria-pressed"), "false");
 
   const remove = first.getByRole("button", {
     name: `Удалить запись: ${meeting.title}`,
@@ -378,7 +372,7 @@ async function verifyAudioDetails(page) {
       }
     }
     console.log(
-      "Recordings: tablet list/grid, permissions, playback, downloads and phone detail passed",
+      "Recordings: toolbar-free tablet list, permissions, playback, downloads and phone detail passed",
     );
   } finally {
     if (browser) await browser.close();

@@ -1,11 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Clapperboard,
   FolderOpen,
-  Grid2X2,
-  List,
   Mic,
   Play,
   Search,
@@ -24,7 +22,6 @@ import type {
   ConferenceRecording,
 } from "../types";
 import { Button, ErrorNotice, Loading } from "../components/ui";
-import { FilterSelect } from "../components/FilterSelect";
 import { ListPagination } from "../components/ListPagination";
 import { useListPagination } from "../useListPagination";
 import { DeleteRecordingDialog } from "../components/DeleteRecordingDialog";
@@ -39,8 +36,6 @@ import {
 import "./recordings.css";
 import "./recordings-list-layout.css";
 
-type RecordingListView = "list" | "grid";
-type RecordingListSort = "newest" | "oldest";
 const peopleLabel = new Intl.PluralRules("ru-RU");
 const numberLabel = new Intl.NumberFormat("ru-RU");
 
@@ -56,78 +51,6 @@ function CoverWave() {
         <i key={bar} />
       ))}
     </span>
-  );
-}
-
-function RecordingsListToolbar({
-  period,
-  sort,
-  view,
-  onPeriodChange,
-  onSortChange,
-  onViewChange,
-}: {
-  period: string;
-  sort: RecordingListSort;
-  view: RecordingListView;
-  onPeriodChange: (value: string) => void;
-  onSortChange: (value: RecordingListSort) => void;
-  onViewChange: (value: RecordingListView) => void;
-}) {
-  return (
-    <div className="recordings-list-toolbar">
-      <div
-        className="recordings-filters"
-        role="group"
-        aria-label="Период и сортировка записей"
-      >
-        <FilterSelect
-          label="Период записей"
-          value={period}
-          onChange={onPeriodChange}
-          options={[
-            { value: "all", label: "Всё время" },
-            { value: "7", label: "Последние 7 дней" },
-            { value: "30", label: "Последние 30 дней" },
-            { value: "90", label: "Последние 90 дней" },
-          ]}
-        />
-        <FilterSelect
-          label="Сортировка записей"
-          value={sort}
-          onChange={(value) =>
-            onSortChange(value === "oldest" ? "oldest" : "newest")
-          }
-          options={[
-            { value: "newest", label: "Сначала новые" },
-            { value: "oldest", label: "Сначала старые" },
-          ]}
-        />
-      </div>
-      <div
-        className="recordings-view-switch"
-        role="group"
-        aria-label="Вид записей"
-      >
-        {(
-          [
-            ["list", List, "Список"],
-            ["grid", Grid2X2, "Плитка"],
-          ] as const
-        ).map(([option, Icon, label]) => (
-          <button
-            type="button"
-            key={option}
-            aria-label={label}
-            aria-pressed={view === option}
-            title={label}
-            onClick={() => onViewChange(option)}
-          >
-            <Icon size={18} aria-hidden="true" />
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -296,9 +219,6 @@ export function RecordingsPage() {
   const conferenceId = params.get("conference") || "";
   const [meetingView, setMeetingView] = useState<"past" | "active">("past");
   const [search, setSearch] = useState("");
-  const [period, setPeriod] = useState("all");
-  const [sort, setSort] = useState<RecordingListSort>("newest");
-  const [recordingView, setRecordingView] = useState<RecordingListView>("list");
   const selectionId = useId();
   const recordsHeading = useRef<HTMLHeadingElement>(null);
   const term = search.trim();
@@ -343,25 +263,12 @@ export function RecordingsPage() {
       ["finished", "cancelled"].includes(selected.status),
     retry: false,
   });
-  const from = useMemo(
-    () =>
-      period === "all"
-        ? undefined
-        : new Date(Date.now() - Number(period) * 86_400_000).toISOString(),
-    [period],
-  );
   const recordPagination = useListPagination({
-    queryKey: [
-      "conference-recording-pages",
-      user?.id,
-      conferenceId,
-      sort,
-      from,
-    ],
+    queryKey: ["conference-recording-pages", user?.id, conferenceId],
     load: (offset, limit, signal) =>
       api.playableRecordingsPage(
         conferenceId,
-        { sort, from },
+        { sort: "newest" },
         offset,
         limit,
         signal,
@@ -379,8 +286,6 @@ export function RecordingsPage() {
    */
   function chooseConference(id: string) {
     setParams({ conference: id });
-    setPeriod("all");
-    setSort("newest");
   }
 
   return (
@@ -411,7 +316,6 @@ export function RecordingsPage() {
                 setMeetingView(value);
                 setParams({});
                 setSearch("");
-                setPeriod("all");
               }}
             >
               {label}
@@ -550,14 +454,6 @@ export function RecordingsPage() {
                 )}
             </div>
           </div>
-          <RecordingsListToolbar
-            period={period}
-            sort={sort}
-            view={recordingView}
-            onPeriodChange={setPeriod}
-            onSortChange={setSort}
-            onViewChange={setRecordingView}
-          />
           {records.isError && !records.data ? (
             <div className="recordings-error">
               <ErrorNotice>
@@ -576,7 +472,7 @@ export function RecordingsPage() {
                 Найдено:{" "}
                 {numberLabel.format(records.data?.total ?? visible.length)}
               </p>
-              <div className="recordings-list" data-view={recordingView}>
+              <div className="recordings-list">
                 {visible.map((record) => (
                   <RecordingCard
                     key={record.uuid}
@@ -594,11 +490,7 @@ export function RecordingsPage() {
               {!visible.length && (
                 <div className="recordings-empty">
                   <Clapperboard size={36} aria-hidden="true" />
-                  <h3>
-                    {period !== "all"
-                      ? "В выбранном периоде записей нет"
-                      : "Доступных записей пока нет"}
-                  </h3>
+                  <h3>Доступных записей пока нет</h3>
                   <p>Выберите другую встречу или вернитесь сюда позже.</p>
                 </div>
               )}
