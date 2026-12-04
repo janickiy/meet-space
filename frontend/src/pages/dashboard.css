@@ -53,6 +53,9 @@
   padding: 9px 13px;
   font-size: calc(12px * var(--text-scale));
 }
+#conference-list > .list-pagination-bottom {
+  margin-top: 12px;
+}
 .dashboard-page .conference-list {
   display: grid;
   gap: 10px;

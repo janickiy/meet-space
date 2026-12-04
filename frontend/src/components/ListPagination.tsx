@@ -8,16 +8,22 @@ export function ListPagination({
   goTo,
   loading,
   label,
+  placement = "top",
 }: {
   page: number;
   pageCount: number;
   goTo: (page: number) => void;
   loading: boolean;
   label: string;
+  placement?: "top" | "bottom";
 }) {
   if (pageCount <= 1) return null;
   return (
-    <nav className="list-pagination" aria-label={label} aria-busy={loading}>
+    <nav
+      className={`list-pagination${placement === "bottom" ? " list-pagination-bottom" : ""}`}
+      aria-label={label}
+      aria-busy={loading}
+    >
       <button
         type="button"
         className="list-page-step"

@@ -200,6 +200,9 @@
   width: 100%;
   margin: 0 0 18px;
 }
+.recordings-library > .list-pagination-bottom {
+  margin-top: 12px;
+}
 .recordings-list {
   display: grid;
   gap: 12px;
@@ -345,20 +348,18 @@
   background: var(--surface-soft);
   border-color: var(--border-strong);
 }
-.recordings-delete-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
+.recordings-delete-button.button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
 }
-.recordings-delete-button:hover {
+.recordings-delete-button.button:hover:not(:disabled) {
   background: var(--danger-soft);
+}
+.recordings-delete-button svg {
+  flex: none;
 }
 .recordings-delete-title {
   font-weight: 600;
@@ -574,6 +575,14 @@
     font-size: calc(11px * var(--text-scale));
   }
 }
+@media (max-width: 480px) {
+  .recordings-row:has(.recordings-delete-button) {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .recordings-row-actions:has(.recordings-delete-button) {
+    grid-column: 2;
+  }
+}
 html[data-large-text="true"] .recordings-selection-fields,
 html[data-large-text="true"] .recordings-filters,
 html[data-large-text="true"] .recordings-row {
@@ -584,6 +593,7 @@ html[data-large-text="true"] .recordings-thumbnail {
   max-width: 240px;
 }
 html[data-large-text="true"] .recordings-row-actions {
+  grid-column: auto;
   flex-wrap: wrap;
 }
 html[data-large-text="true"] .recordings-row .recordings-watch {
