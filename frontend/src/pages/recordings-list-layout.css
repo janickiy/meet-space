@@ -5,61 +5,6 @@
 .recordings-catalog {
   container: recordings-catalog / inline-size;
 }
-.recordings-catalog .recordings-list-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.recordings-catalog .recordings-list-toolbar .recordings-filters {
-  display: flex;
-  justify-content: flex-start;
-  flex: 1 1 280px;
-  gap: 9px;
-  width: auto;
-  margin: 0;
-}
-.recordings-catalog .recordings-filters .filter-select {
-  border-radius: var(--radius-md);
-}
-.recordings-catalog .recordings-filters .filter-select-content {
-  justify-content: space-between;
-  min-width: min(112px, 100%);
-  min-height: var(--recordings-control-height);
-}
-.recordings-view-switch {
-  display: inline-flex;
-  align-items: stretch;
-  flex: none;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-.recordings-view-switch button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.recordings-view-switch button:hover {
-  background: var(--surface-soft);
-}
-.recordings-view-switch button[aria-pressed="true"] {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-.recordings-view-switch button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
 .recordings-catalog .recordings-results-summary {
   color: var(--muted);
   font-size: var(--text-xs);
@@ -240,41 +185,13 @@
 .recordings-catalog .recordings-delete-button.button:hover:not(:disabled) {
   background: var(--danger-soft);
 }
-.recordings-catalog .recordings-list[data-view="grid"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.recordings-catalog .recordings-list[data-view="grid"] .recordings-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-3);
-}
-.recordings-catalog .recordings-list[data-view="grid"] .recordings-thumbnail {
-  aspect-ratio: 16 / 9;
-}
-.recordings-list[data-view="grid"] .recordings-row-actions {
-  justify-content: stretch;
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-2);
-}
-.recordings-list[data-view="grid"] .recordings-watch {
-  flex: 1 1 auto;
-}
 
-@container recordings-catalog (max-width: 800px) {
-  .recordings-catalog .recordings-list[data-view="grid"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @container recordings-catalog (max-width: 600px) {
-  .recordings-catalog .recordings-list[data-view="list"] .recordings-row {
+  .recordings-catalog .recordings-list .recordings-row {
     grid-template-columns: minmax(76px, 25%) minmax(0, 1fr);
     gap: var(--space-2) var(--space-3);
   }
-  .recordings-catalog
-    .recordings-list[data-view="list"]
-    .recordings-row-actions {
+  .recordings-catalog .recordings-list .recordings-row-actions {
     grid-column: 2;
     justify-content: flex-start;
   }
@@ -282,42 +199,36 @@
     width: 30px;
     height: 30px;
   }
-  .recordings-list[data-view="list"] .recordings-cover-people,
-  .recordings-list[data-view="list"] .recordings-cover-tracks {
+  .recordings-list .recordings-cover-people,
+  .recordings-list .recordings-cover-tracks {
     padding: 6px;
     gap: 2px;
   }
-  .recordings-list[data-view="list"] .recordings-cover-people b {
+  .recordings-list .recordings-cover-people b {
     width: 16px;
     height: 16px;
   }
-  .recordings-list[data-view="list"] .recordings-cover-people b svg {
+  .recordings-list .recordings-cover-people b svg {
     width: 10px;
     height: 10px;
   }
-  .recordings-list[data-view="list"] .recordings-cover-track {
+  .recordings-list .recordings-cover-track {
     gap: 2px;
     padding-inline: 2px;
   }
 }
-@container recordings-catalog (max-width: 470px) {
-  .recordings-catalog .recordings-list[data-view="grid"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-html[data-large-text="true"] .recordings-catalog .recordings-list[data-view] {
+html[data-large-text="true"] .recordings-catalog .recordings-list {
   grid-template-columns: minmax(0, 1fr);
 }
 html[data-large-text="true"]
   .recordings-catalog
-  .recordings-list[data-view="list"]
+  .recordings-list
   .recordings-row {
   grid-template-columns: minmax(0, 1fr);
 }
 html[data-large-text="true"]
   .recordings-catalog
-  .recordings-list[data-view="list"]
+  .recordings-list
   .recordings-row-actions {
   grid-column: auto;
   justify-content: flex-start;
