@@ -10,14 +10,15 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+# Checkpoint often enough to recycle WAL within the disposable 256 MiB data mount.
 container_id="$(docker run -d --label meetspace.audit=postgres-regression \
   --memory=512m --cpus=1 --tmpfs /var/lib/postgresql/data:rw,size=256m \
   --publish 127.0.0.1::5432 \
   --env POSTGRES_USER=meetspace_audit --env POSTGRES_PASSWORD=synthetic-audit-only \
-  --env POSTGRES_DB=meetspace_audit postgres:16-alpine)"
+  --env POSTGRES_DB=meetspace_audit postgres:16-alpine postgres -c max_wal_size=96MB)"
 ready=false
 for ((attempt=0; attempt<60; attempt++)); do
-  if docker exec "$container_id" pg_isready -U meetspace_audit -d meetspace_audit >/dev/null 2>&1; then
+  if docker exec "$container_id" pg_isready -h 127.0.0.1 -U meetspace_audit -d meetspace_audit >/dev/null 2>&1; then
     ready=true
     break
   fi
