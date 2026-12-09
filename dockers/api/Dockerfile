@@ -31,7 +31,8 @@ RUN --mount=type=cache,id=meetspace-go126-modules-${TARGETARCH},target=/go/pkg/m
 
 FROM alpine:3.22 AS runtime
 
-RUN apk add --no-cache ca-certificates && addgroup -S app && adduser -S app -G app
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates && addgroup -S app && adduser -S app -G app
 WORKDIR /app
 
 COPY --from=build /bin/go-recorder /app/go-recorder
