@@ -49,7 +49,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-24.04
-    container: node:24.19.0-bookworm
+    container: node:24.23.0-bookworm
     timeout-minutes: 15
     defaults:
       run:
