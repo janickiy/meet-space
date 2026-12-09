@@ -10,13 +10,9 @@ package postgres
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -25,35 +21,6 @@ import (
 // migration — миграция содержит неизменяемый файл миграции и контрольную сумму его байтов.
 type migration struct {
 	name, checksum, sql string
-}
-
-// migrationFiles загружает упорядоченные определения миграций и их контрольные суммы.
-//
-// @Parameters:
-//   - dir: Проверенный локальный каталог.
-//
-// @returns:
-//   - result1: Собранные значения миграций.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func migrationFiles(dir string) ([]migration, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.up.sql"))
-	if err != nil || len(paths) == 0 {
-		return nil, fmt.Errorf("migration files unavailable")
-	}
-	sort.Strings(paths)
-	files := make([]migration, 0, len(paths))
-	for _, path := range paths {
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("read migration %s: %w", filepath.Base(path), err)
-		}
-		if strings.TrimSpace(string(content)) == "" {
-			return nil, fmt.Errorf("empty migration %s", filepath.Base(path))
-		}
-		files = append(files, migration{filepath.Base(path), fmt.Sprintf("%x", sha256.Sum256(content)), string(content)})
-	}
-	return files, nil
 }
 
 // RunStartupMigrations запускает стартовые миграции с настроенными зависимостями и обрабатывает
