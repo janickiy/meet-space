@@ -24,7 +24,7 @@ keyUsage = critical,keyCertSign,cRLSign
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always
 EOF
-openssl req -x509 -new -nodes \
+openssl req -x509 -new \
   -key "$CERT_DIR/$CA_NAME.key" \
   -sha256 \
   -days 3650 \

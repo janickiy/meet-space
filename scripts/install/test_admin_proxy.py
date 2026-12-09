@@ -1,6 +1,6 @@
 """Opt-in isolated Nginx tests: RUN_ADMIN_PROXY_TESTS=1 python3 -m unittest discover -s scripts/install.
 
-Uses an already present nginx:1.30.6-alpine image, ephemeral certificates and owned
+Uses an already present nginx:1.30.8-alpine image, ephemeral certificates and owned
 containers; publishes no host ports and never reads the installation environment.
 """
 import os
@@ -28,8 +28,11 @@ class AdminProxyTest(unittest.TestCase):
         self.addCleanup(lambda: subprocess.run(['docker', 'rm', '-f', self.name],
                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         self.path = Path(self.scratch.name)
-        subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1',
-                        '-subj', '/CN=localhost', '-keyout', str(self.path / 'privkey.pem'),
+        key = self.path / 'privkey.pem'
+        subprocess.run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048',
+                        '-out', str(key)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['openssl', 'req', '-x509', '-new', '-days', '1',
+                        '-subj', '/CN=localhost', '-key', str(key),
                         '-out', str(self.path / 'fullchain.pem')], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         (self.path / 'index.html').write_text('<h1>Admin fixture</h1>')
@@ -50,7 +53,7 @@ class AdminProxyTest(unittest.TestCase):
                 '-e', 'ADMIN_ENABLED=' + enabled]
         for source, target in mounts:
             args.extend(['-v', f'{source}:{target}:ro'])
-        args.append(packaged or 'nginx:1.30.6-alpine')
+        args.append(packaged or 'nginx:1.30.8-alpine')
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
         for _ in range(30):
             result = self.http_status(443, '/api/v1/admin/auth/me')

@@ -88,8 +88,10 @@ keyUsage = critical,keyCertSign,cRLSign
 subjectKeyIdentifier = hash
 """)
         commands = [
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "3650", "-config", str(PRIVATE / "ca.cnf"), "-keyout", str(PRIVATE / "ca.key"), "-out", str(TLS / "ca.crt")],
-            ["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-sha256", "-config", str(PRIVATE / "server.cnf"), "-keyout", str(TLS / "server.key"), "-out", str(PRIVATE / "server.csr")],
+            ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(PRIVATE / "ca.key")],
+            ["openssl", "req", "-x509", "-new", "-key", str(PRIVATE / "ca.key"), "-sha256", "-days", "3650", "-config", str(PRIVATE / "ca.cnf"), "-out", str(TLS / "ca.crt")],
+            ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(TLS / "server.key")],
+            ["openssl", "req", "-new", "-key", str(TLS / "server.key"), "-sha256", "-config", str(PRIVATE / "server.cnf"), "-out", str(PRIVATE / "server.csr")],
             ["openssl", "x509", "-req", "-in", str(PRIVATE / "server.csr"), "-CA", str(TLS / "ca.crt"), "-CAkey", str(PRIVATE / "ca.key"), "-CAcreateserial", "-CAserial", str(PRIVATE / "ca.srl"), "-days", "365", "-sha256", "-extfile", str(PRIVATE / "server.cnf"), "-extensions", "server_ext", "-out", str(TLS / "server.crt")],
         ]
         for command in commands:

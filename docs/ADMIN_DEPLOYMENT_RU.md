@@ -289,7 +289,7 @@ cd admin && npm ci && npm run build
 
 Из корня репозитория можно отдельно проверить listener и маршрутизацию в
 одноразовых Nginx-контейнерах без публикации портов хоста (образ
-`nginx:1.30.6-alpine` должен быть предварительно загружен):
+`nginx:1.30.8-alpine` должен быть предварительно загружен):
 
 ```bash
 RUN_ADMIN_PROXY_TESTS=1 python3 -m unittest discover -s scripts/install -p 'test_admin_proxy.py'

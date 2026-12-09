@@ -6,9 +6,11 @@ source "$(dirname "$0")/common.sh"
 rehearsal_dir="$2"
 umask 077
 mkdir -p "$rehearsal_dir/certs" "$rehearsal_dir/storage" "$rehearsal_dir/secrets"
-openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 7 \
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+  -out "$rehearsal_dir/certs/privkey.pem" >/dev/null 2>&1
+openssl req -x509 -new -sha256 -days 7 \
   -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
-  -keyout "$rehearsal_dir/certs/privkey.pem" -out "$rehearsal_dir/certs/fullchain.pem" >/dev/null 2>&1
+  -key "$rehearsal_dir/certs/privkey.pem" -out "$rehearsal_dir/certs/fullchain.pem" >/dev/null 2>&1
 metrics_secret="$(openssl rand -hex 32)"
 printf '%s' "$metrics_secret" > "$rehearsal_dir/secrets/metrics_token"
 openssl rand -hex 32 > "$rehearsal_dir/secrets/grafana_password"
