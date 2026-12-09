@@ -121,6 +121,9 @@ export function configureAuth(
  *   - constructor — создаёт экземпляр класса с переданными параметрами.
  */
 export class ApiError extends Error {
+  status: number;
+  reason?: string;
+
   /**
    * constructor создаёт ошибку API с HTTP-статусом и понятным сообщением.
    *
@@ -130,12 +133,10 @@ export class ApiError extends Error {
    *
    * @returns инициализированный экземпляр текущего класса.
    */
-  constructor(
-    public status: number,
-    message: string,
-    public reason?: string,
-  ) {
+  constructor(status: number, message: string, reason?: string) {
     super(message);
+    this.status = status;
+    this.reason = reason;
     this.name = "ApiError";
   }
 }

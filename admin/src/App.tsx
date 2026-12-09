@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode, SubmitEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -396,7 +396,7 @@ function Login({
       pending.current?.abort();
     };
   }, []);
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
     setBusy(true);
@@ -793,7 +793,7 @@ function AdministratorForm({
   const [password, setPassword] = useState(""),
     [repeat, setRepeat] = useState("");
   const saving = useSave(close);
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const error = validateAdministrator(
       username,
@@ -953,7 +953,7 @@ function PasswordForm({
     [password, setPassword] = useState(""),
     [repeat, setRepeat] = useState("");
   const saving = useSave(close);
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const error = validatePassword(password);
     if (error) {

@@ -118,13 +118,14 @@ export class AudioActivityMonitor {
   private observations = new Map<string, Observation>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private levels = new Map<string, number>();
+  private readonly onChange: (levels: ReadonlyMap<string, number>) => void;
 
   /** constructor сохраняет получателя изменений; браузерные ресурсы создаются лениво.
    * @args onChange — вызывается только при изменении положительных уровней громкости.
    */
-  constructor(
-    private readonly onChange: (levels: ReadonlyMap<string, number>) => void,
-  ) {}
+  constructor(onChange: (levels: ReadonlyMap<string, number>) => void) {
+    this.onChange = onChange;
+  }
 
   /** resume возобновляет анализ после разрешённого пользовательского действия.
    * Ошибка autoplay не влияет на само WebRTC-соединение.

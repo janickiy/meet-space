@@ -1656,6 +1656,7 @@ export function MessageThread({
                       event.key === "Enter" &&
                       !event.shiftKey &&
                       !event.nativeEvent.isComposing &&
+                      // Safari can report isComposing as false on the Enter that ends IME input.
                       event.keyCode !== 229
                     ) {
                       event.preventDefault();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { KeyboardEvent, SubmitEvent } from "react";
 import {
   Bell,
   ArrowLeft,
@@ -119,7 +119,7 @@ export function SettingsPage() {
   }
 
   /** Проверяет изменённые поля и сохраняет их в текущем профиле. */
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+  async function saveProfile(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || bioTooLong || (!nameChanged && !bioChanged)) return;
     const value = name.trim();

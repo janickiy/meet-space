@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Trash2, UserRound } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -65,7 +65,7 @@ export function AccountManagement() {
       setBusy(false);
     }
   }
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(undefined);
     setValidation("");

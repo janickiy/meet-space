@@ -212,7 +212,7 @@ export function ErrorsPage() {
     setSelected(null);
     setFilterError("");
   }
-  function submit(event: React.FormEvent) {
+  function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = {
       ...draft,

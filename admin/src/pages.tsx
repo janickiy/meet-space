@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode, SubmitEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
@@ -1443,7 +1443,7 @@ function SettingsEditor({ data }: { data: Settings }) {
       if (mounted.current) setOperation(null);
     }
   }
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || conflict || !editableRevision) return;
     const validation = buildSettingsChanges(

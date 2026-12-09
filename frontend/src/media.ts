@@ -344,6 +344,8 @@ export class ConferenceMediaClient {
   private queue = Promise.resolve();
   private timer?: ReturnType<typeof setTimeout>;
   private disconnectedTimer?: ReturnType<typeof setTimeout>;
+  private send: Send;
+  private onChange: (view: MediaView) => void;
 
   /**
    * constructor связывает отправку команд с обработчиком изменения состояния медиа.
@@ -354,17 +356,10 @@ export class ConferenceMediaClient {
    *
    * @returns инициализированный экземпляр текущего класса.
    */
-  constructor(
-    private send: Send,
-    private onChange: /**
-     * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-     *
-     * @args
-     *   - view (MediaView) — раздел будущих, активных или прошедших встреч.
-     *
-     * @returns void — значение не возвращается; функция выполняет описанные действия.
-     */ (view: MediaView) => void,
-  ) {}
+  constructor(send: Send, onChange: (view: MediaView) => void) {
+    this.send = send;
+    this.onChange = onChange;
+  }
 
   /**
    * snapshot возвращает текущий снимок состояния медиа для отображения интерфейса.
