@@ -31,7 +31,7 @@ if [[ "${AUDIT_GO_IN_DOCKER:-false}" == true ]]; then
     --mount "type=bind,source=$repo_dir,target=/src,readonly" --workdir /src \
     --env GOTOOLCHAIN=local --env GOFLAGS=-mod=readonly \
     --env 'MEETSPACE_AUDIT_POSTGRES_DSN=postgres://meetspace_audit:synthetic-audit-only@127.0.0.1:5432/meetspace_audit?sslmode=disable' \
-    golang:1.26.10-bookworm \
+    golang:1.26.11-bookworm \
     go test -race -count=1 -v ./internal/infrastructure/postgres -run TestAudit
 else
   address="$(docker port "$container_id" 5432/tcp)"

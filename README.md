@@ -722,7 +722,7 @@ HTTP-интерфейс остаётся доступен на `http://localhost
 
 ### Сборка и проверки
 
-Версия Go — **1.26.10** ([go.mod](go.mod)). Для пользовательского frontend и админки
+Версия Go — **1.26.11** ([go.mod](go.mod)). Для пользовательского frontend и админки
 поддерживаются Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`
 ([frontend/package.json](frontend/package.json), [admin/package.json](admin/package.json)).
 

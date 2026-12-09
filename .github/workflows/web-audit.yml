@@ -16,7 +16,7 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-24.04
-    container: golang:1.26.10-bookworm
+    container: golang:1.26.11-bookworm
     timeout-minutes: 20
     env:
       GOTOOLCHAIN: local

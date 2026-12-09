@@ -2,7 +2,7 @@ FROM scratch AS seaweedfs-source
 ADD --checksum=sha256:93199495e93a981451d1fefecb5aa71e12aa1692093eed2338bbfe7f08960bfb https://codeload.github.com/seaweedfs/seaweedfs/tar.gz/refs/tags/4.48 /seaweedfs.tar.gz
 
 # Rebuild the same upstream release with patched Go, HTTP/2 and JWK parsing dependencies.
-FROM --platform=$BUILDPLATFORM golang:1.26.10-alpine3.23@sha256:a07f231c19b03e6106cf442f02a5bcf262147e744d15b7b5e4b6d81d420c70a0 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23@sha256:23f198931d4bd83b4f5a613bd75656257ae8bf832dcbc2db80e1050b5219ca2a AS build
 ENV GOTOOLCHAIN=local
 ARG GOMAXPROCS
 ARG GOFLAGS
