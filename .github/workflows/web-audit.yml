@@ -33,7 +33,8 @@ jobs:
       - name: Check reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Compile all application entry points
-        run: go build ./cmd/... ./tools/...
+        # Release builds embed the reviewed source commit explicitly.
+        run: go build -buildvcs=false ./cmd/... ./tools/...
 
   database-authorization:
     runs-on: ubuntu-24.04
