@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -205,6 +206,7 @@ func (s *Service) Update(ctx context.Context, input domain.Patch, audit admin.Au
 	if err != nil {
 		return admin.Settings{}, err
 	}
+	previous := values
 	_, verificationChanged := input.Changes["emailVerificationRequired"]
 	if verificationChanged {
 		// Mail must already be saved before registration policy can be edited;
@@ -278,6 +280,13 @@ func (s *Service) Update(ctx context.Context, input domain.Patch, audit admin.Au
 		}
 		fields = append(fields, key)
 	}
+	// У сохранённого пароля есть получатель, даже когда доставка или LDAP-вход выключены.
+	if previous.SMTPPasswordConfigured && (previous.SMTPHost != values.SMTPHost || previous.SMTPPort != values.SMTPPort) && !slices.Contains(fields, "smtpPassword") {
+		return admin.Settings{}, invalid("Для нового адреса или порта SMTP заново укажите пароль почтового сервера.")
+	}
+	if previous.LDAPBindPasswordConfigured && previous.LDAPServerURL != values.LDAPServerURL && !slices.Contains(fields, "ldapBindPassword") {
+		return admin.Settings{}, invalid("Для нового адреса LDAP заново укажите пароль служебной учётной записи.")
+	}
 	if err = validate(values); err != nil {
 		return admin.Settings{}, err
 	}
@@ -311,6 +320,13 @@ func (s *Service) Update(ctx context.Context, input domain.Patch, audit admin.Au
 			if _, err = s.cipher.Decrypt(state.LDAPBindPasswordCiphertext, ldapBindPasswordBinding); err != nil {
 				return admin.Settings{}, apperrors.New(apperrors.ErrInvalidInput, "Не удалось расшифровать пароль LDAP bind. Укажите пароль заново или восстановите ключ шифрования.")
 			}
+		}
+	}
+	// Убираем дополнительные PEM-блоки и из ранее сохранённых настроек.
+	if _, ok := overrides["ldapCA"]; ok {
+		overrides["ldapCA"], err = json.Marshal(values.LDAPCA)
+		if err != nil {
+			return admin.Settings{}, err
 		}
 	}
 	encoded, err := json.Marshal(overrides)

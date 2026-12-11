@@ -2,7 +2,9 @@ package websocket
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	ws "github.com/gorilla/websocket"
+	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
 func TestDisconnectUserRevokesAllTargetStreamsOnly(t *testing.T) {
@@ -60,4 +63,39 @@ func TestAuthenticationRevocationHasExplicitWebSocketClose(t *testing.T) {
 		t.Fatalf("expected explicit revocation close, got %v", err)
 	}
 	<-finished
+}
+
+type legacySocketVerifier struct {
+	Verifier
+	PersistentVerifier
+	revoked bool
+}
+
+func (v *legacySocketVerifier) VerifyAuthorization(context.Context, string) (string, string, string, time.Time, error) {
+	return "account", "", "", time.Now().Add(time.Minute), nil
+}
+
+func (v *legacySocketVerifier) AuthorizeLegacyToken(_ context.Context, userID, digest string) error {
+	if userID != "account" || digest != fmt.Sprintf("%x", sha256.Sum256([]byte("test-credential"))) || v.revoked {
+		return apperrors.ErrUnauthorized
+	}
+	return nil
+}
+
+func TestUserSocketRechecksIssuingLegacyToken(t *testing.T) {
+	verifier := &legacySocketVerifier{}
+	h := &UserHandler{auth: &Handler{verifier: verifier}, accounts: socketTestAccount{}}
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/ws-ticket", nil)
+	r.Header.Set("Authorization", "Bearer test-credential")
+	id, err := h.auth.identity(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.valid(t.Context(), id); err != nil {
+		t.Fatalf("active token rejected: %v", err)
+	}
+	verifier.revoked = true
+	if err = h.valid(t.Context(), id); !errors.Is(err, apperrors.ErrUnauthorized) {
+		t.Fatalf("revoked token retained socket authorization: %v", err)
+	}
 }

@@ -54,7 +54,10 @@ func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resou
 		c.Request = c.Request.WithContext(operations.WithID(c.Request.Context(), id))
 		c.Next()
 		h.auditFailure(c)
-	}, gin.CustomRecovery(func(c *gin.Context, _ any) { adminFailure(c, apperrors.ErrInternal) }), func(c *gin.Context) {
+	}, gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
+		// Только структурированный журнал adminFailure. Дамп запроса содержит cookie и CSRF-токен.
+		adminFailure(c, apperrors.ErrInternal)
+	}), func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "no-referrer")
@@ -413,8 +416,8 @@ func (h *adminHandler) userStatus(c *gin.Context) {
 	if v.Status == "blocked" && h.onUserBlocked != nil {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 		defer cancel()
-		if err = h.onUserBlocked(ctx, id); err != nil {
-			slog.Warn("blocked user immediate disconnect incomplete", "user_id", id)
+		if err = h.onUserBlocked(ctx, v.ID); err != nil {
+			slog.Warn("blocked user immediate disconnect incomplete", "user_id", v.ID)
 		}
 	}
 	c.JSON(200, v)

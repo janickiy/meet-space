@@ -250,16 +250,17 @@ func (r *ConferenceRecordingRepository) List(ctx context.Context, userID, confer
 	return items, err
 }
 
-// ListPlayable counts and reads the same filtered snapshot, including when the page is empty.
+// ListPlayable получает количество и страницу записей из одного снимка данных.
 func (r *ConferenceRecordingRepository) ListPlayable(ctx context.Context, userID, conferenceID string, page records.PlayablePageQuery) ([]records.Record, int64, error) {
 	items := []records.Record{}
+	// Настройки читаются через тот же пул. Внутри транзакции свободного подключения может не быть.
+	days, err := retentionDays(ctx, r.settings)
+	if err != nil {
+		return items, 0, err
+	}
 	var total int64
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := authorizeRecordingRead(tx, userID, conferenceID); err != nil {
-			return err
-		}
-		days, err := retentionDays(ctx, r.settings)
-		if err != nil {
 			return err
 		}
 		query := tx.Model(&records.Record{}).

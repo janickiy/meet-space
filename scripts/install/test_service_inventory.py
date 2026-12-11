@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import shutil
 import subprocess
@@ -116,6 +117,73 @@ class ServiceInventoryTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             wizard.save_installer_runtime(self.root)
 
+    def test_management_rejects_foreign_project_before_touching_services(self):
+        state = {'domain': 'fixture.invalid', 'project': 'meetspace', 'token': 'owned-id'}
+        def docker(*args, **kwargs):
+            if args[:3] == ('docker', 'container', 'ls'):
+                return 'existing-container'
+            if args[:3] == ('docker', 'container', 'inspect'):
+                return 'different-owner'
+            self.fail(f'Unexpected Docker command: {args[:3]}')
+        (self.root / 'installation.json').write_text(json.dumps(state))
+        with mock.patch.object(wizard, 'inspect_existing_install', return_value=(state, self.manifest)), \
+                mock.patch.object(wizard, 'metadata', return_value=self.manifest), \
+                mock.patch.object(wizard, 'require_local_docker'), \
+                mock.patch.object(wizard, 'run', side_effect=docker), \
+                mock.patch.object(wizard, 'validate_certificate') as certificate:
+            with self.assertRaisesRegex(RuntimeError, 'посторонние ресурсы'):
+                wizard.manage(self.root, 'reload-tls', [])
+            certificate.assert_not_called()
+
+    def test_interrupted_completion_can_resume_and_preserves_saved_state_on_failure(self):
+        state = {'domain': 'fixture.invalid', 'project': 'meetspace', 'token': 'fixture', 'complete': False}
+        saved = self.root / 'installation.json'
+        original = json.dumps(state)
+        saved.write_text(original)
+        # A previous process may have stopped before replacing installation.json.
+        (self.root / 'installation.json.next').write_text('interrupted')
+        with ExitStack() as stack:
+            for name in ('check_project', 'save_installer_runtime', 'configure_monitoring',
+                         'certificates', 'run', 'verify_public'):
+                stack.enter_context(mock.patch.object(wizard, name))
+            stack.enter_context(mock.patch.object(wizard, 'yes', return_value=False))
+            with mock.patch.object(Path, 'replace', side_effect=OSError('simulated I/O failure')):
+                with self.assertRaises(OSError):
+                    wizard.install(self.root, state, self.manifest)
+            self.assertFalse(state['complete'])
+            self.assertEqual(saved.read_text(), original)
+            wizard.install(self.root, state, self.manifest)
+            self.assertTrue(state['complete'])
+            self.assertEqual(json.loads(saved.read_text()), state)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+            with self.assertRaisesRegex(RuntimeError, 'уже установлен'):
+                wizard.install(self.root, state, self.manifest)
+
+    def test_failed_bundle_copy_leaves_new_installation_path_available(self):
+        destination = self.root / 'meetspace'
+        answers = {'Домен MeetSpace (например meet.company.ru)': 'call.example.invalid',
+                   'Каталог установки': str(destination), 'Выберите вариант': '2',
+                   'Абсолютный каталог fullchain.pem и privkey.pem': str(self.root / 'certs')}
+        def preflight(*args, **kwargs):
+            if args[:2] == ('docker', 'info'):
+                return json.dumps({'NCPU': 4, 'MemTotal': 8 * 1024**3, 'DockerRootDir': str(self.root)})
+            return '[]' if args[0] == 'ip' else ''
+        with ExitStack() as stack:
+            for name in ('check_project', 'validate_certificate', 'configure_smtp', 'check_ports', 'warn_disk_space'):
+                stack.enter_context(mock.patch.object(wizard, name, return_value=None))
+            stack.enter_context(mock.patch.object(wizard, 'ask', side_effect=lambda label, default='', validate=None:
+                                                  answers.get(label, default)))
+            stack.enter_context(mock.patch.object(wizard, 'yes', return_value=True))
+            stack.enter_context(mock.patch.object(wizard, 'detect_server_ipv4', return_value='192.0.2.1'))
+            stack.enter_context(mock.patch.object(wizard, 'safe_root', return_value=True))
+            stack.enter_context(mock.patch.object(wizard, 'run', side_effect=preflight))
+            stack.enter_context(mock.patch.object(shutil, 'which', return_value='/fixture/ip'))
+            stack.enter_context(mock.patch.object(shutil, 'copytree', side_effect=OSError('simulated disk full')))
+            with self.assertRaisesRegex(OSError, 'simulated disk full'):
+                wizard.configure(self.root / 'bundle', self.manifest)
+            self.assertFalse(destination.exists())
+            self.assertEqual(list(self.root.glob('.meetspace-prepare-*')), [])
+
     def test_configuration_writes_reject_links_and_keep_bind_inode(self):
         target = self.root / 'config/generated.json'
         wizard.update_owned_configuration(target, '{}\n', 0o644)
@@ -138,13 +206,15 @@ class ServiceInventoryTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('docker'), 'Docker Compose CLI is unavailable')
     def test_fresh_configuration_renders_without_mutating_release(self):
-        for directory in ('secrets', 'storage', 'bundle/deployment'):
-            (self.root / directory).mkdir(parents=True, exist_ok=True)
-        deployment = self.root / 'bundle/deployment'
+        prepared = self.root / 'preparation'
+        installed = self.root / 'meetspace'
+        for directory in ('config', 'secrets', 'storage', 'bundle/deployment'):
+            (prepared / directory).mkdir(parents=True)
+        deployment = prepared / 'bundle/deployment'
         for name in ('docker-compose.production.yml', 'docker-compose.hardened.yml', '.env.production.example'):
             shutil.copyfile(ROOT / name, deployment / name)
         original = {path.name: path.read_bytes() for path in deployment.iterdir()}
-        state = {'root': str(self.root), 'domain': 'fixture.invalid', 'ip': '192.0.2.1',
+        state = {'root': str(installed), 'domain': 'fixture.invalid', 'ip': '192.0.2.1',
                  'project': 'meetspace-test', 'subnet': '172.30.240.0/24', 'token': 'fixture',
                  'adminEnabled': True, 'adminHTTPSPort': 9443}
         original_run = wizard.run
@@ -155,13 +225,20 @@ class ServiceInventoryTest(unittest.TestCase):
             self.assertIn('config', args)
             return original_run(*args, **kwargs)
         with mock.patch.object(wizard, 'run', side_effect=render):
-            wizard.make_configuration(self.root, self.manifest, state)
-            actual = wizard.run(*wizard.compose_args(self.root, self.manifest, state), '--profile', '*',
+            wizard.make_configuration(prepared, self.manifest, state, {'SMTP_HOST': 'smtp.example.invalid'})
+            self.assertFalse(installed.exists())
+            prepared.rename(installed)
+            actual = wizard.run(*wizard.compose_args(installed, self.manifest, state), '--profile', '*',
                                 'config', '--services', capture=True)
         self.assertEqual(set(actual.splitlines()), SERVICES | {'migrate'})
+        deployment = installed / 'bundle/deployment'
         for name, data in original.items():
             self.assertEqual((deployment / name).read_bytes(), data)
-        env = (self.root / 'config/meetspace.env').read_text()
+        for name in ('config/meetspace.env', 'config/compose.json', 'manage.sh'):
+            text = (installed / name).read_text()
+            self.assertIn(str(installed), text)
+            self.assertNotIn(str(prepared), text)
+        env = (installed / 'config/meetspace.env').read_text()
         self.assertIn('RECORD_WORKER_IMAGE=', env)
         self.assertIn('ADMIN_ENABLED=true\n', env)
         self.assertIn('ADMIN_HTTPS_PORT=9443\n', env)
@@ -183,6 +260,8 @@ class ServiceInventoryTest(unittest.TestCase):
                   'PUBLIC_FRONTEND_URL': 'https://fixture.invalid', 'MINIO_PUBLIC_ENDPOINT': 'https://fixture.invalid',
                   'POSTGRES_USER': 'fixture', 'POSTGRES_PASSWORD': 'synthetic-fixture',
                   'REDIS_PASSWORD': 'synthetic-fixture', 'RABBIT_MQ_USER': 'fixture',
+                  'RABBIT_MQ_VHOST': 'meetings', 'JWT_SECRET': 'application-only-fixture',
+                  'WORKER_PORT': '18900',
                   'RABBIT_MQ_PASSWORD': 'synthetic-fixture', 'MINIO_ROOT_USER': 'fixture',
                   'MINIO_ROOT_PASSWORD': 'synthetic-fixture',
                   'ADMIN_ENABLED': 'true', 'ADMIN_HTTPS_PORT': '9443',
@@ -195,6 +274,8 @@ class ServiceInventoryTest(unittest.TestCase):
         variants = (
             ('docker-compose.yml',),
             ('docker-compose.yml', 'docker-compose.smtp.yml'),
+            ('docker-compose.yml', 'docker-compose.local-admin.yml'),
+            ('docker-compose.yml', 'docker-compose.ldap-dev.yml'),
             ('docker-compose.yml', 'docker-compose.media-range.yml'),
             ('docker-compose.yml', 'docker-compose.media-udp.yml'),
             ('docker-compose.production.yml',),
@@ -227,10 +308,27 @@ class ServiceInventoryTest(unittest.TestCase):
                                 for port in proxy['ports']))
             for service in ('record-worker', 'record-worker-debug'):
                 for port in config['services'].get(service, {}).get('ports', []):
-                    self.assertIn(port['target'], (8090, 2346))
+                    self.assertIn(port['target'], (18900, 2346) if variant[0] == 'docker-compose.yml' else (8090,))
                     self.assertEqual(port.get('host_ip'), '127.0.0.1')
+            services = config['services']
+            self.assertEqual(services['api']['environment']['JWT_SECRET'], 'application-only-fixture')
+            for name in ('postgres', 'redis', 'minio', 'coturn', 'rabbitmq'):
+                if name in services:
+                    self.assertNotIn('JWT_SECRET', services[name].get('environment', {}), name)
+            self.assertEqual(services['rabbitmq']['environment']['RABBITMQ_DEFAULT_VHOST'], 'meetings')
+            self.assertEqual(services['redis']['environment']['REDIS_PASSWORD'], 'synthetic-fixture')
+            for name in ('postgres', 'redis'):
+                self.assertEqual(services['media-worker']['depends_on'][name]['condition'], 'service_healthy')
+            self.assertIn('/health/ready', ' '.join(services['media-worker']['healthcheck']['test']))
+            for name, service in services.items():
+                self.assertEqual(service['logging']['driver'], 'local', name)
+            for name in ('api', 'media-worker', 'record-worker', 'product-worker'):
+                self.assertEqual(services[name]['stop_grace_period'], '45s', name)
+            for name in ('prometheus', 'grafana'):
+                if name in services:
+                    self.assertEqual(services[name]['restart'], 'unless-stopped', name)
             if variant[0] == 'docker-compose.production.yml':
-                self.assertEqual(config['services']['record-worker']['entrypoint'], ['/app/record-worker'])
+                self.assertEqual(services['record-worker']['entrypoint'], ['/app/record-worker'])
 
     def test_old_prebuilt_index_fails_before_archive_download(self):
         with self.assertRaisesRegex(RuntimeError, 'record-worker'):

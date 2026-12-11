@@ -1,0 +1,128 @@
+const assert = require("node:assert/strict");
+const { mkdtemp, rm } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { before, after, test } = require("node:test");
+const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
+
+let output;
+let server;
+let browser;
+let url;
+
+before(async () => {
+  const { build } = await import("vite");
+  output = await mkdtemp(path.join(tmpdir(), "meetspace-media-tile-"));
+  await build({
+    root: path.resolve(__dirname, "../.."),
+    configFile: false,
+    logLevel: "error",
+    build: {
+      outDir: output,
+      copyPublicDir: false,
+      rolldownOptions: {
+        input: path.join(__dirname, "fixtures", "media-tile.html"),
+      },
+    },
+  });
+  server = await serve(output);
+  url = `${server.url}/tests/browser/fixtures/media-tile.html`;
+  browser = await chromium.launch({ channel: "chrome" });
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (output) await rm(output, { recursive: true, force: true });
+});
+
+for (const completePrevious of ["rejectSink", "resolveSink"]) {
+  const result = completePrevious === "rejectSink" ? "failure" : "success";
+  test(`stale output ${result} cannot reset the selected output`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(
+        () => window.mediaFixture?.sinkAttempts.length,
+        { timeout: 5000 },
+      );
+      await page.evaluate((complete) => {
+        window.mediaFixture.changeSink();
+        window.mediaFixture[complete]();
+      }, completePrevious);
+      await page.waitForFunction(() =>
+        window.mediaFixture.sinkAttempts.includes("selected"),
+      );
+      assert.deepEqual(
+        await page.evaluate(() => ({
+          attempts: window.mediaFixture.sinkAttempts,
+          output: document.querySelector("video").dataset.sink,
+        })),
+        { attempts: ["pending", "selected"], output: "selected" },
+      );
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test("successful playback clears the previous autoplay warning", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    const playButton = page.getByRole("button", {
+      name: "Включить воспроизведение",
+    });
+    await playButton.waitFor({ timeout: 5000 });
+    await page.evaluate(() => window.mediaFixture.changeStream());
+    await playButton.waitFor({ state: "hidden", timeout: 1000 });
+    assert.equal(await page.locator("audio").count(), 1);
+  } finally {
+    await page.close();
+  }
+});
+
+test("conference updates preserve one active shortcut listener", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 204 }));
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.mediaFixture?.conferenceFixture);
+    await page.evaluate(() => {
+      window.conferenceFixture = window.mediaFixture.conferenceFixture();
+    });
+    await page
+      .getByRole("button", { name: "Подключиться без камеры и микрофона" })
+      .click();
+    await page.evaluate(() => window.conferenceFixture.join());
+    await page.waitForFunction(() => window.conferenceFixture.listeners.added);
+    assert.deepEqual(
+      await page.evaluate(() => window.conferenceFixture.update()),
+      {
+        added: 0,
+        removed: 0,
+        joins: 1,
+      },
+    );
+    await page.keyboard.press("v");
+    await page.waitForFunction(
+      () => window.conferenceFixture.getCaptures() === 1,
+    );
+    await page.getByRole("button", { name: "Включить камеру" }).waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector('[aria-label="Включить камеру"]').disabled,
+    );
+    await page.evaluate(() => window.conferenceFixture.setCameraBlocked(true));
+    await page.keyboard.press("v");
+    assert.equal(
+      await page.evaluate(() => window.conferenceFixture.getCaptures()),
+      1,
+    );
+    const listeners = await page.evaluate(() =>
+      window.conferenceFixture.unmount(),
+    );
+    assert.equal(listeners.added, listeners.removed);
+  } finally {
+    await page.close();
+  }
+});

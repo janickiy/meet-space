@@ -19,6 +19,8 @@ import { errorMessage, statusLabels } from "../api";
 import type { ConferenceStatus } from "../types";
 import { BRAND_ASSET_VERSION, PRODUCT_NAME } from "../brand";
 
+export { Loading } from "./Loading";
+
 /**
  * Brand показывает предоставленный логотип MeetSpace и ведёт на указанную страницу.
  * Светлая и тёмная версии выбираются стилями по фону; узкая панель использует отдельный знак.
@@ -150,20 +152,6 @@ export function ErrorNotice({
     <div className="error-notice" role="alert">
       <CircleAlert size={18} />
       <span>{children || errorMessage(error)}</span>
-    </div>
-  );
-}
-/**
- * Loading показывает индикатор ожидания данных страницы.
- *
- *
- * @returns JSX-представление компонента для текущих свойств и состояния.
- */
-export function Loading() {
-  return (
-    <div className="loading" role="status">
-      <LoaderCircle className="spin" size={24} />
-      <span>Загружаем…</span>
     </div>
   );
 }

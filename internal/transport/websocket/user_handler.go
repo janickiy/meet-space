@@ -118,7 +118,7 @@ type UserHandler struct {
 	clients     map[*ws.Conn]context.CancelCauseFunc
 	clientUsers map[*ws.Conn]string
 	reserved    int
-	wg          sync.WaitGroup
+	idle        chan struct{} // Закрывается при освобождении последнего слота, включая рукопожатия.
 }
 
 // NewUserHandler создает пользовательский обработчик с зависимостями и ограничениями,
@@ -173,9 +173,23 @@ func (h *UserHandler) BeginDrain(v bool) {
 	h.mu.Unlock()
 }
 
-// Shutdown останавливает выполнение новых задач и ожидает завершения закрытия ресурсов,
+// ShutdownContext останавливает выполнение новых задач и ожидает завершения закрытия ресурсов,
 // принадлежащих компоненту.
-func (h *UserHandler) Shutdown() { h.BeginDrain(true); h.wg.Wait() }
+func (h *UserHandler) ShutdownContext(ctx context.Context) error {
+	h.BeginDrain(true)
+	h.mu.Lock()
+	idle := h.idle
+	h.mu.Unlock()
+	if idle == nil {
+		return nil
+	}
+	select {
+	case <-idle:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // valid проверяет, что учетная запись, физический клиент и текущий уровень авторизации в
 // диалоге по-прежнему позволяют использовать сокет.
@@ -198,10 +212,8 @@ func (h *UserHandler) valid(ctx context.Context, id domain.Identity) error {
 		}
 	} else if !id.ExpiresAt.After(time.Now()) {
 		return apperrors.ErrUnauthorized
-	} else if verifier, ok := h.auth.verifier.(interface {
-		AuthorizeLegacyAccount(context.Context, string) error
-	}); ok {
-		if err := verifier.AuthorizeLegacyAccount(ctx, id.UserID); err != nil {
+	} else if verifier, ok := h.auth.verifier.(PersistentVerifier); ok {
+		if err := verifier.AuthorizeLegacyToken(ctx, id.UserID, id.LegacyTokenHash); err != nil {
 			return err
 		}
 	}
@@ -261,8 +273,10 @@ func (h *UserHandler) Connect(c *gin.Context) {
 		c.AbortWithStatus(503)
 		return
 	}
+	if h.reserved == 0 {
+		h.idle = make(chan struct{})
+	}
 	h.reserved++
-	h.wg.Add(1)
 	h.mu.Unlock()
 	handed := false
 	defer func() {
@@ -328,8 +342,11 @@ func (h *UserHandler) release(conn *ws.Conn) {
 	delete(h.clients, conn)
 	delete(h.clientUsers, conn)
 	h.reserved--
+	if h.reserved == 0 {
+		close(h.idle)
+		h.idle = nil
+	}
 	h.mu.Unlock()
-	h.wg.Done()
 }
 
 // run — запускает веб-сокеты до тех пор, пока контекст не будет отменён или пока не произойдёт сбой

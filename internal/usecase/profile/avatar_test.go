@@ -22,7 +22,10 @@ type avatarRepo struct {
 }
 
 func (r *avatarRepo) GetByID(context.Context, string) (users.User, error) { return r.user, nil }
-func (r *avatarRepo) SaveAvatar(_ context.Context, id string, data []byte) (users.User, error) {
+func (r *avatarRepo) SaveAvatar(_ context.Context, id string, data []byte, expectedAuthVersion int64) (users.User, error) {
+	if expectedAuthVersion != r.user.AuthVersion {
+		return users.User{}, apperrors.ErrUnauthorized
+	}
 	r.savedID = id
 	r.data = data
 	return r.user, nil
@@ -35,7 +38,7 @@ func (b *forbiddenBody) Read([]byte) (int, error) { b.reads++; return 0, io.EOF 
 
 // TestAvatarChangesOwnAccount verifies mutation scope, normalization and deletion.
 func TestAvatarChangesOwnAccount(t *testing.T) {
-	repo := &avatarRepo{user: users.User{ID: testActor, PasswordHash: "synthetic"}}
+	repo := &avatarRepo{user: users.User{ID: testActor, PasswordHash: "synthetic", AuthVersion: 7}}
 	s := NewAvatarService(repo)
 	var imageData bytes.Buffer
 	if err := png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 32, 16))); err != nil {

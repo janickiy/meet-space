@@ -162,7 +162,7 @@ func TestLDAPOnlyRejectsLocalAccountFlowsAndLegacyToken(t *testing.T) {
 	if repo.lookedUp != "" || repo.created != 0 || passwords.calls.Load() != 0 || len(sessions.created) != 0 {
 		t.Fatal("disabled local flow read or modified credentials")
 	}
-	if err := service.AuthorizeLegacyAccount(context.Background(), repo.user.ID); !errors.Is(err, apperrors.ErrUnauthorized) {
+	if err := service.AuthorizeLegacyToken(context.Background(), repo.user.ID, users.TokenDigest("local-test-token")); !errors.Is(err, apperrors.ErrUnauthorized) {
 		t.Fatalf("local stateless token accepted in LDAP mode: %v", err)
 	}
 }

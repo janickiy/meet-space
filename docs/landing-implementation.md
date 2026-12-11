@@ -39,7 +39,7 @@
 - `/login`, `/register` и существующие маршруты кабинета сохранены.
 - Все четыре публичных маршрута кроме `/` открываются без восстановления авторизации. Основная страница для гостей не скрывается за ошибкой подключения к серверной части.
 
-UI: `Landing`, общие `LandingHeader`/`LandingFooter`, `LandingBrand`, `LandingScene`, `DownloadSection`, `SelfHostedSection`, `InstallSection`, `DownloadPage`, `SelfHostedOverview`, `SelfHostedPage`, `Command`, `PublicPage`, `PublicMetadata`. Страницы в `MarketingPages.tsx` используют общий каркас и самостоятельный H1. Компоненты описывают интерфейс и локальные взаимодействия, не запускают встречи или команды развёртывания из демонстрационных блоков.
+Интерфейс лендинга собирают `Landing`, общие `LandingHeader`/`LandingFooter`, `LandingBrand`, `LandingScene`, `DownloadSection`, `SelfHostedSection`, `InstallSection`, `DownloadPage`, `SelfHostedOverview`, `DocumentationPage`, `PublicPage` и `PublicMetadata`. Страницы в `MarketingPages.tsx` используют общий каркас и самостоятельный H1. Компоненты описывают интерфейс и локальные взаимодействия, не запускают встречи или команды развёртывания из демонстрационных блоков.
 
 ## Загрузки
 
@@ -107,7 +107,7 @@ npm run preview -- --port 4183
 
 - `frontend/src/pages/Landing.tsx`, `LandingScene.tsx`, `landing.css` — лендинг и интерактивный макет.
 - `frontend/src/pages/MarketingPages.tsx` — отдельные страницы загрузок и обзора self-hosted.
-- `frontend/src/pages/SelfHostedPage.tsx`, `self-hosted.css` — инструкция.
+- `frontend/src/pages/DocumentationPage.tsx` и `frontend/src/landing/docs-install.ts` — инструкция.
 - `frontend/src/landing/{content.ts,downloads.ts,metadata.ts,PublicMetadata.tsx,PublicPage.tsx}` — русские тексты, данные загрузок, метаданные и публичная ветка.
 - `frontend/src/App.tsx`, `main.tsx`, `entry-public.tsx` — маршруты, начальная загрузка и точка входа статической генерации (SSG).
 - `frontend/scripts/{prerender-public.mjs,check-public-build.mjs}` — сборка и проверка готового HTML.

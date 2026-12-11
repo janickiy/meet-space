@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -216,6 +217,54 @@ func TestAdminHTTPBoundary(t *testing.T) {
 	}
 }
 
+type adminPanicRepo struct{ adminRouteRepo }
+
+func (*adminPanicRepo) Authenticate(context.Context, string) (domain.Administrator, error) {
+	panic("synthetic-private-diagnostic")
+}
+
+func TestAdminRecoveryLogsOnlySafeMetadata(t *testing.T) {
+	originalMode, originalWriter, originalLogger := gin.Mode(), gin.DefaultErrorWriter, slog.Default()
+	t.Cleanup(func() {
+		gin.SetMode(originalMode)
+		gin.DefaultErrorWriter = originalWriter
+		slog.SetDefault(originalLogger)
+	})
+	for _, mode := range []string{gin.ReleaseMode, gin.DebugMode} {
+		t.Run(mode, func(t *testing.T) {
+			var raw, structured bytes.Buffer
+			gin.SetMode(mode)
+			gin.DefaultErrorWriter = &raw
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&structured, nil)))
+			service, err := adminusecase.NewService(&adminPanicRepo{}, adminRoutePasswords{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			router, err := NewAdminRouter(service, config.AdminConfig{Enabled: true, PublicURL: "https://meet.example:8081"}, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := domain.CookiePath + "/auth/me"
+			const requestID = "00000000-0000-4000-8000-000000000001"
+			cookie := strings.Repeat("A", 43)
+			req := httptest.NewRequest(http.MethodGet, path+"?note=synthetic-private-query", nil)
+			req.AddCookie(&http.Cookie{Name: domain.CookieName, Value: cookie})
+			req.Header.Set("X-Request-ID", requestID)
+			req.Header.Set("X-CSRF-Token", "synthetic-private-csrf")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusInternalServerError || !strings.Contains(structured.String(), requestID) || !strings.Contains(structured.String(), path) {
+				t.Fatal("administrative panic must report a correlated internal error")
+			}
+			for _, secret := range []string{cookie, "synthetic-private-query", "synthetic-private-csrf", "synthetic-private-diagnostic"} {
+				if strings.Contains(raw.String(), secret) || strings.Contains(structured.String(), secret) || strings.Contains(rec.Body.String(), secret) {
+					t.Fatal("administrative recovery exposed request or panic data")
+				}
+			}
+		})
+	}
+}
+
 type adminFailingAuditRepo struct {
 	adminRouteRepo
 	attempted   bool
@@ -256,5 +305,42 @@ func TestAdminFailureAuditIsBoundedAndPreservesResponse(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != 400 || !repo.attempted || !repo.independent || time.Since(start) > 2*time.Second {
 		t.Fatalf("failure audit changed response, inherited cancellation or exceeded deadline: status=%d attempted=%v independent=%v", rec.Code, repo.attempted, repo.independent)
+	}
+}
+
+func (r *adminRouteRepo) SetUserStatus(_ context.Context, id, status string, _ domain.AuditInput) (domain.UserView, error) {
+	return domain.UserView{ID: id, Status: status}, nil
+}
+
+func TestAdminBlockDisconnectsCanonicalUserID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	token := strings.Repeat("A", 43)
+	repo := &adminRouteRepo{
+		account: domain.Administrator{ID: "00000000-0000-4000-8000-000000000001", Status: "active"},
+		session: domain.Session{TokenHash: adminusecase.HashToken(token)},
+	}
+	service, err := adminusecase.NewService(repo, adminRoutePasswords{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var disconnected string
+	cfg := config.AdminConfig{Enabled: true, PublicURL: "https://meet.example:8081"}
+	router, err := NewAdminRouter(service, cfg, nil, func(_ context.Context, id string) error {
+		disconnected = id
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "aabbccdd-1122-4334-8556-aabbccddeeff"
+	req := httptest.NewRequest(http.MethodPatch, domain.CookiePath+"/users/"+strings.ToUpper(id), strings.NewReader(`{"status":"blocked"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", cfg.PublicURL)
+	req.Header.Set("X-CSRF-Token", adminusecase.CSRFToken(token))
+	req.AddCookie(&http.Cookie{Name: domain.CookieName, Value: token})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || disconnected != id {
+		t.Fatalf("status=%d disconnected=%q, want canonical user ID %q", rec.Code, disconnected, id)
 	}
 }

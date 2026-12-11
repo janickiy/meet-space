@@ -63,7 +63,8 @@ type peer struct {
 	suspendedSources     map[string]string
 	offeredTrackIDs      map[string]string
 	pendingRemoteICE     []pion.ICECandidateInit // Защищено согласованием.
-	remoteICECount       int                     // Защищено согласованием; ограничено для каждого PeerConnection.
+	remoteICECount       int                     // Бюджет кандидатов текущего поколения ICE.
+	remoteICEUfrag       string                  // Защищено согласованием.
 	ready                atomic.Bool
 	forwarding           sync.RWMutex    // Защищает изменения готовности от одновременных операций записи в RTP.
 	pendingSubscriptions []*subscription // Точный согласованный набор ответов; защищено согласованием.
@@ -133,7 +134,7 @@ func (p *peer) install() {
 	p.start(func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
-		created := time.Now()
+		connectingSince := time.Now()
 		var disconnectedAt time.Time
 		for {
 			select {
@@ -150,18 +151,26 @@ func (p *peer) install() {
 				}
 				state := p.pc.ConnectionState()
 				if state == pion.PeerConnectionStateConnected {
+					connectingSince = time.Time{}
 					disconnectedAt = time.Time{}
 					continue
 				}
 				if state == pion.PeerConnectionStateDisconnected {
+					connectingSince = time.Time{}
 					if disconnectedAt.IsZero() {
 						disconnectedAt = time.Now()
 					}
 					if time.Since(disconnectedAt) < p.manager.opts.ICEDisconnectedTimeout {
 						continue
 					}
-				} else if state != pion.PeerConnectionStateFailed && time.Since(created) < p.manager.opts.NegotiationTimeout {
-					continue
+				} else if state == pion.PeerConnectionStateNew || state == pion.PeerConnectionStateConnecting {
+					disconnectedAt = time.Time{}
+					if connectingSince.IsZero() {
+						connectingSince = time.Now()
+					}
+					if time.Since(connectingSince) < p.manager.opts.NegotiationTimeout {
+						continue
+					}
 				}
 				if state != pion.PeerConnectionStateClosed {
 					p.markFailure()
@@ -239,7 +248,10 @@ func (p *peer) emitLoop() {
 			return
 		case event := <-p.events:
 			if p.manager.opts.Emit != nil {
-				p.manager.opts.Emit(p.binding, event.kind, event.data)
+				if err := p.manager.opts.Emit(p.binding, event.kind, event.data); err != nil {
+					p.stopAsync()
+					return
+				}
 			}
 		}
 	}
@@ -364,11 +376,18 @@ func (m *Manager) OfferSources(ctx context.Context, id, negotiationID, raw strin
 	if err != nil {
 		return pion.SessionDescription{}, err
 	}
-	sources, err := validateSourceOffer(raw, m.NegotiationPeerLimit(), publications, m.opts.MaxPublishedTracks, m.opts.MaxAudioTracks, m.opts.MaxVideoTracks)
+	if len(raw) == 0 || len(raw) > media.MaxSDPBytes {
+		return pion.SessionDescription{}, media.ErrInvalid
+	}
+	var description sdp.SessionDescription
+	if err := description.UnmarshalString(raw); err != nil {
+		return pion.SessionDescription{}, media.ErrInvalid
+	}
+	sources, err := validateSourceOffer(&description, m.NegotiationPeerLimit(), publications, m.opts.MaxPublishedTracks, m.opts.MaxAudioTracks, m.opts.MaxVideoTracks)
 	if err != nil {
 		return pion.SessionDescription{}, err
 	}
-	receiveVideo, err := receiveVideoPreference(raw)
+	receiveVideo, err := receiveVideoPreference(&description)
 	if err != nil {
 		return pion.SessionDescription{}, err
 	}
@@ -426,9 +445,18 @@ func (m *Manager) OfferSources(ctx context.Context, id, negotiationID, raw strin
 		p.stopAsync()
 		return pion.SessionDescription{}, media.ErrInvalid
 	}
+	ufrag := bundledICEUfrag(&description)
+	if p.remoteICEUfrag != "" && p.remoteICEUfrag != ufrag {
+		p.remoteICECount = 0
+	}
+	p.remoteICEUfrag = ufrag
 	pending := p.pendingRemoteICE
 	p.pendingRemoteICE = nil
 	for _, candidate := range pending {
+		if candidate.UsernameFragment != nil && *candidate.UsernameFragment != ufrag {
+			p.remoteICECount--
+			continue
+		}
 		if err = p.pc.AddICECandidate(candidate); err != nil {
 			p.negotiation.Unlock()
 			p.stopAsync()
@@ -550,12 +578,12 @@ func (m *Manager) Ready(ctx context.Context, id, negotiationID string) error {
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
 //   - id: Идентификатор ресурса, к которому обращается данная операция.
-//   - candidate: Сессия кандидата или запись ICE для проверки перед использованием.
+//   - incoming: Сессия кандидата или запись ICE для проверки перед использованием.
 //
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandidateInit) error {
+func (m *Manager) ICE(ctx context.Context, id string, incoming *pion.ICECandidateInit) error {
 	p, err := m.get(id)
 	if err != nil {
 		return err
@@ -563,8 +591,9 @@ func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandida
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if candidate == nil {
-		candidate = &pion.ICECandidateInit{}
+	var candidate pion.ICECandidateInit
+	if incoming != nil {
+		candidate = *incoming
 	}
 	if len(candidate.Candidate) > 4096 || strings.ContainsAny(candidate.Candidate, "\r\n") {
 		return media.ErrInvalid
@@ -576,6 +605,12 @@ func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandida
 		}
 		if parsed.Component() != 1 {
 			return media.ErrInvalid
+		}
+		if fragment, ok := parsed.GetExtension("ufrag"); ok {
+			if candidate.UsernameFragment != nil && *candidate.UsernameFragment != fragment.Value {
+				return media.ErrInvalid
+			}
+			candidate.UsernameFragment = &fragment.Value
 		}
 	}
 	if candidate.SDPMid != nil && len(*candidate.SDPMid) > 64 {
@@ -592,6 +627,11 @@ func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandida
 	if closed {
 		return media.ErrPeerNotFound
 	}
+	// Транспорт Pion читает ufrag из строки candidate. Браузер может прислать
+	// фрагмент отдельным JSON-полем, в том числе у конца предыдущего поколения.
+	if p.remoteICEUfrag != "" && candidate.UsernameFragment != nil && *candidate.UsernameFragment != p.remoteICEUfrag {
+		return nil
+	}
 	if p.remoteICECount >= 128 {
 		return media.ErrLimit
 	}
@@ -601,7 +641,7 @@ func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandida
 		}
 		// Скопируйте структуру и необязательные указатели, принадлежащие вызывающей стороне,
 		// чтобы буфер не мог сохранять изменяемые объекты декодера HTTP между запросами.
-		buffered := *candidate
+		buffered := candidate
 		if candidate.SDPMid != nil {
 			value := *candidate.SDPMid
 			buffered.SDPMid = &value
@@ -618,7 +658,7 @@ func (m *Manager) ICE(ctx context.Context, id string, candidate *pion.ICECandida
 		p.remoteICECount++
 		return nil
 	}
-	if err = p.pc.AddICECandidate(*candidate); err != nil {
+	if err = p.pc.AddICECandidate(candidate); err != nil {
 		return media.ErrInvalid
 	}
 	p.remoteICECount++
@@ -659,11 +699,33 @@ func (m *Manager) Unpublish(ctx context.Context, id, trackID string) error {
 	return nil
 }
 
+// bundledICEUfrag выбирает параметры единого ICE-транспорта, как Pion:
+// сначала уровень сеанса, затем BUNDLE-tag или первую медиасекцию.
+func bundledICEUfrag(description *sdp.SessionDescription) string {
+	if ufrag, _ := description.Attribute("ice-ufrag"); ufrag != "" {
+		return ufrag
+	}
+	// Pion 4.2 выбирает BUNDLE-tag из первого атрибута group и берёт
+	// первую медиасекцию, если этот атрибут относится к другой группе.
+	tag := ""
+	group, _ := description.Attribute(sdp.AttrKeyGroup)
+	if fields := strings.Split(group, " "); len(fields) >= 2 && fields[0] == "BUNDLE" {
+		tag = fields[1]
+	}
+	for _, section := range description.MediaDescriptions {
+		if mid, _ := section.Attribute("mid"); tag == "" || tag == mid {
+			ufrag, _ := section.Attribute("ice-ufrag")
+			return ufrag
+		}
+	}
+	return ""
+}
+
 // validateSourceOffer проверяет, соответствуют ли заявленные источники согласованным SDP и
 // ограничениям публикации.
 //
 // @Parameters:
-//   - raw: Недоверенное сериализованное значение для декодирования или проверки.
+//   - description: Разобранное описание сеанса.
 //   - maxPeers: Максимальное количество пиров, разрешенное бюджетом комнаты.
 //   - publications: Проверенные декларации о медиаисточниках пиров.
 //   - maxTracks: Максимальное количество медиа-треков, разрешенное бюджетом публикации.
@@ -674,14 +736,7 @@ func (m *Manager) Unpublish(ctx context.Context, id, trackID string) error {
 //   - result1: Результирующий источник.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func validateSourceOffer(raw string, maxPeers int, publications []media.Publication, maxTracks, maxAudio, maxVideo int) (map[string]media.Source, error) {
-	if len(raw) == 0 || len(raw) > media.MaxSDPBytes {
-		return nil, media.ErrInvalid
-	}
-	var description sdp.SessionDescription
-	if err := description.UnmarshalString(raw); err != nil {
-		return nil, media.ErrInvalid
-	}
+func validateSourceOffer(description *sdp.SessionDescription, maxPeers int, publications []media.Publication, maxTracks, maxAudio, maxVideo int) (map[string]media.Source, error) {
 	slotLimit := 4 * maxPeers
 	if publications == nil {
 		slotLimit = 2 * maxPeers
@@ -689,7 +744,7 @@ func validateSourceOffer(raw string, maxPeers int, publications []media.Publicat
 	if len(description.MediaDescriptions) == 0 || len(description.MediaDescriptions) > slotLimit {
 		return nil, media.ErrLimit
 	}
-	bundled, err := bundleOnlySections(&description)
+	bundled, err := bundleOnlySections(description)
 	if err != nil {
 		return nil, err
 	}

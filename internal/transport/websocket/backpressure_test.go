@@ -27,7 +27,7 @@ func TestCriticalQueueOverflowStopsClient(t *testing.T) {
 		t.Fatal("critical queue did not reject the first overflowing event")
 	}
 	select {
-	case <-c.done:
+	case <-c.ctx.Done():
 	default:
 		t.Fatal("critical overflow did not close the client")
 	}
@@ -52,7 +52,7 @@ func TestLowPriorityOverflowDoesNotStopMedia(t *testing.T) {
 		}
 	}
 	select {
-	case <-c.done:
+	case <-c.ctx.Done():
 		t.Fatal("recoverable overflow terminated media signaling")
 	default:
 	}

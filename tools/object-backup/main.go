@@ -93,12 +93,17 @@ func run(args []string) error {
 	case "backup":
 		return backup(ctx, client, *bucket, *dir)
 	case "restore", "verify":
-		m, err := readManifest(*dir)
+		root, err := os.OpenRoot(*dir)
+		if err != nil {
+			return errors.New("backup directory unavailable")
+		}
+		defer root.Close()
+		m, err := readManifest(root)
 		if err != nil {
 			return err
 		}
 		if args[0] == "restore" {
-			if err = restore(ctx, client, *bucket, *dir, m); err != nil {
+			if err = restore(ctx, client, *bucket, root, m); err != nil {
 				return err
 			}
 		}
@@ -173,24 +178,68 @@ func backup(ctx context.Context, client *minio.Client, bucket, dir string) error
 var filePattern = regexp.MustCompile(`^[a-f0-9]{64}\.bin$`)
 var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
+// openBackupFile привязывает проверку типа и размера к открытому файлу внутри каталога.
+func openBackupFile(root *os.Root, name string) (*os.File, os.FileInfo, error) {
+	before, err := root.Lstat(name)
+	if err != nil || !before.Mode().IsRegular() {
+		return nil, nil, errors.New("backup entry must be a regular file")
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return nil, nil, errors.New("backup file unreadable")
+	}
+	info, err := file.Stat()
+	if err != nil || !os.SameFile(before, info) || !info.Mode().IsRegular() {
+		file.Close()
+		return nil, nil, errors.New("backup file changed while opening")
+	}
+	return file, info, nil
+}
+
+// Для загрузки используем тот же дескриптор, по которому проверили контрольную сумму.
+func (entry object) openVerified(root *os.Root) (*os.File, error) {
+	file, info, err := openBackupFile(root, entry.File)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() != entry.Size {
+		file.Close()
+		return nil, errors.New("backup file has wrong size")
+	}
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.LimitReader(file, entry.Size))
+	if err != nil || n != entry.Size || hex.EncodeToString(hash.Sum(nil)) != entry.SHA256 {
+		file.Close()
+		return nil, errors.New("backup checksum mismatch")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		return nil, errors.New("backup file unreadable")
+	}
+	return file, nil
+}
+
 // readManifest проверяет пути резервного копирования, уникальность объектов и контрольные суммы
 // перед попыткой восстановления.
 //
 // @Parameters:
-//   - dir: Проверенный локальный каталог.
+//   - root: Открытый каталог резервной копии.
 //
 // @returns:
 //   - result1: Полученный манифест.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func readManifest(dir string) (manifest, error) {
+func readManifest(root *os.Root) (manifest, error) {
 	var m manifest
-	file, err := os.Open(filepath.Join(dir, "manifest.json"))
+	file, info, err := openBackupFile(root, "manifest.json")
 	if err != nil {
 		return m, errors.New("backup manifest is missing")
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(io.LimitReader(file, 64<<20))
+	if info.Size() > 64<<20 {
+		return m, errors.New("backup manifest exceeds size limit")
+	}
+	decoder := json.NewDecoder(io.LimitReader(file, (64<<20)+1))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&m) != nil || decoder.Decode(new(any)) != io.EOF || m.SchemaVersion != 1 || m.Bucket == "" || len(m.Objects) > 1_000_000 {
 		return m, errors.New("invalid backup manifest")
@@ -201,21 +250,11 @@ func readManifest(dir string) (manifest, error) {
 			return m, errors.New("invalid backup entry")
 		}
 		keys[entry.Key], files[entry.File] = true, true
-		local := filepath.Join(dir, entry.File)
-		info, err := os.Lstat(local)
-		if err != nil || !info.Mode().IsRegular() || info.Size() != entry.Size {
-			return m, errors.New("backup file is missing, linked or has wrong size")
-		}
-		f, err := os.Open(local)
+		f, err := entry.openVerified(root)
 		if err != nil {
-			return m, errors.New("backup file unreadable")
+			return m, err
 		}
-		hash := sha256.New()
-		_, err = io.Copy(hash, f)
 		f.Close()
-		if err != nil || hex.EncodeToString(hash.Sum(nil)) != entry.SHA256 {
-			return m, errors.New("backup checksum mismatch")
-		}
 	}
 	return m, nil
 }
@@ -228,14 +267,14 @@ func readManifest(dir string) (manifest, error) {
 //   - client: Частный S3--совместимый клиент, настроенный для резервного копирования или
 //     восстановления.
 //   - bucket: Бакет-хранилище для частного объектного хранилища.
-//   - dir: Проверенный локальный каталог.
+//   - root: Открытый каталог резервной копии.
 //   - m: Подтвержденный манифест резервного копирования или состояние медиафайлов в
 //     соответствии с их типом.
 //
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func restore(ctx context.Context, client *minio.Client, bucket, dir string, m manifest) error {
+func restore(ctx context.Context, client *minio.Client, bucket string, root *os.Root, m manifest) error {
 	exists, err := client.BucketExists(ctx, bucket)
 	if err != nil {
 		return errors.New("restore bucket check failed")
@@ -255,7 +294,13 @@ func restore(ctx context.Context, client *minio.Client, bucket, dir string, m ma
 	for _, entry := range m.Objects {
 		options := minio.PutObjectOptions{ContentType: entry.ContentType}
 		options.SetMatchETagExcept("*")
-		if _, err := client.FPutObject(ctx, bucket, entry.Key, filepath.Join(dir, entry.File), options); err != nil {
+		file, err := entry.openVerified(root)
+		if err != nil {
+			return err
+		}
+		_, err = client.PutObject(ctx, bucket, entry.Key, file, entry.Size, options)
+		file.Close()
+		if err != nil {
 			return errors.New("restore upload failed; target retained for diagnosis")
 		}
 	}

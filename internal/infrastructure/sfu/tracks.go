@@ -134,28 +134,29 @@ func (m *Manager) receive(p *peer, remote *pion.TrackRemote, transport *pion.RTP
 			m.dropped.Add(1)
 			continue
 		}
-		m.recordPacket(t, packet)
-		t.mu.Lock()
-		subscriptions := make([]*subscription, 0, len(t.subscribers))
-		for _, sub := range t.subscribers {
-			subscriptions = append(subscriptions, sub)
+		m.distribute(t, packet)
+	}
+}
+
+// distribute ставит один неизменяемый пакет в ограниченные очереди. Сетевые записи выполняют подписчики.
+func (m *Manager) distribute(t *publishedTrack, packet *rtp.Packet) {
+	m.recordPacket(t, packet)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, sub := range t.subscribers {
+		if !sub.peer.ready.Load() || !sub.ready.Load() {
+			continue
 		}
-		t.mu.Unlock()
-		for _, sub := range subscriptions {
-			if !sub.peer.ready.Load() || !sub.ready.Load() {
-				continue
-			}
-			select {
-			case <-sub.ctx.Done():
-				continue
-			default:
-			}
-			select {
-			case sub.queue <- packet:
-			default:
-				m.dropped.Add(1)
-				t.requestPLI()
-			}
+		select {
+		case <-sub.ctx.Done():
+			continue
+		default:
+		}
+		select {
+		case sub.queue <- packet:
+		default:
+			m.dropped.Add(1)
+			t.requestPLI()
 		}
 	}
 }

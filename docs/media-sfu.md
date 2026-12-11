@@ -46,7 +46,7 @@ API определяет привязку отправителя (binding) по 
 | Событие | Направление и данные |
 | --- | --- |
 | `media.join` | Браузер → API, `{}` |
-| `media.joined` | Сервер → браузер: mediaPeerId, workerId, maxPeers, videoCapture, iceServers, tracks |
+| `media.joined` | Сервер → браузер. Поля `mediaPeerId`, `workerId`, `maxPeers`, `videoCapture`, `iceServers`, `tracks`, `policy`. При наличии в ответе воркера передаются `iceTransportPolicy` (`all` или `relay`) и `iceExpiresAt` (время окончания действия временных данных TURN в секундах Unix). |
 | `media.offer` | Браузер → обработчик через API: mediaPeerId, negotiationId, sdp, publications |
 | `media.answer` | Обработчик → браузер через API: те же IDs и sdp, replyTo offer |
 | `media.ready` | Браузер → обработчик через API: mediaPeerId, negotiationId после применения answer |
@@ -75,8 +75,12 @@ AddTrack/RemoveTrack. Полная обработка offer, включая ос
 ждут следующего offer/answer/ready и не могут начать RTP по старому подтверждению.
 Это также предотвращает раннюю передачу необъявленного SSRC в Pion. Таймаут подтверждения закрывает endpoint.
 
-Удалённые ICE-кандидаты до получения SDP сохраняются в буфере: максимум 64 сообщения до offer и 128 на PeerConnection
-за жизненный цикл; null означает end-of-candidates и тоже учитывается в лимите.
+До первого SDP offer SFU буферизует до 64 сообщений `media.ice`. Они входят в лимит
+128 сообщений на поколение ICE. Маркер `null` означает конец списка кандидатов и также занимает одно место.
+При обычном пересогласовании SDP счётчик сохраняется. После применения offer с новым `ice-ufrag`
+открывается новый лимит. Запоздалый кандидат с фрагментом предыдущего поколения SFU пропускает,
+сохраняя лимит нового поколения. Фрагмент можно указать в поле `usernameFragment` или в расширении
+`ufrag` строки кандидата. Если указаны оба, их значения должны совпасть.
 Некорректные SDP и ICE, неподдерживаемые кодеки и переполнение приводят к ошибкам с безопасными кодами.
 Медиаконтракт ограничен SDP 128 KiB и ICE 4 KiB, даже если legacy WS config разрешает больше.
 ICE-кандидаты внутри SDP проверяются до Pion и ограничены 128 на offer;
@@ -174,8 +178,9 @@ origin с доверенным сертификатом, иначе getUserMedia
 `WEBRTC_ICE_SERVERS_JSON`. Явный `[]` отключает fallback. Неявного обращения к публичному STUN нет.
 Coturn входит в Compose. `TURN_URLS` и `TURN_SHARED_SECRET` задаются оператором;
 `TURN_CREDENTIAL_TTL=10m` по умолчанию (1m–1h), `TURN_FORCE_RELAY=false`.
-API формирует временные учётные данные HMAC, передаваемые браузеру вместе с
-`iceTransportPolicy` и `expiresAt`; общий секрет TURN не передаётся.
+В событии `media.joined` браузер получает временные учётные данные HMAC для TURN,
+`iceTransportPolicy` и срок их действия `iceExpiresAt`. В HTTP-ответе на получение
+конфигурации ICE тот же срок передаётся в поле `expiresAt`.
 
 Базовый Compose публикует SFU 50010 UDP/TCP; значение по умолчанию `MEDIA_TCP_PORT=0`
 может быть переопределён Compose. Диапазон ретрансляции Coturn в production примере —

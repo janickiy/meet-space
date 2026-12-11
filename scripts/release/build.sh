@@ -30,6 +30,11 @@ if git -C "$RELEASE_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
   [[ "$dirty" == false || "$allow_dirty" == true ]] || fail "Release source must be clean; only local rehearsal may allow dirty source"
 elif [[ "${CI_COMMIT_SHA:-}" != "$commit" ]]; then fail "Source without .git must be bound to CI_COMMIT_SHA"; fi
 mkdir -p "$output"
+output="$(cd "$output" && pwd -P)"
+source_root="$(cd "$RELEASE_ROOT" && pwd -P)"
+[[ "$output" != "$source_root" ]] || fail "Build artifacts require a separate directory"
+output_relative=
+if [[ "$output" == "$source_root/"* ]]; then output_relative="${output#"$source_root/"}"; fi
 [[ ! -L "$output/build.json" && ! -L "$output/build-progress.json" ]] || fail "Build metadata must not be a symbolic link"
 if [[ "$resume" == false && ( -e "$output/build.json" || -e "$output/build-progress.json" ) ]]; then
   fail "Build metadata already exists; use --resume for the same build or choose a new directory"
@@ -37,7 +42,13 @@ fi
 time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 command -v rg >/dev/null || fail "ripgrep is required to fingerprint source files"
 # Контрольная сумма включает имена и содержимое исходников, в том числе незакоммиченные файлы локальной репетиции.
-source_digest="$(cd "$RELEASE_ROOT"; rg --files --hidden --no-require-git -g '!.git/**' -g '!release-artifacts/**' -g '!.env' -g '!.env.local' -g '!.env.production' -g '!.env.staging' -g '!secrets/**' -g '!dockers/https/certs/**' | LC_ALL=C sort | while IFS= read -r file; do printf '%s\n' "$file"; file_sha256 "$file"; done | file_sha256 /dev/stdin)"
+source_digest="$(cd "$RELEASE_ROOT"; rg --files --hidden --no-require-git -g '!.git/**' -g '!release-artifacts/**' -g '!.env' -g '!.env.local' -g '!.env.production' -g '!.env.staging' -g '!secrets/**' -g '!dockers/https/certs/**' | LC_ALL=C sort | while IFS= read -r file; do
+  if [[ -n "$output_relative" && ( "$file" == "$output_relative/build.json" ||
+    "$file" == "$output_relative/build-progress.json" || "$file" == "$output_relative"/.build-progress.* ) ]]; then
+    continue
+  fi
+  printf '%s\n' "$file"; file_sha256 "$file"
+done | file_sha256 /dev/stdin)"
 metadata="$(jq -n --arg version "$version" --arg commit "$commit" --arg builtAt "$time" --arg registry "$registry" --arg sourceSHA256 "$source_digest" --arg layout "$layout" --arg platform "$platform" --argjson dirty "$dirty" '{schemaVersion:1,version:$version,commit:$commit,builtAt:$builtAt,registry:$registry,sourceDirty:$dirty,sourceSHA256:$sourceSHA256,deploymentLayout:$layout,platform:$platform,images:{}}')"
 if [[ -n "$provenance" ]]; then
   [[ "$provenance" == /* && -f "$provenance" ]] || fail "Absolute snapshot provenance file required"
@@ -47,7 +58,7 @@ fi
 if [[ "$layout" == hardened-shared-host ]]; then
   metadata="$(jq '.objectStorageProvider="seaweedfs" | .omittedComponents=[{name:"grafana",reason:"upstream bundled plugins have unresolved HIGH findings; Prometheus remains enabled"}]' <<<"$metadata")"
 fi
-build_services=(api media-worker record-worker product-worker frontend minio proxy)
+build_services=("${RELEASE_BUILD_SERVICES[@]}")
 if [[ "$layout" == hardened-shared-host ]]; then build_services+=(coturn postgres redis rabbitmq prometheus); fi
 build_command=(docker build)
 if [[ -n "$builder" ]]; then build_command=(docker buildx build --builder "$builder" --load); fi
@@ -136,7 +147,6 @@ index=0
 for service in "${build_services[@]}"; do
   index=$((index + 1))
   current_service="$service"
-  started=$SECONDS
   context="$RELEASE_ROOT"; dockerfile="$RELEASE_ROOT/dockers/$service/Dockerfile"
   if [[ "$service" == frontend ]]; then context="$RELEASE_ROOT/frontend"; dockerfile="$context/Dockerfile"; fi
   if [[ "$service" == proxy ]]; then dockerfile="$RELEASE_ROOT/dockers/production/Dockerfile"; fi
@@ -144,7 +154,6 @@ for service in "${build_services[@]}"; do
     case "$service" in
       minio) dockerfile="$RELEASE_ROOT/dockers/object-storage/Dockerfile";;
       coturn) dockerfile="$RELEASE_ROOT/dockers/turn/Dockerfile";;
-      proxy) dockerfile="$RELEASE_ROOT/dockers/production/Dockerfile";;
       prometheus) dockerfile="$RELEASE_ROOT/dockers/observability/Dockerfile.release";;
       postgres|redis|rabbitmq) dockerfile="$RELEASE_ROOT/dockers/$service/Dockerfile.release";;
     esac

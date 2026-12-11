@@ -23,7 +23,7 @@ services:
     command: !override [postgres, -c, "max_connections=60", -c, "shared_buffers=64MB"]
   redis:
     mem_limit: 96m
-    command: !override [/bin/sh, -c, 'exec redis-server --requirepass "$${REDIS_PASSWORD}" --save "" --appendonly no --maxmemory 48mb --maxmemory-policy noeviction']
+    command: !override [/bin/sh, -ec, 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD}" --save "" --appendonly no --maxmemory 48mb --maxmemory-policy noeviction']
   rabbitmq:
     mem_limit: 256m
     environment:

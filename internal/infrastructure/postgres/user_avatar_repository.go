@@ -8,19 +8,18 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/avatar"
 	"github.com/janickiy/meet-space/internal/domain/users"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // SaveAvatar atomically replaces actor's thumbnail and public version.
 // Nil data deletes the photo; the account row lock serializes deletion/replacement.
-func (r *UserRepository) SaveAvatar(ctx context.Context, actor string, data []byte) (users.User, error) {
+func (r *UserRepository) SaveAvatar(ctx context.Context, actor string, data []byte, expectedAuthVersion int64) (users.User, error) {
 	if len(data) > avatar.MaxStoredBytes {
 		return users.User{}, apperrors.ErrInvalidInput
 	}
 	var user users.User
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND deleted_at IS NULL AND guest_conference_id IS NULL", actor).Take(&user).Error; err != nil {
-			return mapNotFound(err)
+		if err := lockEditableProfile(tx, actor, expectedAuthVersion, &user); err != nil {
+			return err
 		}
 		var version *string
 		if len(data) > 0 {

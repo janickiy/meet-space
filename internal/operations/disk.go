@@ -11,8 +11,9 @@ package operations
 import (
 	"context"
 	"fmt"
-	"golang.org/x/sys/unix"
 	"os"
+
+	"golang.org/x/sys/unix"
 )
 
 // ValidateStorage проверяет, доступен ли настроенный каталог для записи, перед началом
@@ -59,7 +60,7 @@ func DiskCheck(path string, minimum uint64) Check {
 		if err := unix.Statfs(path, &stat); err != nil {
 			return fmt.Errorf("storage stat failed")
 		}
-		free := uint64(stat.Bavail) * uint64(stat.Bsize)
+		free := uint64(stat.Bavail) * diskBlockUnit(stat)
 		State("disk_free_bytes", float64(free))
 		if free < minimum {
 			Event("disk_low")

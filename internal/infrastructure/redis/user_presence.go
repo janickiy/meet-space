@@ -42,7 +42,13 @@ var userPresenceScript = goredis.NewScript(`
 local clock=redis.call('TIME');local now=clock[1]*1000+math.floor(clock[2]/1000)
 redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now)
 if ARGV[2]=='remove' then redis.call('ZREM',KEYS[1],ARGV[1]) else redis.call('ZADD',KEYS[1],now+tonumber(ARGV[3]),ARGV[1]) end
-local n=redis.call('ZCARD',KEYS[1]);if n==0 then redis.call('DEL',KEYS[1]) else redis.call('PEXPIRE',KEYS[1],ARGV[3]) end
+local n=redis.call('ZCARD',KEYS[1])
+if n==0 then
+    redis.call('DEL',KEYS[1])
+else
+    local last=redis.call('ZREVRANGE',KEYS[1],0,0,'WITHSCORES')
+    redis.call('PEXPIREAT',KEYS[1],last[2])
+end
 return n`)
 
 var userPresenceCountScript = goredis.NewScript(`

@@ -279,20 +279,9 @@ type Repository interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	FailCalendars(context.Context, jobs.Job, string) error
-	// AcquireCalendar запрашивает текущую аренду для синхронизации календаря для одного
-	// воркера.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Идентификатор конференции, ограничивающий область действия операции.
-	//
-	// @returns:
-	//   - result1: Обратный вызов, используемый для завершения операции или освобождения
-	//   ресурсов.
-	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	AcquireCalendar(context.Context, string) (func(), error)
+	// WithCalendar сериализует синхронизацию конференции и передаёт репозиторий
+	// на том же соединении до завершения операции.
+	WithCalendar(context.Context, string, func(Repository) error) error
 	// Fanout создаёт задания по доставке с дедупликацией для получателей, разрешённых
 	// сохранёнными настройками.
 	//
@@ -332,6 +321,8 @@ type Repository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Delivery(context.Context, jobs.Job) (Delivery, error)
+	// DeliveryOutcome проверяет аренду и считывает итог предыдущей попытки доставки.
+	DeliveryOutcome(context.Context, jobs.Job) (status, code string, err error)
 	// CompleteDelivery записывает результат доставки только для текущего арендованного задания.
 	//
 	// @Parameters:
@@ -772,7 +763,7 @@ func (s *Service) Handle(ctx context.Context, job jobs.Job) error {
 	}
 	switch job.Kind {
 	case "integrations.invitation":
-		return s.deliverInvitation(ctx, job)
+		return s.deliverInvitation(ctx, job, false)
 	case "integrations.invitation_reminder":
 		return s.deliverInvitationReminder(ctx, job)
 	case "integrations.delivery":
@@ -873,6 +864,39 @@ func eventText(kind string) string {
 	}
 }
 
+// RecoverDelivery возвращает сохранённый результат без обращения к провайдеру.
+func (s *Service) RecoverDelivery(ctx context.Context, job jobs.Job) error {
+	if job.Kind == "integrations.invitation" {
+		return s.deliverInvitation(ctx, job, true)
+	}
+	found, err := s.deliveryOutcome(ctx, job)
+	if found || err != nil {
+		return err
+	}
+	return jobs.Error{Code: "attempts_exhausted"}
+}
+
+func (s *Service) deliveryOutcome(ctx context.Context, job jobs.Job) (bool, error) {
+	status, code, err := s.repo.DeliveryOutcome(ctx, job)
+	if err != nil {
+		return false, err
+	}
+	return persistedDeliveryResult(status, code)
+}
+
+func persistedDeliveryResult(status, code string) (bool, error) {
+	switch status {
+	case "delivered", "sent":
+		return true, nil
+	case "skipped":
+		return true, jobs.ErrSkip
+	case "failed":
+		return true, jobs.Error{Code: code}
+	default:
+		return false, nil
+	}
+}
+
 // deliver проверяет текущие права доступа получателя непосредственно перед доставкой
 // сохраненного события или команды.
 //
@@ -885,6 +909,9 @@ func eventText(kind string) string {
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *Service) deliver(ctx context.Context, job jobs.Job, payload eventPayload) error {
+	if found, err := s.deliveryOutcome(ctx, job); found || err != nil {
+		return err
+	}
 	delivery, err := s.repo.Delivery(ctx, job)
 	if err != nil {
 		return err
@@ -966,23 +993,24 @@ func (s *Service) syncCalendar(ctx context.Context, job jobs.Job) error {
 	if s.adapters.Capabilities.Calendar == "noop" {
 		return jobs.ErrSkip
 	}
-	release, err := s.repo.AcquireCalendar(ctx, job.ConferenceID)
-	if err != nil {
-		return err
-	}
-	defer release()
-	conference, err := s.repo.Conference(ctx, job.ConferenceID)
+	return s.repo.WithCalendar(ctx, job.ConferenceID, func(repo Repository) error {
+		return s.syncLockedCalendar(ctx, repo, job)
+	})
+}
+
+func (s *Service) syncLockedCalendar(ctx context.Context, repo Repository, job jobs.Job) error {
+	conference, err := repo.Conference(ctx, job.ConferenceID)
 	if err != nil {
 		return err
 	}
 	if job.Version != conference.IntegrationVersion {
 		return jobs.ErrSkip
 	}
-	connections, err := s.repo.Connections(ctx, conference.OwnerID)
+	connections, err := repo.Connections(ctx, conference.OwnerID)
 	if err != nil {
 		return err
 	}
-	mappings, err := s.repo.MappingsForSync(ctx, conference.ID)
+	mappings, err := repo.MappingsForSync(ctx, conference.ID)
 	if err != nil {
 		return err
 	}
@@ -1004,7 +1032,7 @@ func (s *Service) syncCalendar(ctx context.Context, job jobs.Job) error {
 		if conference.Status != "cancelled" && conference.ScheduledAt == nil {
 			continue
 		}
-		credentials, err := s.connectionCredentials(ctx, &connection)
+		credentials, err := s.connectionCredentials(ctx, repo, &connection)
 		if err != nil {
 			return err
 		}
@@ -1044,12 +1072,12 @@ func (s *Service) syncCalendar(ctx context.Context, job jobs.Job) error {
 		cancel()
 		if err != nil {
 			mapping.SyncStatus = "failed"
-			_ = s.repo.SaveMapping(ctx, job, mapping)
+			_ = repo.SaveMapping(ctx, job, mapping)
 			return err
 		}
 		now := time.Now().UTC()
 		mapping.LastSyncedAt = &now
-		if err = s.repo.SaveMapping(ctx, job, mapping); err != nil {
+		if err = repo.SaveMapping(ctx, job, mapping); err != nil {
 			return err
 		}
 	}
@@ -1094,13 +1122,14 @@ func (s *Service) encryptCredentials(connection *d.CalendarConnection, credentia
 //
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
+//   - repo: Репозиторий на соединении, удерживающем блокировку синхронизации.
 //   - connection: Текущая интеграция учетной записи или физическое транспортное соединение.
 //
 // @returns:
 //   - result1: Результирующие учетные данные календаря.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (s *Service) connectionCredentials(ctx context.Context, connection *d.CalendarConnection) (d.CalendarCredentials, error) {
+func (s *Service) connectionCredentials(ctx context.Context, repo Repository, connection *d.CalendarConnection) (d.CalendarCredentials, error) {
 	if connection.Provider == "mock" {
 		return d.CalendarCredentials{}, nil
 	}
@@ -1132,7 +1161,7 @@ func (s *Service) connectionCredentials(ctx context.Context, connection *d.Calen
 		if err = s.encryptCredentials(connection, credentials); err != nil {
 			return credentials, err
 		}
-		if err = s.repo.RefreshConnection(ctx, *connection, oldRefresh); err != nil {
+		if err = repo.RefreshConnection(ctx, *connection, oldRefresh); err != nil {
 			return credentials, err
 		}
 	}

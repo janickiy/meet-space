@@ -38,6 +38,8 @@ import (
 // CompositeRepository определяет заменяемый контракт зависимостей для записи заданий и их
 // артефактов.
 type CompositeRepository interface {
+	// CompositeArtifactsCommitted проверяет, зафиксировала ли БД указанный ключ основной записи.
+	CompositeArtifactsCommitted(context.Context, string, string) (bool, error)
 	// FindByUUID загружает запись по ее публичному идентификатору UUID.
 	//
 	// @Parameters:
@@ -50,6 +52,8 @@ type CompositeRepository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	FindByUUID(context.Context, string) (records.Record, error)
+	// PublishedObjectKeys перечисляет файлы готовой записи в указанном бакете.
+	PublishedObjectKeys(context.Context, int64, string) ([]string, error)
 	// ListActiveComposite возвращает активные составные записи, чтобы работник мог сверить их
 	// или восстановить процесс обработки.
 	//
@@ -68,7 +72,7 @@ type CompositeRepository interface {
 	// @Parameters:
 	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
 	//   операции.
-	//   - arg2: Идентификатор ресурса, к которому обращается данная операция.
+	//   - arg2: Снимок статуса записи и предыдущего владельца аренды.
 	//   - arg3: Подписанные учетные данные или токен владения операцией для проверки.
 	//   - arg4: Идентификатор работника, которому принадлежит эта операция.
 	//   - arg5: Срок действия, назначенный для временного значения или записи о
@@ -79,7 +83,7 @@ type CompositeRepository interface {
 	//   произошло ли успешное изменение ее условного состояния.
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
-	ClaimComposite(context.Context, string, string, string, time.Duration) (bool, error)
+	ClaimComposite(context.Context, records.Record, string, string, time.Duration) (bool, error)
 	// RenewComposite продлевает аренду составной записи только в том случае, если её работник и
 	// версия аренды по-прежнему совпадают.
 	//
@@ -334,7 +338,10 @@ func (s *CompositeService) HandleCommand(ctx context.Context, command records.Co
 			return nil
 		}
 		if record.Status == records.StatusStarting || record.Status == records.StatusRecording {
-			if err := s.o.Repository.MarkStopping(ctx, record.UUID, command.Reason); err != nil && !errors.Is(err, records.ErrRecordStateChanged) {
+			if err := s.o.Repository.MarkStopping(ctx, record.UUID, command.Reason); err != nil {
+				if errors.Is(err, records.ErrRecordStateChanged) {
+					return nil
+				}
 				return err
 			}
 			record.Status = records.StatusStopping
@@ -391,7 +398,7 @@ func (s *CompositeService) launch(ctx context.Context, record records.Record) er
 	s.wg.Add(1)
 	s.mu.Unlock()
 	token := uuid.NewString()
-	claimed, err := s.o.Repository.ClaimComposite(ctx, record.UUID, token, s.o.WorkerID, s.o.Config.LeaseTTL)
+	claimed, err := s.o.Repository.ClaimComposite(ctx, record, token, s.o.WorkerID, s.o.Config.LeaseTTL)
 	if err != nil || !claimed {
 		s.mu.Lock()
 		delete(s.running, record.UUID)
@@ -425,7 +432,8 @@ func (s *CompositeService) launch(ctx context.Context, record records.Record) er
 			}
 		}()
 		err := s.run(workCtx, record, token)
-		if err != nil {
+		// При остановке воркера или потере аренды состояние проверяет следующий владелец.
+		if err != nil && workCtx.Err() == nil {
 			s.fail(record, token, err)
 		}
 		cancel()
@@ -498,16 +506,29 @@ func (s *CompositeService) run(ctx context.Context, record records.Record, token
 	if err := publication.Publish(ctx); err != nil {
 		return err
 	}
-	current, err = s.o.Repository.FindByUUID(ctx, record.UUID)
+	// После фиксации ready аренда больше не продлевается. Освобождение блокировки
+	// и уведомление о готовности должны пережить отмену контекста этой аренды.
+	publishedCtx, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer done()
+	current, err = s.o.Repository.FindByUUID(publishedCtx, record.UUID)
 	operations.Event("recording_ready")
 	operations.Event("recording_mode_" + record.Mode)
 	if err == nil {
-		s.publish(ctx, current, "recording.ready")
+		s.publish(publishedCtx, current, "recording.ready")
 	}
 	if s.o.ConferenceLock != nil {
-		_ = s.o.ConferenceLock.Release(ctx, record.ConferenceID, record.UUID)
+		_ = s.o.ConferenceLock.Release(publishedCtx, record.ConferenceID, record.UUID)
 	}
-	_ = s.o.Repository.AddEvent(ctx, record.UUID, "recording.ready", "recorder", "info", "Validated composite MP4 and preview uploaded", s.o.WorkerID)
+	_ = s.o.Repository.AddEvent(publishedCtx, record.UUID, "recording.ready", "recorder", "info", "Validated composite MP4 and preview uploaded", s.o.WorkerID)
+	if err == nil && (record.Status == records.StatusFinalizing || record.Status == records.StatusUploading) {
+		keys, cleanupErr := s.o.Repository.PublishedObjectKeys(publishedCtx, current.ID, s.o.S3.Bucket())
+		if cleanupErr == nil {
+			cleanupErr = s.o.S3.RemoveSupersededArtifacts(publishedCtx, current, token, record.RecorderToken, keys)
+		}
+		if cleanupErr != nil {
+			s.o.Logger.Printf("cleanup of interrupted recording uploads failed record=%s", record.UUID)
+		}
+	}
 	// Сохраняйте сегменты из неудачных или прерванных записей.  После защищенного аренды
 	// коммита в состоянии готовности приватный MinIO становится полномочным, и временные файлы
 	// могут быть удалены.  KEEP_LOCAL предназначен для диагностики и приемочных проверок.
@@ -561,7 +582,6 @@ func (s *CompositeService) capture(ctx context.Context, record records.Record, t
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 		return fmt.Errorf("recording egress rejected (%d)", response.StatusCode)
 	}
 	monitored := make(chan struct{})
@@ -592,8 +612,9 @@ func (s *CompositeService) capture(ctx context.Context, record records.Record, t
 				current, err := s.o.Repository.FindByUUID(queryCtx, record.UUID)
 				done()
 				if err != nil {
-					cancel()
-					return
+					// Опрос обнаруживает stop. За срок владения отвечает отдельное
+					// продление аренды, которое отменяет захват при её потере.
+					continue
 				}
 				if current.Status == records.StatusStopping || records.IsTerminalStatus(current.Status) {
 					cancel()

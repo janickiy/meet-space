@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 // FinalizeAudio преобразует записанные входные данные в ограниченный аудиоконтент, необходимый
@@ -32,7 +31,9 @@ func (p *PostProcessor) FinalizeAudio(ctx context.Context, dir string) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	paths = p.usableSegments(ctx, paths)
+	if err := p.checkSegments(ctx, paths); err != nil {
+		return Result{}, err
+	}
 	if len(paths) == 0 {
 		return Result{}, fmt.Errorf("no audio segments")
 	}
@@ -41,12 +42,7 @@ func (p *PostProcessor) FinalizeAudio(ctx context.Context, dir string) (Result, 
 		return Result{}, err
 	}
 	final := filepath.Join(dir, "final.mp4")
-	op, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
-	if _, err = runBounded(op, p.ffmpegPath, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:a:0", "-vn", "-c:a", "copy", "-movflags", "+faststart", final); err != nil {
-		return Result{}, err
-	}
-	validated, err := p.validateOutput(ctx, final, true, false)
+	validated, err := p.concat(ctx, list, final, false)
 	if err != nil {
 		return Result{}, err
 	}

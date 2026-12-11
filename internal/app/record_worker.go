@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os/exec"
 	"os/signal"
@@ -67,6 +68,11 @@ func RunRecordWorker() error {
 	if err != nil {
 		return err
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
 	if err := postgresinfra.RunStartupMigrations(db, "database/migrations"); err != nil {
 		return err
 	}
@@ -74,25 +80,18 @@ func RunRecordWorker() error {
 	if err != nil {
 		return err
 	}
+	defer s3Client.Close()
 
 	runtimeSettings, err := newRuntimeSettings(cfg, db)
 	if err != nil {
 		return err
 	}
 	repository := postgresinfra.NewRecordRepository(db).WithSettings(runtimeSettings)
-	retentionDone := make(chan struct{})
-	go func() { defer close(retentionDone); recorder.RunRetention(ctx, repository, s3Client) }()
-	defer func() { stop(); <-retentionDone }()
 	redisClient, err := redisinfra.NewClient(ctx, cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	if err != nil {
 		return err
 	}
 	defer redisClient.Close()
-	sqlDB, err := db.DB()
-	if err != nil {
-		return err
-	}
-	defer sqlDB.Close()
 	errorRecorder, stopErrorLogging := startErrorLogging(db)
 	defer stopErrorLogging()
 	sqlDB.SetMaxOpenConns(cfg.Operations.DBMaxOpen)
@@ -110,15 +109,6 @@ func RunRecordWorker() error {
 		},
 	})
 	service := recorder.NewWorkerService(repository, composites)
-	composites.Start(ctx)
-	defer func() {
-		stop()
-		shutdown, cancel := context.WithTimeout(context.Background(), cfg.Operations.ShutdownTimeout)
-		defer cancel()
-		if err := composites.WaitContext(shutdown); err != nil {
-			slog.Error("recorder shutdown timed out", "event_type", "service.shutdown_timeout")
-		}
-	}()
 	consumer, err := rabbitmqinfra.NewConsumer(ctx, rabbitmqinfra.Options{
 		URL:         cfg.RabbitMQURL,
 		Exchange:    cfg.RabbitMQExchange,
@@ -131,9 +121,11 @@ func RunRecordWorker() error {
 		return err
 	}
 	defer consumer.Close()
+	composites.Start(ctx)
 	ops := operations.New("record-worker", cfg.WorkerID, cfg.Operations, map[string]operations.Check{"postgres": sqlDB.PingContext, "redis": func(ctx context.Context) error { return redisClient.Ping(ctx).Err() }, "minio": s3Client.Check, "rabbitmq": consumer.Check, "disk": operations.DiskCheck(cfg.StoragePath, cfg.Operations.DiskMinBytes)})
 	registerErrorLoggingMetrics(ops, errorRecorder)
 	ops.ConfigureDrain(func() { consumer.BeginDrain(); composites.BeginDrain() }, func() int { return composites.Active() + consumer.Active() })
+	ops.StartMaintenance(ctx, func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) })
 	ops.Run(ctx)
 	go runProfiling(ctx, ops)
 	go sampleDatabase(ctx, sqlDB)
@@ -143,30 +135,32 @@ func RunRecordWorker() error {
 	go func() {
 		errCh <- consumer.Consume(ctx, service.HandleCommand)
 	}()
-	httpDone := make(chan struct{})
-	go func() { defer close(httpDone); errCh <- serveWorkerHTTP(ctx, cfg.WorkerPort, ops) }()
-	defer func() {
-		ops.Drain()
-		stop()
-		select {
-		case <-httpDone:
-		case <-time.After(cfg.Operations.ShutdownTimeout + time.Second):
-			slog.Error("HTTP drain timed out", "event_type", "service.shutdown_timeout")
-		}
-	}()
+	go func() { errCh <- serveWorkerHTTP(ctx, cfg.WorkerPort, ops) }()
 	logger.Printf("record-worker is ready; http=:%d storage=%s minio=%s/%s rabbitmq_queue=%s", cfg.WorkerPort, cfg.StoragePath, cfg.MinIOEndpoint, cfg.MinIOBucket, cfg.RabbitMQQueue)
 
+	// Оба отправителя завершают работу до закрытия брокера и пула БД.
+	remaining := 2
+	var runErr error
 	select {
 	case <-ctx.Done():
-		ops.Drain()
-		return nil
-	case err := <-errCh:
-		if err != nil && ctx.Err() == nil {
-			return err
-		}
-
-		return nil
+	case runErr = <-errCh:
+		remaining--
 	}
+	ops.Drain()
+	consumer.BeginDrain()
+	composites.BeginDrain()
+	stop()
+	shutdown, cancel := context.WithTimeout(context.Background(), cfg.Operations.ShutdownTimeout+time.Second)
+	defer cancel()
+	for range remaining {
+		select {
+		case err := <-errCh:
+			runErr = errors.Join(runErr, err)
+		case <-shutdown.Done():
+			return errors.Join(runErr, shutdown.Err())
+		}
+	}
+	return errors.Join(runErr, ops.WaitMaintenance(shutdown), composites.WaitContext(shutdown))
 }
 
 // serveWorkerHTTP serves operational endpoints without recording-control routes.
@@ -177,9 +171,12 @@ func serveWorkerHTTP(ctx context.Context, port int, ops *operations.Runtime) err
 		Addr: fmt.Sprintf(":%d", port), Handler: newRecordWorkerHandler(ops), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 45 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192,
 	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return fmt.Errorf("record-worker HTTP server: %w", err)
+	}
 	shutdownDone := make(chan struct{})
-	go func() {
-		<-ctx.Done()
+	stopShutdown := context.AfterFunc(ctx, func() {
 		defer close(shutdownDone)
 		ops.Drain()
 		shutdown, done := context.WithTimeout(context.Background(), ops.Config.ShutdownTimeout)
@@ -187,12 +184,14 @@ func serveWorkerHTTP(ctx context.Context, port int, ops *operations.Runtime) err
 		if err := server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
 		}
+	})
+	defer func() {
+		if !stopShutdown() {
+			<-shutdownDone
+		}
 	}()
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("record-worker HTTP server: %w", err)
-	}
-	if ctx.Err() != nil {
-		<-shutdownDone
 	}
 	return nil
 }

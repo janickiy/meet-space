@@ -6,7 +6,7 @@ stages:
   - deploy
 
 variables:
-  GO_VERSION: "1.26.11"
+  GO_VERSION: "1.26.12"
   GO_ALPINE_VERSION: "3.23"
   GIT_STRATEGY: "none"
   GIT_DEPTH: "1"
@@ -51,9 +51,9 @@ validate:
     - go vet ./...
     - go test -race -count=1 ./...
     - go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-    - bash -n scripts/ci-deploy.sh
+    - 'for script in install.sh scripts/*.sh scripts/release/*.sh; do bash -n "$script" || exit 1; done'
     - python3 -I -m unittest discover -s scripts/install -p 'test_*.py' -v
-    - 'for script in scripts/release/*.sh; do bash -n "$script"; done'
+    - python3 -I -m unittest discover -s scripts/release -p 'test_*.py' -v
 
 frontend-check:
   extends: .source-job

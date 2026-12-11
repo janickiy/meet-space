@@ -1,0 +1,23 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'recorder_state{service="api",instance="first",resource="db_in_use"}'
+        values: '9+0x6'
+      - series: 'recorder_state{service="api",instance="first",resource="db_max_open"}'
+        values: '10+0x6'
+      - series: 'recorder_state{service="record",instance="second",resource="db_in_use"}'
+        values: '20+0x6'
+      - series: 'recorder_state{service="record",instance="second",resource="db_max_open"}'
+        values: '40+0x6'
+      - series: 'recorder_state{service="unlimited",instance="third",resource="db_in_use"}'
+        values: '60+0x6'
+      - series: 'recorder_state{service="unlimited",instance="third",resource="db_max_open"}'
+        values: '0+0x6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RecorderDBSaturation
+        exp_alerts:
+          - exp_labels: {service: api, instance: first, severity: warning}

@@ -23,6 +23,7 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/ratelimit"
 	domain "github.com/janickiy/meet-space/internal/domain/realtime"
+	"github.com/janickiy/meet-space/internal/domain/users"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 	usecase "github.com/janickiy/meet-space/internal/usecase/notifications"
 	goredis "github.com/redis/go-redis/v9"
@@ -123,12 +124,14 @@ type persistentVerifier interface {
 	// @returns:
 	//   - result1: nil в случае успешного выполнения; в противном случае — ошибка проверки, доступа, передачи или сохранения.  //
 	AuthorizeSession(context.Context, string, string) error
+	AuthorizeLegacyToken(context.Context, string, string) error
 }
 
 type streamIdentity struct {
-	userID    string
-	sessionID string
-	expiry    time.Time
+	userID          string
+	sessionID       string
+	legacyTokenHash string
+	expiry          time.Time
 }
 
 // authorize проверяет те же учетные данные заголовка, которые уже привязаны к HTTP-объекту.
@@ -142,15 +145,22 @@ type streamIdentity struct {
 func (s *eventStreams) authorize(c *gin.Context) (streamIdentity, error) {
 	// Учетные данные остаются в заголовке, а не в URLs или журналах доступа.
 	fields := strings.Fields(c.GetHeader("Authorization"))
-	if len(fields) != 2 || len(c.Request.URL.RawQuery) > 0 {
+	if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || len(c.Request.URL.RawQuery) > 0 {
 		return streamIdentity{}, apperrors.ErrUnauthorized
 	}
 	var identity streamIdentity
 	var err error
 	if persistent, ok := s.tokens.(persistentVerifier); ok {
 		verifyContext, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-		identity.userID, _, identity.sessionID, identity.expiry, err = persistent.VerifyAuthorization(verifyContext, fields[1])
+		var scope string
+		identity.userID, scope, identity.sessionID, identity.expiry, err = persistent.VerifyAuthorization(verifyContext, fields[1])
 		cancel()
+		if err == nil && scope != "" {
+			return streamIdentity{}, apperrors.ErrForbidden
+		}
+		if err == nil && identity.sessionID == "" {
+			identity.legacyTokenHash = users.TokenDigest(fields[1])
+		}
 	} else {
 		identity.userID, identity.expiry, err = s.tokens.VerifyWithExpiry(fields[1])
 	}
@@ -286,12 +296,10 @@ func (s *eventStreams) pump(ctx context.Context, writer gin.ResponseWriter, iden
 //     изменено успешно.
 func (s *eventStreams) active(ctx context.Context, identity streamIdentity) bool {
 	if identity.sessionID == "" {
-		if verifier, ok := s.tokens.(interface {
-			AuthorizeLegacyAccount(context.Context, string) error
-		}); ok {
+		if verifier, ok := s.tokens.(persistentVerifier); ok {
 			checkContext, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			return verifier.AuthorizeLegacyAccount(checkContext, identity.userID) == nil
+			return verifier.AuthorizeLegacyToken(checkContext, identity.userID, identity.legacyTokenHash) == nil
 		}
 		return true
 	}
@@ -315,10 +323,12 @@ func (s *eventStreams) active(ctx context.Context, identity streamIdentity) bool
 //   - result2: nil в случае успеха; в противном случае — ошибка валидации, доступа, передачи или сохранения
 //     данных.
 func (s *eventStreams) visible(ctx context.Context, userID, payload string) (bool, error) {
-	var event domain.Envelope
+	// В общей подписке Redis приходят и сообщения чатов. Пропускаем крупные
+	// события без разбора и отправки клиенту, сохраняя соединение для уведомлений.
 	if len(payload) > 8192 {
-		return false, apperrors.ErrInvalidInput
+		return false, nil
 	}
+	var event domain.Envelope
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return false, err
 	}

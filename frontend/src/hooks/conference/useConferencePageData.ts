@@ -28,7 +28,6 @@ export function useConferencePageData(id: string) {
     admitted && membership?.status === "joined" && !closed,
   );
   const onlinePeople = onlineParticipants(people, live.state?.participants);
-  const displayedPeople = closed ? people : onlinePeople;
   const activeMeeting =
     admitted &&
     membership?.status === "joined" &&
@@ -74,7 +73,6 @@ export function useConferencePageData(id: string) {
     closed,
     live,
     onlinePeople,
-    displayedPeople,
     activeMeeting,
     recordingAccess,
     recordingStatus,

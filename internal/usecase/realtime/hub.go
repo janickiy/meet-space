@@ -954,6 +954,19 @@ func (h *Hub) entries(conferenceID string) []*localSocket {
 // @Parameters:
 //   - bus: Публикация и подписка с ограничением области видимости.
 func (h *Hub) deliver(bus domain.Bus) {
+	// Ответ SFU адресован физическому подключению. Индекс сокетов позволяет
+	// проверить получателя под блокировкой, затем доставить событие вне неё.
+	if bus.Kind == "event" && bus.ConnectionID != "" && bus.ConferenceID != "" && bus.Event != nil && strings.HasPrefix(bus.Event.Type, "media.") {
+		h.mu.Lock()
+		entry := h.local[bus.ConnectionID]
+		eligible := entry != nil && entry.ready && entry.session.ConferenceID == bus.ConferenceID &&
+			(bus.ParticipantID == "" || bus.ParticipantID == entry.session.ParticipantID)
+		h.mu.Unlock()
+		if eligible && !entry.socket.Offer(*bus.Event) {
+			entry.socket.Stop("slow_client")
+		}
+		return
+	}
 	ctx, c := context.WithTimeout(h.ctx, 5*time.Second)
 	defer c()
 	if bus.Kind == "expired" && bus.Session != nil {

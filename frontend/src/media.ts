@@ -1,6 +1,5 @@
 import type { ClientRealtimeType } from "./realtime";
 import type { RealtimeEvent } from "./types";
-import { summarizeRtcStats, type RtcCounters } from "./mediaDiagnostics";
 import { MicrophoneGain } from "./microphoneGain";
 import { DEFAULT_AUDIO_VOLUMES, normalizeAudioVolume } from "./audioVolume";
 
@@ -296,7 +295,6 @@ export class ConferenceMediaClient {
   private disposed = false;
   private started = false;
   private pc: RTCPeerConnection | null = null;
-  private lastStatsCounters: RtcCounters | null = null;
   private local: MediaStream | null = null;
   private screen: MediaStream | null = null;
   private policy: MediaPolicy = {};
@@ -371,16 +369,6 @@ export class ConferenceMediaClient {
     return this.view;
   }
 
-  /** Читает только разрешённые агрегаты текущего соединения, не раскрывая исходную статистику. */
-  async diagnostics() {
-    const pc = this.pc;
-    if (this.disposed || !pc || typeof pc.getStats !== "function") return null;
-    const report = await pc.getStats();
-    if (this.disposed || this.pc !== pc) return null;
-    const sample = summarizeRtcStats(report, this.lastStatsCounters);
-    this.lastStatsCounters = sample.counters;
-    return sample.summary;
-  }
   /**
    * update объединяет изменение со снимком медиа и уведомляет подписчика состояния.
    *
@@ -450,17 +438,25 @@ export class ConferenceMediaClient {
         /* Очистка WS также закрывает медиа-соединение на воркере. */
       }
     }
-    this.pc?.close();
+    if (this.pc) {
+      this.pc.onicecandidate = null;
+      this.pc.ontrack = null;
+      this.pc.onconnectionstatechange = null;
+      this.pc.oniceconnectionstatechange = null;
+      this.pc.onsignalingstatechange = null;
+      this.pc.close();
+    }
     this.pc = null;
-    this.lastStatsCounters = null;
+    for (const track of this.local?.getTracks() || [])
+      this.stopLocalTrack(track);
+    for (const track of this.screen?.getTracks() || [])
+      this.stopLocalTrack(track);
     for (const microphone of this.microphones) microphone.dispose();
     this.microphones.clear();
-    for (const track of this.local?.getTracks() || []) track.stop();
-    for (const track of this.screen?.getTracks() || []) track.stop();
     this.local = null;
     this.screen = null;
     this.sources.clear();
-    this.received.clear();
+    for (const id of this.received.keys()) this.removeReceivedTrack(id);
     this.ownPublished.clear();
     this.streams.clear();
     this.remoteICE = [];
@@ -736,6 +732,7 @@ export class ConferenceMediaClient {
   }
 
   private stopLocalTrack(track: MediaStreamTrack) {
+    track.onended = null;
     const input = this.microphoneFor(track);
     if (input) this.releaseMicrophone(input);
     else track.stop();
@@ -893,7 +890,6 @@ export class ConferenceMediaClient {
     slot.transceiver.direction = track ? "sendrecv" : "recvonly";
     const stream = source.endsWith("/screen") ? this.screen : this.local;
     if (previous) {
-      previous.onended = null;
       stream?.removeTrack(previous);
       this.stopLocalTrack(previous);
     }
@@ -1619,7 +1615,7 @@ export class ConferenceMediaClient {
                 received.streamIds.includes(entry.streamId),
             )
           )
-            this.received.delete(key);
+            this.removeReceivedTrack(key);
         }
       }
       this.catalog = list;
@@ -1674,7 +1670,6 @@ export class ConferenceMediaClient {
       bundlePolicy: "max-bundle",
     });
     this.pc = pc;
-    this.lastStatsCounters = null;
     for (const source of [
       "microphone",
       "camera",
@@ -1765,6 +1760,7 @@ export class ConferenceMediaClient {
        * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
        */ (event) => {
         if (this.disposed) return;
+        const track = event.track;
         const streamIds =
           event.streams?.map(
             /**
@@ -1778,38 +1774,35 @@ export class ConferenceMediaClient {
           ) || [];
         for (const [id, previous] of this.received) {
           if (
-            previous.track.kind === event.track.kind &&
-            previous.streamIds.some(
-              /**
-               * Обработчик some проверяет, соответствует ли текущий элемент условию выборки или поиска.
-               *
-               * @args
-               *   - id — идентификатор ресурса или конференции данного запроса.
-               *
-               * @returns true, если проверяемый элемент удовлетворяет условию; false в противном случае.
-               */ (id) => streamIds.includes(id),
-            )
+            id === track.id ||
+            (previous.track.kind === track.kind &&
+              previous.streamIds.some(
+                /**
+                 * Обработчик some проверяет, соответствует ли текущий элемент условию выборки или поиска.
+                 *
+                 * @args
+                 *   - id — идентификатор ресурса или конференции данного запроса.
+                 *
+                 * @returns true, если проверяемый элемент удовлетворяет условию; false в противном случае.
+                 */ (id) => streamIds.includes(id),
+              ))
           )
-            this.received.delete(id);
+            this.removeReceivedTrack(id);
         }
-        if (!this.received.has(event.track.id) && this.received.size >= 128) {
+        if (this.received.size >= 128) {
           this.fail("Превышен лимит удалённых медиа-треков.");
           return;
         }
-        this.received.set(event.track.id, {
-          track: event.track,
-          streamIds,
-        });
-        event.track.onended =
+        this.received.set(track.id, { track, streamIds });
+        track.onended =
           /**
            * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
            *
            *
            * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
            */ () => {
-            if (this.received.get(event.track.id)?.track !== event.track)
-              return;
-            this.received.delete(event.track.id);
+            if (this.received.get(track.id)?.track !== track) return;
+            this.removeReceivedTrack(track.id);
             this.syncRemoteStreams();
           };
         this.syncRemoteStreams();
@@ -1869,6 +1862,13 @@ export class ConferenceMediaClient {
         if (!this.disposed)
           this.update({ negotiationState: pc.signalingState });
       };
+  }
+
+  private removeReceivedTrack(id: string) {
+    const received = this.received.get(id);
+    if (!received) return;
+    received.track.onended = null;
+    this.received.delete(id);
   }
   /**
    * sendICE отправляет кандидат ICE через проверенный канал сигнализации комнаты.

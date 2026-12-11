@@ -166,6 +166,19 @@ function Services({ services }: { services: ServiceHealth[] }) {
     </div>
   );
 }
+// Сервер группирует конференции по календарным дням UTC.
+const activityDay = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const activityDate = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
   if (!activity?.length)
     return (
@@ -175,6 +188,14 @@ function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
       />
     );
   const max = Math.max(1, ...activity.map((item) => item.count));
+  const points = activity.map((item) => {
+    const day = new Date(item.date);
+    return {
+      ...item,
+      dayLabel: activityDay.format(day),
+      dateLabel: activityDate.format(day),
+    };
+  });
   return (
     <div className="activity-chart">
       <div className="chart-summary">
@@ -186,8 +207,8 @@ function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
       <div
         className="bar-chart"
         role="img"
-        aria-label={activity
-          .map((item) => `${date(item.date, false)}: ${item.count} конференций`)
+        aria-label={points
+          .map((item) => `${item.dateLabel}: ${item.count} конференций`)
           .join("; ")}
       >
         <div className="chart-y">
@@ -196,21 +217,16 @@ function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
           <span>0</span>
         </div>
         <div className="chart-columns">
-          {activity.map((item) => (
+          {points.map((item) => (
             <div className="chart-column" key={item.date}>
               <div className="bar-area">
                 <span
                   className="chart-bar"
                   style={{ height: `${(item.count / max) * 100}%` }}
-                  title={`${date(item.date, false)}: ${count(item.count)}`}
+                  title={`${item.dateLabel}: ${count(item.count)}`}
                 />
               </div>
-              <span className="chart-date">
-                {new Intl.DateTimeFormat("ru-RU", {
-                  day: "numeric",
-                  month: "short",
-                }).format(new Date(item.date))}
-              </span>
+              <span className="chart-date">{item.dayLabel}</span>
             </div>
           ))}
         </div>
@@ -1893,7 +1909,9 @@ export const auditLabels: Record<string, string> = {
 };
 export function AuditPage() {
   const [objectType, setObjectType] = useState("all");
-  const list = useList<AuditEvent>("audit", { objectType });
+  const list = useList<AuditEvent>("audit", {
+    objectType: objectType === "all" ? undefined : objectType,
+  });
   const { openDialog } = useAdmin();
   return (
     <>

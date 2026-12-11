@@ -238,6 +238,133 @@ const baseline = mode === "baseline";
     result.tests.errorRetryAndEmptyState = true;
     await failures.close();
 
+    const table = await browser.newPage();
+    await table.clock.install();
+    await fixture(table, {
+      intercept: async ({ endpoint, request, fulfill }) => {
+        if (endpoint !== "/users") return false;
+        const { searchParams } = new URL(request.url());
+        assert.equal(searchParams.has("status"), false);
+        const q = searchParams.get("q");
+        const page = Number(searchParams.get("page"));
+        await fulfill({
+          items: [
+            {
+              id: `user-${page}`,
+              name: q === "all" ? "Allison" : `Пользователь страницы ${page}`,
+              status: "active",
+              createdAt: "2026-11-05T10:00:00Z",
+            },
+          ],
+          total: q ? 1 : 20,
+          page,
+          pageSize: 10,
+        });
+        return true;
+      },
+    });
+    await table.goto(server.url + "/users");
+    await table.getByText("Пользователь страницы 1", { exact: true }).waitFor();
+    await table
+      .getByRole("button", { name: "Следующая страница", exact: true })
+      .click();
+    await table.getByText("Пользователь страницы 2", { exact: true }).waitFor();
+    await table.clock.runFor(300);
+    result.tests.initialSearchKeepsSelectedPage = await table
+      .getByText("Пользователь страницы 2", { exact: true })
+      .isVisible();
+
+    const searchRequest = table.waitForRequest(
+      (request) => new URL(request.url()).pathname === "/api/v1/admin/users",
+    );
+    await table.getByRole("textbox", { name: "Имя, email или ID" }).fill("all");
+    await table.clock.runFor(300);
+    const { searchParams } = new URL((await searchRequest).url());
+    result.tests.literalSearchRequestsPageOne =
+      searchParams.get("q") === "all" && searchParams.get("page") === "1";
+    if (!baseline) {
+      assert.equal(result.tests.initialSearchKeepsSelectedPage, true);
+      assert.equal(result.tests.literalSearchRequestsPageOne, true);
+      await table.getByText("Allison", { exact: true }).waitFor();
+    }
+    await table.close();
+
+    const activity = await browser.newPage({ timezoneId: "America/Los_Angeles" });
+    await fixture(activity);
+    await activity.goto(server.url);
+    const chart = activity.getByRole("img", { name: /конференций/ });
+    await chart.waitFor();
+    result.tests.activityPreservesUTCDate = {
+      firstAxisLabel: await chart.locator(".chart-date").first().innerText(),
+      firstTooltip: await chart
+        .locator(".chart-bar")
+        .first()
+        .getAttribute("title"),
+      accessibleLabel: await chart.getAttribute("aria-label"),
+    };
+    if (!baseline) {
+      assert.match(result.tests.activityPreservesUTCDate.firstAxisLabel, /^25 /);
+      assert.match(result.tests.activityPreservesUTCDate.firstTooltip, /^25 /);
+      assert.match(result.tests.activityPreservesUTCDate.accessibleLabel, /^25 /);
+    }
+    await activity.close();
+
+    const journalRoute = await browser.newPage();
+    const scriptPaths = [];
+    journalRoute.on("request", (request) => {
+      if (request.resourceType() === "script")
+        scriptPaths.push(new URL(request.url()).pathname);
+    });
+    await fixture(journalRoute);
+    await journalRoute.goto(server.url + "/users");
+    await journalRoute
+      .getByText("Пользователь аккаунта 1", { exact: true })
+      .waitFor();
+    const initialScripts = scriptPaths.length;
+    await journalRoute.getByRole("link", { name: "Ошибки", exact: true }).click();
+    await journalRoute
+      .getByRole("heading", { name: "Ошибки", exact: true, level: 1 })
+      .waitFor();
+    result.tests.errorJournalScripts = {
+      initial: initialScripts,
+      onNavigation: scriptPaths.slice(initialScripts),
+    };
+    if (!baseline) {
+      assert.equal(
+        scriptPaths
+          .slice(0, initialScripts)
+          .some((asset) => asset.includes("/ErrorsPage-")),
+        false,
+      );
+      assert.equal(
+        result.tests.errorJournalScripts.onNavigation.some((asset) =>
+          asset.includes("/ErrorsPage-"),
+        ),
+        true,
+      );
+    }
+    await journalRoute.close();
+
+    if (!baseline) {
+      const missingJournal = await browser.newPage();
+      await fixture(missingJournal);
+      await missingJournal.route("**/assets/ErrorsPage-*.js", (route) =>
+        route.abort("failed"),
+      );
+      await missingJournal.goto(server.url + "/errors");
+      await missingJournal
+        .getByText("Не удалось открыть журнал ошибок. Обновите страницу.")
+        .waitFor();
+      await missingJournal
+        .getByRole("link", { name: "Пользователи", exact: true })
+        .click();
+      await missingJournal
+        .getByText("Пользователь аккаунта 1", { exact: true })
+        .waitFor();
+      result.tests.failedJournalChunkKeepsNavigation = true;
+      await missingJournal.close();
+    }
+
     const mobile = await browser.newPage({
       viewport: { width: 390, height: 844 },
       isMobile: true,

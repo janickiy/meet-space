@@ -1,4 +1,4 @@
-export type Status = "active" | "blocked";
+type Status = "active" | "blocked";
 export interface Administrator {
   id: string;
   username: string;

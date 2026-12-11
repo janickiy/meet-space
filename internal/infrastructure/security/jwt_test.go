@@ -1,7 +1,9 @@
 package security
 
 import (
+	"encoding/base64"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +42,66 @@ func TestGuestTokenLifetime(t *testing.T) {
 	now = now.Add(users.GuestSessionTTL + time.Second)
 	if _, _, _, _, err := s.VerifyAuthorization(guest); !errors.Is(err, apperrors.ErrUnauthorized) {
 		t.Fatalf("expired guest token: got %v, want unauthorized", err)
+	}
+}
+
+func TestConcurrentGuestIssueWithinOneSecond(t *testing.T) {
+	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return time.Unix(1_800_000_000, 0) }
+	const count = 8
+	type result struct {
+		token string
+		err   error
+	}
+	start := make(chan struct{})
+	done := make(chan result, count)
+	for range count {
+		go func() {
+			<-start
+			token, err := s.IssueGuest("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002")
+			done <- result{token, err}
+		}()
+	}
+	close(start)
+	seen := make(map[string]bool)
+	for range count {
+		r := <-done
+		if r.err != nil || seen[r.token] {
+			t.Fatalf("guest sign-ins need independently revocable tokens: %v", r.err)
+		}
+		seen[r.token] = true
+	}
+}
+
+func TestAccessTokenUsesCanonicalCompactEncoding(t *testing.T) {
+	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.Issue("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		t.Fatal("expected a compact JWT")
+	}
+	for _, part := range parts {
+		data, err := base64.RawURLEncoding.Strict().DecodeString(part)
+		if err != nil || base64.RawURLEncoding.EncodeToString(data) != part {
+			t.Fatal("issuer returned a noncanonical segment")
+		}
+	}
+	if _, err := s.Verify(raw); err != nil {
+		t.Fatal("canonical access token rejected", err)
+	}
+	for _, malformed := range []string{"a.b.c", "a.b.c=", "a.b.c\r\n"} {
+		if _, err := s.Verify(malformed); !errors.Is(err, apperrors.ErrUnauthorized) {
+			t.Fatal("malformed compact token accepted")
+		}
 	}
 }
 

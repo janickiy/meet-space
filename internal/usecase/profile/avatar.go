@@ -13,7 +13,7 @@ import (
 
 type AvatarRepository interface {
 	GetByID(context.Context, string) (users.User, error)
-	SaveAvatar(context.Context, string, []byte) (users.User, error)
+	SaveAvatar(context.Context, string, []byte, int64) (users.User, error)
 	ReadAvatar(context.Context, string, string) ([]byte, error)
 }
 
@@ -33,7 +33,8 @@ func NewAvatarService(repo AvatarRepository) *AvatarService {
 func (s *AvatarService) Put(ctx context.Context, actor, contentType string, body io.Reader) (users.View, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if err := s.account(ctx, actor); err != nil {
+	current, err := s.account(ctx, actor)
+	if err != nil {
 		return users.View{}, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -49,16 +50,17 @@ func (s *AvatarService) Put(ctx context.Context, actor, contentType string, body
 	if err != nil {
 		return users.View{}, err
 	}
-	user, err := s.repo.SaveAvatar(ctx, actor, data)
+	user, err := s.repo.SaveAvatar(ctx, actor, data, current.AuthVersion)
 	return user.View(), err
 }
 
 // Delete removes actor's photo without affecting the name or other users.
 func (s *AvatarService) Delete(ctx context.Context, actor string) (users.View, error) {
-	if err := s.account(ctx, actor); err != nil {
+	current, err := s.account(ctx, actor)
+	if err != nil {
 		return users.View{}, err
 	}
-	user, err := s.repo.SaveAvatar(ctx, actor, nil)
+	user, err := s.repo.SaveAvatar(ctx, actor, nil, current.AuthVersion)
 	return user.View(), err
 }
 
@@ -68,23 +70,26 @@ func (s *AvatarService) Get(ctx context.Context, actor, target string) ([]byte, 
 	if _, err := chat.UUID(target); err != nil {
 		return nil, err
 	}
-	if err := s.account(ctx, actor); err != nil {
+	if _, err := s.account(ctx, actor); err != nil {
 		return nil, err
 	}
 	return s.repo.ReadAvatar(ctx, actor, target)
 }
 
 // account validates actor before any decoding or database mutation occurs.
-func (s *AvatarService) account(ctx context.Context, actor string) error {
+func (s *AvatarService) account(ctx context.Context, actor string) (users.User, error) {
 	if _, err := chat.UUID(actor); err != nil {
-		return err
+		return users.User{}, err
 	}
 	user, err := s.repo.GetByID(ctx, actor)
 	if err != nil {
-		return err
+		return users.User{}, err
 	}
 	if user.GuestConferenceID != nil || user.DeletedAt != nil {
-		return apperrors.ErrForbidden
+		return users.User{}, apperrors.ErrForbidden
 	}
-	return nil
+	if user.AccessBlocked() {
+		return users.User{}, apperrors.ErrAccountBlocked
+	}
+	return user, nil
 }

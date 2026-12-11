@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router";
 import { Bell, BellOff, FolderPlus, Info, LogOut } from "lucide-react";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
-import { observeGroupConversationNotifications } from "../groupConversations";
+import { observeConversationNotifications } from "../conversationNotifications";
 import { revokePersonalConversation } from "../personalRealtime";
 import {
   folderAccessDenied,
@@ -275,11 +275,13 @@ function FolderConversationActions({
     },
     onSuccess: ({ item }) => {
       if (!request.mounted.current || !user) return;
-      observeGroupConversationNotifications(
+      observeConversationNotifications(
         client,
         item.id,
         user.id,
+        "group",
         item.notificationsEnabled!,
+        true,
       );
       void client.invalidateQueries({ queryKey: ["personal-list", user.id] });
       void client.invalidateQueries({

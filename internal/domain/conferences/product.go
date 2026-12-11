@@ -112,7 +112,7 @@ func ValidateSchedule(at *time.Time, duration *int, now time.Time) error {
 		}
 		return nil
 	}
-	if at.IsZero() || !at.After(now) || at.Year() > 9999 {
+	if at.IsZero() || !at.After(now) || at.Year() > 9999 || at.UTC().Year() > 9999 {
 		return apperrors.New(apperrors.ErrInvalidInput, "scheduledAt must be a future RFC3339 instant with an explicit timezone")
 	}
 	return nil

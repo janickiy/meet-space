@@ -56,7 +56,7 @@ func (c *client) handleMessage(raw []byte) bool {
 	}
 	forward := domain.Event(event.Type, c.session.ConferenceID, signal)
 	forward.ReplyTo = event.ID
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, 3*time.Second)
 	err := c.handler.hub.SendToConnection(ctx, c.session, signal.TargetConnectionID, forward)
 	cancel()
 	if err != nil {
@@ -82,7 +82,7 @@ func (c *client) handleMedia(event domain.Envelope) {
 		c.failure(event.ID, "media_unavailable")
 		return
 	}
-	ctx, cancel := context.WithTimeout(operations.WithID(context.Background(), event.ID), 10*time.Second)
+	ctx, cancel := context.WithTimeout(operations.WithID(c.ctx, event.ID), 10*time.Second)
 	err := c.handler.media.Handle(ctx, c.session, c.expiresAt, event)
 	cancel()
 	if err != nil {

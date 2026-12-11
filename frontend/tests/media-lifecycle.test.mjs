@@ -139,6 +139,13 @@ async function join(media, sent) {
 }
 
 test("100 camera join/leave cycles release all owned tracks and peers", async () => {
+  const peerEvents = [
+    "onicecandidate",
+    "ontrack",
+    "onconnectionstatechange",
+    "oniceconnectionstatechange",
+    "onsignalingstatechange",
+  ];
   for (let cycle = 0; cycle < 100; cycle++) {
     const { media, sent } = client();
     try {
@@ -159,6 +166,41 @@ test("100 camera join/leave cycles release all owned tracks and peers", async ()
   }
   assert.equal(tracks.length, 100);
   assert.equal(peers.length, 100);
+  assert.deepEqual(
+    {
+      track: tracks.filter((track) => track.onended !== null).length,
+      peer: peers.reduce(
+        (count, peer) =>
+          count + peerEvents.filter((name) => peer[name] !== null).length,
+        0,
+      ),
+    },
+    { track: 0, peer: 0 },
+  );
+});
+
+test("replaced, ended, and released remote tracks drop their handlers", async () => {
+  const { media, sent } = client();
+  await media.start(false);
+  await join(media, sent);
+  const previous = new Track();
+  const incoming = new Track();
+  const last = new Track();
+  const streams = [{ id: "synthetic-remote" }];
+  try {
+    peers[0].ontrack({ track: previous, streams });
+    peers[0].ontrack({ track: incoming, streams });
+    assert.equal(typeof incoming.onended, "function");
+    incoming.onended();
+    peers[0].ontrack({ track: last, streams });
+    assert.equal(typeof last.onended, "function");
+  } finally {
+    media.stop();
+  }
+  assert.deepEqual(
+    tracks.map((track) => track.onended),
+    [null, null, null],
+  );
 });
 
 test("capture that resolves after stop does not leave the camera running", async () => {

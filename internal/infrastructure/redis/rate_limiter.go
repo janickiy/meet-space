@@ -23,8 +23,9 @@ var rateLimitScript = goredis.NewScript(`
 local key = KEYS[1]
 local limit = tonumber(ARGV[1])
 local window_ms = tonumber(ARGV[2])
-local now_ms = tonumber(ARGV[3])
-local member = ARGV[4]
+local clock = redis.call('TIME')
+local now_ms = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local member = ARGV[3]
 
 redis.call("ZREMRANGEBYSCORE", key, 0, now_ms - window_ms)
 
@@ -86,10 +87,7 @@ func (l *RateLimiter) Allow(ctx context.Context, key string, limit int, window t
 	if window <= 0 {
 		window = time.Minute
 	}
-	now := time.Now().UTC()
-	member := strconv.FormatInt(now.UnixNano(), 10) + ":" + uuid.NewString()
-
-	raw, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds(), now.UnixMilli(), member).Result()
+	raw, err := rateLimitScript.Run(ctx, l.client, []string{key}, limit, window.Milliseconds(), uuid.NewString()).Result()
 	if err != nil {
 		return ratelimit.Result{}, fmt.Errorf("check redis rate limit: %w", err)
 	}

@@ -194,6 +194,10 @@ func (c *Composer) Capture(captureCtx, workCtx context.Context, reader io.Reader
 		if err := os.Rename(path+".partial", path); err != nil {
 			return err
 		}
+		// После атомарной публикации манифеста фрагмент принадлежит восстановлению,
+		// даже если очередь компоновщика заполнена или запись отменена.
+		index++
+		epoch = end
 		select {
 		case jobs <- chunk:
 		case <-workCtx.Done():
@@ -201,8 +205,6 @@ func (c *Composer) Capture(captureCtx, workCtx context.Context, reader io.Reader
 		default:
 			return fmt.Errorf("compositor backlog limit reached; durable chunks retained")
 		}
-		index++
-		epoch = end
 		return nil
 	}
 	// Считывайте и декодируйте данные в пределах ограниченной очереди.  При закрытии потока
@@ -246,11 +248,19 @@ func (c *Composer) Capture(captureCtx, workCtx context.Context, reader io.Reader
 	}()
 	var captureErr error
 readLoop:
-	for frame := range frames {
+	for {
+		var frame media.EgressFrame
 		select {
 		case captureErr = <-composeFailed:
 			break readLoop
-		default:
+		case <-workCtx.Done():
+			captureErr = workCtx.Err()
+			break readLoop
+		case next, open := <-frames:
+			if !open {
+				break readLoop
+			}
+			frame = next
 		}
 		if frame.CapturedAt <= 0 || (sequence != 0 && frame.Sequence != sequence+1) {
 			captureErr = fmt.Errorf("egress sequence or timestamp invalid")
@@ -494,6 +504,11 @@ func newSourceWriterState(dir string, index int, track media.EgressTrack, state 
 		if err != nil {
 			return nil, err
 		}
+		// В Pion v4.2.12 при ошибке записи заголовка New может вернуть
+		// результат успешного Close файла вместо исходной ошибки записи.
+		if w.ogg == nil {
+			return nil, fmt.Errorf("failed to write Ogg headers to %s", filepath.Base(w.path))
+		}
 	} else {
 		var err error
 		w.file, err = os.Create(w.path)
@@ -638,15 +653,6 @@ func (w *sourceWriter) writeSample(sample encodedSample) error {
 	}
 	w.samples++
 	return nil
-}
-
-// Close закрывает ресурсы, принадлежащие компоненту, и завершает их жизненный цикл.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (w *sourceWriter) Close() error {
-	return w.closeChunk(true)
 }
 
 // closeChunk завершает работу с текущим медиафайлом и записывает его метаданные.

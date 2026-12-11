@@ -41,7 +41,7 @@ type httpAvatarRepo struct {
 func (r *httpAvatarRepo) GetByID(context.Context, string) (users.User, error) {
 	return users.User{ID: avatarActor, PasswordHash: "synthetic"}, nil
 }
-func (r *httpAvatarRepo) SaveAvatar(_ context.Context, id string, data []byte) (users.User, error) {
+func (r *httpAvatarRepo) SaveAvatar(_ context.Context, id string, data []byte, _ int64) (users.User, error) {
 	r.savedID = id
 	r.data = data
 	return users.User{ID: id}, nil

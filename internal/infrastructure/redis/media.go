@@ -30,21 +30,32 @@ local prefix,op,id = ARGV[1],ARGV[2],ARGV[3]
 local index=prefix..':workers'
 local clock=redis.call('TIME')
 local now=tonumber(clock[1])*1000+math.floor(tonumber(clock[2])/1000)
+local function workerKey(wid)
+    return prefix..':worker:'..wid
+end
 local function worker(wid)
-    local raw=redis.call('GET',prefix..':worker:'..wid)
+    local raw=redis.call('GET',workerKey(wid))
     if not raw then return nil end
     return cjson.decode(raw)
 end
 local function matches(a,b)
     return a.workerId==b.workerId and a.leaseId==b.leaseId and a.endpoint==b.endpoint
 end
+-- Аренда комнаты не переживает регистрацию воркера. Иначе после повторной
+-- регистрации того же адреса прежняя аренда снова воспринималась бы как живая.
+local function ownershipTTL(wid)
+    return math.min(redis.call('PTTL',workerKey(wid)),tonumber(ARGV[5]))
+end
 if op=='register' then
     local incoming=cjson.decode(ARGV[4])
     local current=worker(id)
     if current and current.endpoint~=incoming.endpoint then return 0 end
     local ttl=tonumber(ARGV[5])
-    redis.call('SET',prefix..':worker:'..id,ARGV[4],'PX',ttl)
+    redis.call('SET',workerKey(id),ARGV[4],'PX',ttl)
     redis.call('ZADD',index,now+ttl,id)
+    redis.call('ZREMRANGEBYSCORE',index,'-inf',now)
+    local last=redis.call('ZREVRANGE',index,0,0,'WITHSCORES')
+    redis.call('PEXPIREAT',index,last[2])
     return 1
 elseif op=='workers' then
     for _,wid in ipairs(redis.call('ZRANGEBYSCORE',index,'-inf',now)) do
@@ -52,7 +63,7 @@ elseif op=='workers' then
     end
     local result={}
     for _,wid in ipairs(redis.call('ZRANGEBYSCORE',index,now+1,'+inf')) do
-        local raw=redis.call('GET',prefix..':worker:'..wid)
+        local raw=redis.call('GET',workerKey(wid))
         if raw then
             if not cjson.decode(raw).draining then table.insert(result,raw) end
         else redis.call('ZREM',index,wid) end
@@ -61,7 +72,7 @@ elseif op=='workers' then
 elseif op=='remove' then
     local w=worker(id)
     if w and w.endpoint==ARGV[4] then
-        redis.call('DEL',prefix..':worker:'..id)
+        redis.call('DEL',workerKey(id))
         redis.call('ZREM',index,id)
     end
     return 1
@@ -83,13 +94,17 @@ if op=='claim' then
     if current then return raw end
     local w=worker(wanted.workerId)
     if not w or w.draining then return '' end
+    local ttl=ownershipTTL(wanted.workerId)
+    if ttl<=0 then return '' end
     wanted.endpoint=w.endpoint
     raw=cjson.encode(wanted)
-    redis.call('SET',key,raw,'PX',tonumber(ARGV[5]))
+    redis.call('SET',key,raw,'PX',ttl)
     return raw
 elseif op=='renew' then
     if not current or not matches(current,wanted) then return 0 end
-    redis.call('PEXPIRE',key,tonumber(ARGV[5]))
+    local ttl=ownershipTTL(wanted.workerId)
+    if ttl<=0 then return 0 end
+    redis.call('PEXPIRE',key,ttl)
     return 1
 elseif op=='release' then
     if current and matches(current,wanted) then redis.call('DEL',key) end

@@ -42,7 +42,7 @@ export function queryString(
 ): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
-    if (value !== undefined && value !== "" && value !== "all")
+    if (value !== undefined && value !== "")
       query.set(key, String(value));
   }
   const encoded = query.toString();
@@ -158,7 +158,7 @@ export async function api<T>(
   }
 }
 
-export function errorMessage(status: number): string {
+function errorMessage(status: number): string {
   if (status === 401) return "Сессия завершена. Войдите снова.";
   if (status === 403) return "Недостаточно прав для выполнения действия.";
   if (status === 404) return "Запрошенный объект не найден.";

@@ -26,7 +26,7 @@ func (auditUsers) GetByEmail(ctx context.Context, email string) (users.User, err
 func (auditUsers) UpdateProfile(context.Context, string, users.UpdateProfileRequest, int64) (users.User, error) {
 	return users.User{}, nil
 }
-func (auditUsers) DeleteAccount(context.Context, string, string) error { return nil }
+func (auditUsers) DeleteAccount(context.Context, string, string, int64) error { return nil }
 
 type auditTokens struct{}
 

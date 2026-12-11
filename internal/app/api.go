@@ -114,6 +114,7 @@ func RunAPI() error {
 	if err != nil {
 		return err
 	}
+	defer s3Client.Close()
 	s3Client.SetPublicEndpoint(cfg.MinIOPublicOrigin)
 	redisClient, err := redisinfra.NewClient(context.Background(), cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	if err != nil {
@@ -156,7 +157,8 @@ func RunAPI() error {
 	if err != nil {
 		return err
 	}
-	authService.WithSessions(postgresinfra.NewAuthSessionRepository(db))
+	sessions := postgresinfra.NewAuthSessionRepository(db)
+	authService.WithSessions(sessions)
 	directoryService := newDirectoryService(db, settings)
 	authService.WithLDAP(directoryService).WithAuthenticationPolicy(settings)
 	verificationCipher, err := security.NewProviderTokens(cfg.StageSeven.EncryptionKey)
@@ -176,7 +178,13 @@ func RunAPI() error {
 	if err != nil {
 		return err
 	}
-	defer hub.Shutdown()
+	// До запуска HTTP у хаба уже есть фоновые подписки.
+	starting := true
+	defer func() {
+		if starting {
+			hub.Shutdown()
+		}
+	}()
 	ops.Checks["realtime"] = hub.Check
 	engagementService := realtimeusecase.NewEngagement(postgresinfra.NewSessionRepository(db), hub)
 	notificationBus := redisinfra.NewNotificationBus(redisClient, realtimeConfig.Namespace)
@@ -201,7 +209,6 @@ func RunAPI() error {
 	personalChat.WithSettings(settings)
 	userPresence := redisinfra.NewUserPresence(redisClient, realtimeConfig.Namespace, realtimeConfig.SessionTTL)
 	globalWS := wstransport.NewUserHandler(authService, redisinfra.NewRealtimeStore(redisClient, realtimeConfig.Namespace+":user-ws"), rateLimiter, realtimeConfig, notificationBus, userPresence, personalRepository)
-	defer globalWS.Shutdown()
 	authService.WithPasswordResetObserver(func(userID string) { hub.DisconnectUser(userID); globalWS.DisconnectUser(userID) })
 	globalWS.RegisterRoutes(router)
 	personalHandler := &personalapp.Handler{Repo: personalRepository, Events: personalEvents, Presence: userPresence}
@@ -267,18 +274,8 @@ func RunAPI() error {
 		if err != nil {
 			return err
 		}
+		adminServer.Handler = ops.AdminHandler(adminServer.Handler)
 	}
-	ops.Run(ctx)
-	go runProfiling(ctx, ops)
-	go sampleDatabase(ctx, sqlDB)
-	go controlService.Run(ctx)
-	go recordingCommands.Run(ctx)
-	go recorder.RunRetention(ctx, repository, s3Client)
-	go chatService.Run(ctx)
-	go personalChat.Run(ctx)
-	go personalAssets.Run(ctx)
-	go callService.Run(ctx)
-	go notificationService.Run(ctx)
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.APIPort))
 	if err != nil {
 		return err
@@ -286,40 +283,50 @@ func RunAPI() error {
 	server := &http.Server{Handler: router, BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	defer server.Close()
 	failed := make(chan error, 2)
+	var adminListener net.Listener
 	if adminServer != nil {
 		adminServer.BaseContext = func(net.Listener) context.Context { return ctx }
-		adminListener, err := net.Listen("tcp", adminServer.Addr)
+		adminListener, err = net.Listen("tcp", adminServer.Addr)
 		if err != nil {
 			_ = listener.Close()
 			return fmt.Errorf("admin listener: %w", err)
 		}
 		defer adminServer.Close()
+	}
+	starting = false
+	ops.StartMaintenance(ctx, controlService.Run, recordingCommands.Run,
+		func(ctx context.Context) { runTokenRevocationCleanup(ctx, sessions) },
+		func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) },
+		chatService.Run, personalChat.Run, personalAssets.Run, callService.Run, notificationService.Run)
+	ops.Run(ctx)
+	go runProfiling(ctx, ops)
+	go sampleDatabase(ctx, sqlDB)
+	if adminServer != nil {
 		go func() { failed <- adminServer.Serve(adminListener) }()
 	}
 	server.ReadTimeout = cfg.Operations.HTTPReadTimeout
 	go func() { failed <- server.Serve(listener) }()
+	var serveErr error
 	select {
-	case err := <-failed:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+	case serveErr = <-failed:
+		if errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = nil
 		}
 	case <-ctx.Done():
 	}
 	// http.Server.Shutdown не закрывает соединения WebSocket, уже переданные приложению.
 	ops.Drain()
 	notificationHandler.BeginDrain()
-	_ = listener.Close()
+	globalWS.BeginDrain(true)
+	stop()
 	shutdown, cancel := context.WithTimeout(context.Background(), cfg.Operations.ShutdownTimeout)
 	defer cancel()
 	hubErr := hub.ShutdownContext(shutdown)
-	err = errors.Join(hubErr, server.Shutdown(shutdown))
+	err = errors.Join(serveErr, hubErr, server.Shutdown(shutdown))
 	if adminServer != nil {
 		err = errors.Join(err, adminServer.Shutdown(shutdown))
 	}
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
+	return errors.Join(err, globalWS.ShutdownContext(shutdown), ops.WaitMaintenance(shutdown))
 }
 
 // rateLimitConfig преобразует настройки приложения в конфигурацию HTTP-ограничителя скорости.
@@ -381,5 +388,29 @@ func RunMigrations() error {
 		return err
 	}
 
-	return postgresinfra.RunMigrations(db, "database/migrations")
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	migrationErr := postgresinfra.RunMigrations(db, "database/migrations")
+	return errors.Join(migrationErr, sqlDB.Close())
+}
+
+// runTokenRevocationCleanup ограничивает работу с реестром отзыва одной пачкой в минуту.
+func runTokenRevocationCleanup(ctx context.Context, sessions *postgresinfra.AuthSessionRepository) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		batch, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := sessions.PruneExpiredRevocations(batch)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("token revocation cleanup failed", "event_type", "auth.revocation_cleanup_failed")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

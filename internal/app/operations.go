@@ -54,6 +54,7 @@ func sampleDatabase(ctx context.Context, db *sql.DB) {
 	defer ticker.Stop()
 	for {
 		stats := db.Stats()
+		operations.State("db_max_open", float64(stats.MaxOpenConnections))
 		operations.State("db_open", float64(stats.OpenConnections))
 		operations.State("db_in_use", float64(stats.InUse))
 		operations.State("db_wait_total", float64(stats.WaitCount))

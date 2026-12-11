@@ -32,13 +32,9 @@ import (
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func TimelineOrigin(dir string) (int64, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, "chunk_000000.json"))
+	chunk, err := readChunk(filepath.Join(dir, "chunk_000000.json"), 0)
 	if err != nil {
 		return 0, err
-	}
-	var chunk Chunk
-	if json.Unmarshal(raw, &chunk) != nil {
-		return 0, fmt.Errorf("invalid timeline manifest")
 	}
 	return chunk.StartedAtNS, nil
 }
@@ -90,19 +86,12 @@ func ArchiveTracks(ctx context.Context, dir string, maximum int64) (string, int6
 	files := map[string]bool{}
 	var offset float64
 	for _, path := range paths {
-		raw, err := os.ReadFile(path)
+		chunk, err := readChunk(path, 256<<10)
 		if err != nil {
 			return "", 0, "", err
 		}
-		if len(raw) > 256<<10 {
-			return "", 0, "", fmt.Errorf("chunk metadata limit")
-		}
-		var chunk Chunk
-		if json.Unmarshal(raw, &chunk) != nil {
-			return "", 0, "", fmt.Errorf("invalid chunk metadata")
-		}
 		for _, source := range chunk.Sources {
-			if filepath.Base(source.File) != source.File || source.File == "." || len(manifest.Fragments) >= 100000 {
+			if !validSourceName(source.File) || len(manifest.Fragments) >= 100000 {
 				return "", 0, "", fmt.Errorf("invalid archive source")
 			}
 			file := "sources/" + source.File
@@ -142,12 +131,12 @@ func ArchiveTracks(ctx context.Context, dir string, maximum int64) (string, int6
 			return "", 0, "", err
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
-		stat, err := os.Lstat(path)
+		stat, err := regularFileInfo(path)
 		if err != nil {
 			return "", 0, "", err
 		}
 		total += stat.Size()
-		if !stat.Mode().IsRegular() || total > maximum {
+		if total > maximum {
 			return "", 0, "", fmt.Errorf("archive source size/type limit")
 		}
 		source, err := os.Open(path)

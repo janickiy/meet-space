@@ -2,7 +2,9 @@ package settings
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"net"
 	"net/mail"
 	"strings"
@@ -71,7 +73,16 @@ func applyValue(v *domain.Values, key string, raw json.RawMessage) error {
 	case "ldapBindDN":
 		target = &v.LDAPBindDN
 	case "ldapCA":
-		target = &v.LDAPCA
+		var bundle string
+		if err := json.Unmarshal(raw, &bundle); err != nil {
+			return invalid("Неверный тип значения настройки")
+		}
+		certificates, err := publicCertificates(bundle)
+		if err != nil {
+			return err
+		}
+		v.LDAPCA = certificates
+		return nil
 	case "ldapSyncIntervalMinutes":
 		target = &v.LDAPSyncIntervalMinutes
 	case "ldapTimeoutSeconds":
@@ -84,6 +95,35 @@ func applyValue(v *domain.Values, key string, raw json.RawMessage) error {
 	}
 	return nil
 }
+
+// Сохраняем те же сертификаты, которые принимает x509.CertPool, без остальных данных из PEM.
+func publicCertificates(bundle string) (string, error) {
+	if bundle == "" {
+		return "", nil
+	}
+	if len(bundle) > 65536 {
+		return "", invalid("Цепочка сертификатов LDAP превышает 64 КиБ")
+	}
+	var certs bytes.Buffer
+	for remaining := []byte(bundle); len(remaining) > 0; {
+		var block *pem.Block
+		block, remaining = pem.Decode(remaining)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" || len(block.Headers) != 0 {
+			continue
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err == nil {
+			certs.Write(pem.EncodeToMemory(block))
+		}
+	}
+	if certs.Len() == 0 {
+		return "", invalid("Укажите сертификат LDAP в формате PEM")
+	}
+	return certs.String(), nil
+}
+
 func validPassword(v string) bool {
 	return utf8.ValidString(v) && len(v) <= 4096 && !strings.ContainsRune(v, 0)
 }

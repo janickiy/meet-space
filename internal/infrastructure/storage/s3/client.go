@@ -10,6 +10,7 @@ package s3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -27,13 +28,14 @@ import (
 // Client — клиент владеет настроенными частными клиентами объектного хранилища и параметрами
 // подключения.
 type Client struct {
-	minio        *minio.Client
-	presignMinio *minio.Client
-	bucket       string
-	endpoint     string
-	accessKey    string
-	secretKey    string
-	useSSL       bool
+	minio                       *minio.Client
+	presignMinio                *minio.Client
+	transport, presignTransport *http.Transport
+	bucket                      string
+	endpoint                    string
+	accessKey                   string
+	secretKey                   string
+	useSSL                      bool
 }
 
 // UploadedObject содержит сохранённый ключ, размер и метаданные загруженного артефакта записи.
@@ -76,10 +78,11 @@ type CompletedRecord struct {
 func NewClient(ctx context.Context, endpoint string, accessKey string, secretKey string, bucket string, useSSL bool) (*Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	transport := boundedTransport()
 	client, err := minio.New(endpoint, &minio.Options{
 		Creds:      credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure:     useSSL,
-		Transport:  boundedTransport(),
+		Transport:  transport,
 		MaxRetries: 3,
 	})
 	if err != nil {
@@ -87,16 +90,19 @@ func NewClient(ctx context.Context, endpoint string, accessKey string, secretKey
 	}
 	exists, err := client.BucketExists(ctx, bucket)
 	if err != nil {
+		transport.CloseIdleConnections()
 		return nil, fmt.Errorf("check minio bucket: %w", err)
 	}
 	if !exists {
 		if err := client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}); err != nil {
+			transport.CloseIdleConnections()
 			return nil, fmt.Errorf("create minio bucket: %w", err)
 		}
 	}
 
 	return &Client{
 		minio:     client,
+		transport: transport,
 		bucket:    bucket,
 		endpoint:  endpoint,
 		accessKey: accessKey,
@@ -117,6 +123,16 @@ func boundedTransport() *http.Transport {
 	t.TLSHandshakeTimeout = 5 * time.Second
 	t.MaxIdleConnsPerHost = 8
 	return t
+}
+
+// Close закрывает простаивающие HTTP-соединения после завершения операций с объектами.
+func (c *Client) Close() {
+	if c.transport != nil {
+		c.transport.CloseIdleConnections()
+	}
+	if c.presignTransport != nil {
+		c.presignTransport.CloseIdleConnections()
+	}
 }
 
 // Check проверяет настроенный компонент или зависимость без создания пользовательских задач.
@@ -144,6 +160,10 @@ func (c *Client) Check(ctx context.Context) error {
 // @Parameters:
 //   - endpoint: Конечная точка сервиса, настраиваемая оператором.
 func (c *Client) SetPublicEndpoint(endpoint string) {
+	if c.presignTransport != nil {
+		c.presignTransport.CloseIdleConnections()
+		c.presignTransport = nil
+	}
 	endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/")
 	if endpoint == "" {
 		c.presignMinio = nil
@@ -159,17 +179,19 @@ func (c *Client) SetPublicEndpoint(endpoint string) {
 		endpoint = parsed.Host
 		secure = parsed.Scheme == "https"
 	}
+	transport := c.publicEndpointTransport(endpoint)
 	client, err := minio.New(endpoint, &minio.Options{
 		Creds:     credentials.NewStaticV4(c.accessKey, c.secretKey, ""),
 		Secure:    secure,
 		Region:    "us-east-1",
-		Transport: c.publicEndpointTransport(endpoint),
+		Transport: transport,
 	})
 	if err != nil {
 		c.presignMinio = nil
 		return
 	}
 	c.presignMinio = client
+	c.presignTransport = transport
 }
 
 // publicEndpointTransport перезаписывает только настроенный источник объектного хранилища для
@@ -180,7 +202,7 @@ func (c *Client) SetPublicEndpoint(endpoint string) {
 //
 // @returns:
 //   - result1: Результирующий обмен данными в обе стороны.
-func (c *Client) publicEndpointTransport(publicEndpoint string) http.RoundTripper {
+func (c *Client) publicEndpointTransport(publicEndpoint string) *http.Transport {
 	transport := boundedTransport()
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	internalEndpoint := c.endpoint
@@ -230,7 +252,11 @@ func (c *Client) UploadFile(ctx context.Context, objectKey string, path string, 
 		},
 	})
 	if err != nil {
-		return UploadedObject{}, fmt.Errorf("upload %s to minio: %w", objectKey, err)
+		// Загрузка использует уникальный ключ попытки записи. SDK пытается
+		// очистить части через исходный контекст, который мог уже истечь.
+		cleanup, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		return UploadedObject{}, errors.Join(fmt.Errorf("upload %s to minio: %w", objectKey, err), c.abortIncompleteUpload(cleanup, objectKey))
 	}
 	verified, err := c.minio.StatObject(ctx, c.bucket, objectKey, minio.StatObjectOptions{})
 	if err != nil || verified.Size != local.Size() {
@@ -240,7 +266,7 @@ func (c *Client) UploadFile(ctx context.Context, objectKey string, path string, 
 	return UploadedObject{Bucket: c.bucket, ObjectKey: objectKey, SizeBytes: info.Size}, nil
 }
 
-// RemovePrefix удаляет объекты только в пределах валидированного префикса записи,
+// RemovePrefix удаляет объекты и их версии в пределах префикса записи,
 // принадлежащего серверу.
 //
 // @Parameters:
@@ -262,7 +288,7 @@ func (c *Client) RemovePrefix(ctx context.Context, prefix string) error {
 	// удалении не возникнет первая ошибка.
 	var listingErr error
 	objects := func(yield func(minio.ObjectInfo) bool) {
-		for object := range c.minio.ListObjectsIter(ctx, c.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true}) {
+		for object := range c.minio.ListObjectsIter(ctx, c.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true, WithVersions: true}) {
 			// Итератор массового удаления не распространяет ошибку ObjectInfo.Err.
 			if object.Err != nil {
 				listingErr = object.Err

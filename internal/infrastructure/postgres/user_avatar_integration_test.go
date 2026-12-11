@@ -24,7 +24,7 @@ func TestAuditProfileAvatars(t *testing.T) {
 		}
 	}
 	data := []byte("synthetic service-normalized thumbnail")
-	first, err := repo.SaveAvatar(ctx, actor, data)
+	first, err := repo.SaveAvatar(ctx, actor, data, 0)
 	if err != nil || first.AvatarVersion == nil {
 		t.Fatalf("save error=%v version=%v", err, first.AvatarVersion)
 	}
@@ -35,7 +35,7 @@ func TestAuditProfileAvatars(t *testing.T) {
 	if _, err := repo.ReadAvatar(ctx, uuid.NewString(), actor); !errors.Is(err, apperrors.ErrNotFound) {
 		t.Fatalf("unknown reader=%v", err)
 	}
-	second, err := repo.SaveAvatar(ctx, actor, []byte("replacement"))
+	second, err := repo.SaveAvatar(ctx, actor, []byte("replacement"), first.AuthVersion)
 	if err != nil || second.AvatarVersion == nil || *second.AvatarVersion == *first.AvatarVersion {
 		t.Fatalf("replacement=%v", err)
 	}
@@ -43,20 +43,20 @@ func TestAuditProfileAvatars(t *testing.T) {
 	if err != nil || unchanged.AvatarVersion != nil {
 		t.Fatal("another account was changed")
 	}
-	cleared, err := repo.SaveAvatar(ctx, actor, nil)
+	cleared, err := repo.SaveAvatar(ctx, actor, nil, second.AuthVersion)
 	if err != nil || cleared.AvatarVersion != nil {
 		t.Fatalf("clear=%v", err)
 	}
 	if _, err := repo.ReadAvatar(ctx, other, actor); !errors.Is(err, apperrors.ErrNotFound) {
 		t.Fatalf("deleted content=%v", err)
 	}
-	if _, err := repo.SaveAvatar(ctx, actor, data); err != nil {
+	if _, err := repo.SaveAvatar(ctx, actor, data, cleared.AuthVersion); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := NewPersonalRepository(db).GetOrCreate(ctx, actor, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteAccount(ctx, actor, "synthetic"); err != nil {
+	if err := repo.DeleteAccount(ctx, actor, "synthetic", first.AuthVersion); err != nil {
 		t.Fatal(err)
 	}
 	var count int64
@@ -65,5 +65,34 @@ func TestAuditProfileAvatars(t *testing.T) {
 	}
 	if _, err := repo.ReadAvatar(ctx, other, actor); !errors.Is(err, apperrors.ErrNotFound) {
 		t.Fatalf("erased content=%v", err)
+	}
+}
+
+func TestAvatarRechecksAccountAccess(t *testing.T) {
+	db := auditDatabase(t)
+	ctx := context.Background()
+	repo := NewUserRepository(db)
+	user, err := repo.Create(ctx, users.User{ID: uuid.NewString(), Email: "avatar@example.invalid", PasswordHash: "synthetic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("original")
+	if _, err := repo.SaveAvatar(ctx, user.ID, data, user.AuthVersion); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE users SET is_blocked=true,auth_version=auth_version+1 WHERE id=?", user.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveAvatar(ctx, user.ID, nil, user.AuthVersion); !errors.Is(err, apperrors.ErrAccountBlocked) {
+		t.Error("avatar deletion did not recheck block", err)
+	}
+	if err := db.Exec("UPDATE users SET is_blocked=false WHERE id=?", user.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveAvatar(ctx, user.ID, []byte("stale upload"), user.AuthVersion); !errors.Is(err, apperrors.ErrUnauthorized) {
+		t.Error("avatar write accepted obsolete access version", err)
+	}
+	if got, err := repo.ReadAvatar(ctx, user.ID, user.ID); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("avatar changed despite revocation", err)
 	}
 }

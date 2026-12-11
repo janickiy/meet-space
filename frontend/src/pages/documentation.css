@@ -143,7 +143,7 @@
   box-shadow: none;
 }
 .docs-search input::placeholder {
-  color: #8490a3;
+  color: #617089;
 }
 .docs-search input:focus {
   background: white;
@@ -319,7 +319,7 @@
   flex-wrap: wrap;
   gap: 8px;
   font-size: 13px;
-  color: #8a95a5;
+  color: var(--docs-muted);
   margin-bottom: 32px;
 }
 .docs-breadcrumb a {
@@ -335,7 +335,7 @@
   gap: 16px;
   align-items: center;
   justify-content: space-between;
-  color: #6a80b0;
+  color: #5a709e;
   text-transform: uppercase;
   font-size: 12px;
   font-weight: 650;
@@ -351,7 +351,7 @@
 }
 .docs-lead {
   margin-top: 16px !important;
-  color: #6b7890;
+  color: var(--docs-muted);
   font-size: 18px;
   line-height: 1.8;
   max-width: 600px;
@@ -761,7 +761,7 @@
 .docs-pagination small {
   display: block;
   font-size: 10px;
-  color: #929cad;
+  color: var(--docs-muted);
   font-weight: 400;
   margin-bottom: 3px;
 }
@@ -778,13 +778,13 @@
   margin-top: 43px;
   border-top: 1px solid #f0f2f6;
   font-size: 9px;
-  color: #98a1b0;
+  color: var(--docs-muted);
 }
 .docs-footer > span {
   font-size: 14px;
 }
 .docs-footer a {
-  color: #8291a9;
+  color: var(--docs-muted);
 }
 .docs-mobile-nav,
 .docs-mobile-toc {
@@ -965,7 +965,7 @@
   }
   .docs-mobile-nav button {
     padding: 4px 0;
-    color: #667b9e;
+    color: #60718e;
     font-size: 11px;
     display: flex;
     gap: 8px;
@@ -1013,7 +1013,7 @@
     margin-bottom: 28px;
     padding: 12px 15px;
     font-size: 14px;
-    color: #6b7e9e;
+    color: #60718e;
   }
   .docs-mobile-toc summary {
     cursor: pointer;

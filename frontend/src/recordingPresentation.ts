@@ -123,17 +123,3 @@ export function recordingDetailPath(
 ): string {
   return `/recordings/${encodeURIComponent(recordingId)}?${new URLSearchParams({ conference: conferenceId })}`;
 }
-
-/** playableRecordings скрывает технические состояния и повторные строки соседних страниц.
- * @args records — уже загруженные записи только выбранной конференции.
- * @return уникальные готовые записи с реальным безопасным видео- или аудиофайлом.
- */
-export function playableRecordings(
-  records: readonly ConferenceRecording[],
-): ConferenceRecording[] {
-  const unique = new Map<string, ConferenceRecording>();
-  for (const record of records) unique.set(record.uuid, record);
-  return [...unique.values()].filter(
-    (record) => record.status === "ready" && recordingMediaFile(record),
-  );
-}

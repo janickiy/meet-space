@@ -90,7 +90,7 @@ func (r *PasswordRecoveryRepository) Consume(ctx context.Context, hash, password
 		if err = tx.Exec(`UPDATE password_recoveries SET consumed_at=clock_timestamp(),token_ciphertext='' WHERE id=?::uuid`, resetID).Error; err != nil {
 			return err
 		}
-		if err = tx.Exec(`UPDATE users SET password_hash=?,auth_invalid_before=clock_timestamp(),updated_at=clock_timestamp() WHERE id=?::uuid`, passwordHash, userID).Error; err != nil {
+		if err = tx.Exec(`UPDATE users SET password_hash=?,auth_version=auth_version+1,auth_invalid_before=clock_timestamp(),updated_at=clock_timestamp() WHERE id=?::uuid`, passwordHash, userID).Error; err != nil {
 			return err
 		}
 		if err = tx.Exec(`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE user_id=?::uuid`, userID).Error; err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/janickiy/meet-space/internal/domain/records"
 	postgresdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -32,7 +33,7 @@ func TestRecordingRecoveryOnlySelectsSFURecords(t *testing.T) {
 			return err
 		},
 		"lease claim": func() error {
-			_, err := repository.ClaimComposite(context.Background(), "a2401653-24bc-447e-a663-8b525d799088", "test-token", "record-worker-test", time.Minute)
+			_, err := repository.ClaimComposite(context.Background(), records.Record{UUID: "a2401653-24bc-447e-a663-8b525d799088", Status: records.StatusStarting}, "test-token", "record-worker-test", time.Minute)
 			return err
 		},
 	} {

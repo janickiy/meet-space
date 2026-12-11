@@ -94,12 +94,12 @@ func TestDocumentAndArchiveContent(t *testing.T) {
 					t.Fatalf("extension %s is missing from policy", extension)
 				}
 				attachment := domain.Attachment{Filename: filename, MimeType: mediaType, Size: int64(len(fixture.data))}
-				if err := ValidateContent(fixture.data, attachment); err != nil {
+				if err := validateContentLimit(fixture.data, attachment, domain.MaxAttachmentBytes); err != nil {
 					t.Fatalf("valid signature rejected: %v", err)
 				}
 				malicious := []byte("MZ\x00\x00not a document")
 				attachment.Size = int64(len(malicious))
-				if err := ValidateContent(malicious, attachment); err == nil {
+				if err := validateContentLimit(malicious, attachment, domain.MaxAttachmentBytes); err == nil {
 					t.Fatal("accepted an executable disguised as a document")
 				}
 			})
@@ -133,11 +133,11 @@ func TestStructuredAttachmentsRejectUnsafeInput(t *testing.T) {
 		t.Error("rejected an inert YAML download")
 	}
 	attachment := domain.Attachment{Filename: "data.json", MimeType: "application/json", Size: 2}
-	if ValidateContent([]byte("{}"), attachment) != nil {
+	if validateContentLimit([]byte("{}"), attachment, domain.MaxAttachmentBytes) != nil {
 		t.Error("rejected JSON")
 	}
 	attachment.Size++
-	if ValidateContent([]byte("{}"), attachment) == nil {
+	if validateContentLimit([]byte("{}"), attachment, domain.MaxAttachmentBytes) == nil {
 		t.Error("accepted an incorrect declared length")
 	}
 }
@@ -152,6 +152,6 @@ func FuzzAttachmentContent(f *testing.F) {
 			return
 		}
 		mediaType, _ := domain.AttachmentMIMEType(filename)
-		_ = ValidateContent(data, domain.Attachment{Filename: filename, MimeType: mediaType, Size: int64(len(data))})
+		_ = validateContentLimit(data, domain.Attachment{Filename: filename, MimeType: mediaType, Size: int64(len(data))}, domain.MaxAttachmentBytes)
 	})
 }

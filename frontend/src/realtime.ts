@@ -91,7 +91,6 @@ export function useRealtime(
   const [state, setState] = useState<RealtimeState | null>(null);
   const [status, setStatus] = useState("Отключено");
   const [error, setError] = useState<Error | null>(null);
-  const [events, setEvents] = useState<string[]>([]);
   const [generation, setGeneration] = useState(0);
   const socket = useRef<WebSocket | null>(null);
   const listener = useRef<
@@ -163,7 +162,6 @@ export function useRealtime(
      */ () => {
       setState(null);
       setError(null);
-      setEvents([]);
       if (!enabled) {
         setStatus("Отключено");
         return;
@@ -279,18 +277,6 @@ export function useRealtime(
               if (disposed || typeof message.data !== "string") return;
               const e = parseRealtime(message.data, conferenceId);
               if (!e) return;
-              // Показываем только имена событий; полные SDP, ICE и билеты не выводятся.
-              if (e.type !== "reaction.created" && !e.type.startsWith("chat."))
-                setEvents(
-                  /**
-                   * Обработчик setEvents вычисляет следующее React-состояние из предыдущего значения.
-                   *
-                   * @args
-                   *   - old — предыдущее состояние перед вычислением нового.
-                   *
-                   * @returns следующее состояние, рассчитанное из предыдущего значения.
-                   */ (old) => [e.type, ...old].slice(0, 8),
-                );
               if (
                 e.type.startsWith("participant.") &&
                 !["participant.connected", "participant.disconnected"].includes(
@@ -499,7 +485,6 @@ export function useRealtime(
     state,
     status,
     error,
-    events,
     send,
     onEvent: listener,
     subscribe,

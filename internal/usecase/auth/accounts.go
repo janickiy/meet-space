@@ -80,16 +80,16 @@ func (s *Service) DeleteAccount(ctx context.Context, id, password string) error 
 		//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
 		//   операции.
 		//   - arg2: Идентификатор ресурса, к которому обращается данная операция.
-		//   - arg3: Пароль в виде обычного текста принимается только для проверки или
-		//   хеширования.
+		//   - arg3: Проверенный хеш пароля.
+		//   - arg4: Версия доступа к аккаунту до проверки пароля.
 		//
 		// @returns:
 		//   - result1: nil — в случае успеха; в противном случае — ошибка валидации,
 		//   доступа, передачи данных или сохранения.
-		DeleteAccount(context.Context, string, string) error
+		DeleteAccount(context.Context, string, string, int64) error
 	})
 	if !ok {
 		return apperrors.ErrUnavailable
 	}
-	return repo.DeleteAccount(ctx, id, user.PasswordHash)
+	return repo.DeleteAccount(ctx, id, user.PasswordHash, user.AuthVersion)
 }

@@ -11,6 +11,8 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -54,4 +56,62 @@ func TestLDAPBindPasswordEncryptedAndWriteOnly(t *testing.T) {
 	if repo.state.LDAPBindPasswordCiphertext != secret {
 		t.Fatal("blank bind password erased or rotated secret")
 	}
+}
+
+func TestLDAPCAStoresAndReturnsOnlyCertificates(t *testing.T) {
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	certificate := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	extra := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic-non-key-marker")}))
+	bundle, err := json.Marshal(certificate + extra + certificate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, existing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "new", true: "existing"}[existing], func(t *testing.T) {
+			ctx := context.Background()
+			repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
+			svc := NewService(repo, testDefaults(), "", nil)
+			changes := map[string]json.RawMessage{"ldapCA": bundle}
+			if existing {
+				repo.state.Overrides, err = json.Marshal(changes)
+				if err != nil {
+					t.Fatal(err)
+				}
+				view, err := svc.Admin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertPublicCA(t, view, certificate+certificate)
+				changes = map[string]json.RawMessage{"mediaMaxRooms": json.RawMessage("50")}
+			}
+			view, err := svc.Update(ctx, domain.Patch{Changes: changes}, admin.AuditInput{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertPublicCA(t, view, certificate+certificate)
+
+			var stored map[string]json.RawMessage
+			if err := json.Unmarshal(repo.state.Overrides, &stored); err != nil {
+				t.Fatal(err)
+			}
+			var saved string
+			if err := json.Unmarshal(stored["ldapCA"], &saved); err != nil || saved != certificate+certificate {
+				t.Fatal("stored CA must contain only the original certificate chain")
+			}
+		})
+	}
+}
+
+func assertPublicCA(t *testing.T, view admin.Settings, want string) {
+	t.Helper()
+	for _, item := range view.Items {
+		if item.Key == "ldapCA" {
+			if item.Value != want {
+				t.Fatal("admin response must contain only the original certificate chain")
+			}
+			return
+		}
+	}
+	t.Fatal("CA setting missing")
 }

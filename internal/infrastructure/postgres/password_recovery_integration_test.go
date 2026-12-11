@@ -303,3 +303,21 @@ func TestPasswordRecoveryRejectsLoginVerifiedBeforeReset(t *testing.T) {
 		t.Fatal("in-flight old-password login survived reset", err)
 	}
 }
+
+func TestPasswordResetInvalidatesPendingProfileEdit(t *testing.T) {
+	f := recoveryTestFixture(t)
+	ctx := context.Background()
+	repo := NewUserRepository(f.db)
+	before, err := repo.GetByID(ctx, f.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _ := f.request(t)
+	if err := f.service.ResetPassword(ctx, token, "ReplacementPassword456"); err != nil {
+		t.Fatal(err)
+	}
+	bio := "stale edit"
+	if _, err := repo.UpdateProfile(ctx, before.ID, users.UpdateProfileRequest{Bio: &bio}, before.AuthVersion); !errors.Is(err, apperrors.ErrUnauthorized) {
+		t.Fatal("profile edit persisted after password reset", err)
+	}
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   useQuery,
   useQueryClient,
@@ -9,10 +9,9 @@ import { useLocation, useNavigate } from "react-router";
 import { api } from "./api";
 import { receiveDirectCallEvent } from "./components/DirectCalls";
 import { invalidateFolders, purgeFolder, purgeFolderTarget } from "./folders";
-import { observeGroupConversationNotifications } from "./groupConversations";
+import { observeConversationNotifications } from "./conversationNotifications";
 import {
   directConversationHistoryCutoff,
-  observeDirectConversationNotifications,
   purgePersonalConversationSearch,
   rememberDirectConversationHistoryCutoff,
   resetDirectConversationHistory,
@@ -236,10 +235,12 @@ export function acceptPersonalEvent(
 }
 export function usePersonalRealtime(userId?: string) {
   const client = useQueryClient();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const pathname = useRef(location.pathname);
-  pathname.current = location.pathname;
+  const isCurrentPath = useEffectEvent((path: string) => pathname === path);
+  const redirectIfCurrent = useEffectEvent((path: string, target: string) => {
+    if (pathname === path) void navigate(target, { replace: true });
+  });
   const [notice, setNotice] = useState<{
     id: string;
     name: string;
@@ -321,8 +322,7 @@ export function usePersonalRealtime(userId?: string) {
             if (folderEvent.type === "folder.deleted") {
               const folderId = folderEvent.data.folderId!;
               purgeFolder(client, userId, folderId);
-              if (pathname.current === `/folders/${folderId}`)
-                navigate("/folders", { replace: true });
+              redirectIfCurrent(`/folders/${folderId}`, "/folders");
             }
             void invalidateFolders(client, userId);
             return;
@@ -355,8 +355,7 @@ export function usePersonalRealtime(userId?: string) {
             resetDirectConversationHistory(client, id, userId);
             revokePersonalConversation(client, id, userId);
             setNotice((current) => (current?.id === id ? null : current));
-            if (pathname.current === `/personal/${id}`)
-              navigate("/personal", { replace: true });
+            redirectIfCurrent(`/personal/${id}`, "/personal");
             refresh();
             return;
           }
@@ -364,11 +363,13 @@ export function usePersonalRealtime(userId?: string) {
             event.type === "conversation.preferences.updated" &&
             event.data.item?.type === "group"
           ) {
-            observeGroupConversationNotifications(
+            observeConversationNotifications(
               client,
               id,
               userId,
+              "group",
               event.data.item.notificationsEnabled!,
+              true,
             );
             if (!event.data.item.notificationsEnabled)
               setNotice((current) => (current?.id === id ? null : current));
@@ -420,21 +421,13 @@ export function usePersonalRealtime(userId?: string) {
           )
             return;
           if (typeof event.data.notificationsEnabled === "boolean") {
-            if (event.data.type === "group")
-              observeGroupConversationNotifications(
-                client,
-                id,
-                userId,
-                event.data.notificationsEnabled,
-                false,
-              );
-            else
-              observeDirectConversationNotifications(
-                client,
-                id,
-                userId,
-                event.data.notificationsEnabled,
-              );
+            observeConversationNotifications(
+              client,
+              id,
+              userId,
+              event.data.type === "group" ? "group" : "direct",
+              event.data.notificationsEnabled,
+            );
             if (!event.data.notificationsEnabled)
               setNotice((current) => (current?.id === id ? null : current));
           }
@@ -444,8 +437,7 @@ export function usePersonalRealtime(userId?: string) {
           ) {
             revokePersonalConversation(client, id, userId);
             setNotice((current) => (current?.id === id ? null : current));
-            if (pathname.current === `/personal/${id}`)
-              navigate("/personal", { replace: true });
+            redirectIfCurrent(`/personal/${id}`, "/personal");
             refresh();
             return;
           }
@@ -490,7 +482,7 @@ export function usePersonalRealtime(userId?: string) {
             event.data.notificationsEnabled === true &&
             !(
               document.visibilityState === "visible" &&
-              pathname.current === `/personal/${id}`
+              isCurrentPath(`/personal/${id}`)
             )
           )
             setNotice({
@@ -525,7 +517,7 @@ export function usePersonalRealtime(userId?: string) {
       setNotice(null);
       client.removeQueries({ queryKey: connectionKey, exact: true });
     };
-  }, [userId, client, navigate]);
+  }, [userId, client]);
   return {
     unread: summary.data?.unreadCount ?? 0,
     notice,

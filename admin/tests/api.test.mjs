@@ -81,18 +81,32 @@ test("network cancellation stays abortable instead of becoming a server error", 
   assert.equal(called, false);
 });
 
-test("filters are encoded and sentinel values never reach the API", () => {
+test("filters are encoded and empty or undefined values are omitted", () => {
   const result = queryString({
     page: 1,
     q: "Анна & status=blocked",
-    status: "all",
+    status: undefined,
     ignored: undefined,
     empty: "",
   });
   const parsed = new URLSearchParams(result);
   assert.equal(parsed.get("q"), "Анна & status=blocked");
   assert.equal(parsed.get("status"), null);
+  assert.equal(parsed.get("empty"), null);
   assert.equal(parsed.get("page"), "1");
+});
+
+test("the literal word all remains a valid search term and error code", () => {
+  const parsed = new URLSearchParams(
+    queryString({
+      q: "all",
+      code: "all",
+    }),
+  );
+  assert.deepEqual([...parsed], [
+    ["q", "all"],
+    ["code", "all"],
+  ]);
 });
 
 test("the API client cannot send session credentials to an external URL", async () => {

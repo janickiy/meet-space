@@ -276,3 +276,45 @@ func TestSMTPActivationRequiresUsablePublicOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationCredentialsStayWithConfiguredServer(t *testing.T) {
+	for _, tc := range []struct {
+		name, passwordKey, configure, move string
+	}{
+		{"smtp-host", "smtpPassword", `{"smtpHost":"mail-one.example.test","smtpPassword":"first-fixture"}`, `{"smtpHost":"mail-two.example.test"}`},
+		{"smtp-port", "smtpPassword", `{"smtpHost":"mail-one.example.test","smtpPassword":"first-fixture"}`, `{"smtpPort":587}`},
+		{"ldap-url", "ldapBindPassword", `{"ldapServerURL":"ldaps://directory-one.example.test","ldapBindPassword":"first-fixture"}`, `{"ldapServerURL":"ldaps://directory-two.example.test"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
+			svc := NewService(repo, testDefaults(), "", testCipher(t))
+			errUpdate := func(revision int64, changes map[string]json.RawMessage) error {
+				_, err := svc.Update(ctx, domain.Patch{Revision: revision, Changes: changes}, admin.AuditInput{})
+				return err
+			}
+			var configure, move map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(tc.configure), &configure); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tc.move), &move); err != nil {
+				t.Fatal(err)
+			}
+			if err := errUpdate(0, configure); err != nil {
+				t.Fatal(err)
+			}
+			for _, blank := range []bool{false, true} {
+				if blank {
+					move[tc.passwordKey] = json.RawMessage(`""`)
+				}
+				if err := errUpdate(1, move); !errors.Is(err, apperrors.ErrInvalidInput) || repo.saves != 1 {
+					t.Fatal("address change must require an explicit credential before saving")
+				}
+			}
+			move[tc.passwordKey] = json.RawMessage(`"second-fixture"`)
+			if err := errUpdate(1, move); err != nil || repo.saves != 2 {
+				t.Fatal("explicit credential for new server was rejected", err)
+			}
+		})
+	}
+}

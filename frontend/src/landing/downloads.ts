@@ -67,15 +67,6 @@ export const LINUX_DISTRIBUTIONS = [
   },
 ] as const;
 
-/** Server release metadata; client build versions are recorded on each asset. */
-export const RELEASE = {
-  version: "0.3.5",
-  name: "0.3.5 beta",
-  url: `${PROJECT_URL}/releases/tag/0.3.5`,
-  publishedAt: "2026-10-18T23:46:50Z",
-  checkedAt: "2026-10-19",
-} as const;
-
 export const DOWNLOADS: readonly DownloadPlatform[] = [
   {
     id: "android",

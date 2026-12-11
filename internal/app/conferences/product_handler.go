@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/app/httpresponse"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/conferences"
@@ -43,25 +42,7 @@ func (h *Handler) Self(c *gin.Context) {
 // @Parameters:
 // - c: контекст запроса и ответа Gin, включая аутентифицированные данные.
 func (h *Handler) Admission(c *gin.Context) {
-	id, ok := conferenceID(c)
-	if !ok {
-		return
-	}
-	participantID, err := uuid.Parse(c.Param("participantId"))
-	if err != nil || participantID == uuid.Nil {
-		httpresponse.Fail(c, apperrors.ErrInvalidInput)
-		return
-	}
-	var request conferences.AdmissionRequest
-	if !httpresponse.BindJSON(c, &request, false) {
-		return
-	}
-	item, err := h.service.Admission(c.Request.Context(), httpmiddleware.UserID(c), id, participantID.String(), request)
-	if err != nil {
-		httpresponse.Fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
+	handleParticipantAction(c, h.service.Admission)
 }
 
 // Schedule обновляет запланированное расписание конференции после проверки прав собственности и временных ограничений.

@@ -13,9 +13,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/app/httpresponse"
-	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/conferences"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 )
@@ -77,25 +75,7 @@ func NewControlHandler(service ControlService) *ControlHandler {
 // @Parameters:
 //   - c: контекст запроса и ответа Gin, включая аутентифицированные данные.
 func (h *ControlHandler) Moderate(c *gin.Context) {
-	id, ok := conferenceID(c)
-	if !ok {
-		return
-	}
-	participant, err := uuid.Parse(c.Param("participantId"))
-	if err != nil || participant == uuid.Nil {
-		httpresponse.Fail(c, apperrors.ErrInvalidInput)
-		return
-	}
-	var request conferences.ModerationRequest
-	if !httpresponse.BindJSON(c, &request, false) {
-		return
-	}
-	item, err := h.service.Moderate(c.Request.Context(), httpmiddleware.UserID(c), id, participant.String(), request)
-	if err != nil {
-		httpresponse.Fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
+	handleParticipantAction(c, h.service.Moderate)
 }
 
 // Media принимает данные о состоянии микрофона, камеры и экрана текущего участника.

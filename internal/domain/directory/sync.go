@@ -10,12 +10,22 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/janickiy/meet-space/internal/domain/jobs"
 )
 
 const SyncJobKind = "directory.sync"
+
+// ErrSyncAlreadySucceeded защищает сохранённый результат от ошибки с неоднозначным исходом.
+var ErrSyncAlreadySucceeded = errors.New("directory: sync already succeeded")
+
+// LoginObservation связывает проверку LDAP с состоянием БД до сетевого обращения.
+type LoginObservation struct {
+	StartedAt      time.Time
+	LastSnapshotAt *time.Time
+}
 
 // SyncStatus содержит только безопасную сводку, без записей каталога и секретов.
 type SyncStatus struct {

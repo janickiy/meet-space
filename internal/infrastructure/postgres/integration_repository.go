@@ -10,11 +10,11 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
@@ -387,49 +387,31 @@ func (r *IntegrationRepository) SaveMapping(ctx context.Context, job jobs.Job, m
 	})
 }
 
-// AcquireCalendar запрашивает текущую аренду для синхронизации календаря для одного воркера.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - conferenceID: Идентификатор конференции, ограничивающий область действия операции.
-//
-// @returns:
-//   - result1: Обратный вызов, используемый для завершения операции или освобождения
-//     ресурсов.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (r *IntegrationRepository) AcquireCalendar(ctx context.Context, conferenceID string) (func(), error) {
-	db, err := r.db.DB()
-	if err != nil {
-		return nil, err
-	}
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return nil, err
-	}
-	key := "calendar-sync:" + conferenceID
-	var acquired bool
-	if err = conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1,0))", key).Scan(&acquired); err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	if !acquired {
-		_ = conn.Close()
-		return nil, jobs.Error{Code: "calendar_sync_busy", Retryable: true, RetryAfter: time.Second}
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
+// WithCalendar выполняет все запросы синхронизации через соединение, владеющее
+// сессионной блокировкой конференции. Отдельные изменения фиксируются как обычно.
+func (r *IntegrationRepository) WithCalendar(ctx context.Context, conferenceID string, run func(u.Repository) error) error {
+	return r.db.WithContext(ctx).Connection(func(db *gorm.DB) error {
+		// GORM Connection закрепляет *sql.Conn на всё время обратного вызова.
+		conn := db.Statement.ConnPool.(*sql.Conn)
+		key := "calendar-sync:" + conferenceID
+		var acquired bool
+		if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1,0))", key).Scan(&acquired); err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			return err
+		}
+		if !acquired {
+			return jobs.Error{Code: "calendar_sync_busy", Retryable: true, RetryAfter: time.Second}
+		}
+		defer func() {
 			cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			if _, err := conn.ExecContext(cleanup, "SELECT pg_advisory_unlock(hashtextextended($1,0))", key); err != nil {
-				// Never Возвращает сеанс с неизвестным состоянием консультативной блокировки в
-				// общий пул подключений.
+				// Сеанс с неизвестным состоянием блокировки нельзя возвращать в пул.
 				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 			}
-			_ = conn.Close()
-		})
-	}, nil
+		}()
+		return run(NewIntegrationRepository(db))
+	})
 }
 
 // FailCalendars записывает информацию о сбое при ограниченной синхронизации для затронутых
@@ -617,6 +599,23 @@ func (r *IntegrationRepository) ScheduleReminders(ctx context.Context, offsets [
 		}
 	}
 	return nil
+}
+
+// DeliveryOutcome возвращает исход зафиксированной доставки только владельцу действующей аренды.
+func (r *IntegrationRepository) DeliveryOutcome(ctx context.Context, job jobs.Job) (string, string, error) {
+	// Одним запросом проверяем владельца и ранее зафиксированный исход.
+	var previous struct{ Status, ErrorCode string }
+	lease := r.db.WithContext(ctx).Raw(`SELECT COALESCE(d.status,'') AS status, COALESCE(d.error_code,'') AS error_code
+		FROM background_jobs j LEFT JOIN integration_deliveries d ON d.job_id=j.id
+		WHERE j.id=? AND j.kind='integrations.delivery' AND j.state='processing'
+		AND j.lease_token=? AND j.lease_until>clock_timestamp()`, job.ID, job.LeaseToken).Scan(&previous)
+	if lease.Error != nil {
+		return "", "", lease.Error
+	}
+	if lease.RowsAffected == 0 {
+		return "", "", jobs.ErrLeaseLost
+	}
+	return previous.Status, previous.ErrorCode, nil
 }
 
 // Delivery загружает метаданные уведомлений и доставки для конкретного получателя для

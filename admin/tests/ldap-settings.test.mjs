@@ -68,8 +68,16 @@ test("LDAP connection URL rejects embedded credentials and other protocols", () 
     "ldaps://localhost:6360",
     "ldap://ad.company.test:389",
   ]) {
+    assert.ok(
+      buildSettingsChanges(fixture, { ldapServerURL }, "ldap").errors
+        .ldapBindPassword,
+    );
     assert.deepEqual(
-      buildSettingsChanges(fixture, { ldapServerURL }, "ldap").errors,
+      buildSettingsChanges(
+        fixture,
+        { ldapServerURL, ldapBindPassword: "synthetic-password" },
+        "ldap",
+      ).errors,
       {},
     );
   }

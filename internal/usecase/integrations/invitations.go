@@ -69,7 +69,7 @@ type invitationDeliveryRepository interface {
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (s *Service) deliverInvitation(ctx context.Context, job jobs.Job) error {
+func (s *Service) deliverInvitation(ctx context.Context, job jobs.Job, recoverOnly bool) error {
 	repo, ok := s.repo.(invitationDeliveryRepository)
 	if !ok {
 		return jobs.Error{Code: "invitation_repository"}
@@ -77,6 +77,12 @@ func (s *Service) deliverInvitation(ctx context.Context, job jobs.Job) error {
 	delivery, err := repo.InvitationDelivery(ctx, job)
 	if err != nil {
 		return err
+	}
+	if found, err := persistedDeliveryResult(delivery.Invitation.Status, delivery.Invitation.ErrorCode); found {
+		return err
+	}
+	if recoverOnly {
+		return jobs.Error{Code: "attempts_exhausted"}
 	}
 	if !delivery.Allowed {
 		if err := repo.CompleteInvitation(ctx, job, "skipped", ""); err != nil {
@@ -146,18 +152,7 @@ var invitationReminderText = texttemplate.Must(texttemplate.New("meeting-invitat
 // are public meeting details, scheduled is the UTC start time, and link is the trusted
 // guest-capable invitation URL. The returned message contains no other recipients.
 func RenderInvitationReminderEmail(key, to, title, organizer string, scheduled *time.Time, link string) (d.EmailMessage, error) {
-	data := struct{ Title, Organizer, Scheduled, URL string }{Title: title, Organizer: organizer, URL: link}
-	if scheduled != nil {
-		data.Scheduled = scheduled.UTC().Format("02.01.2006 15:04 MST")
-	}
-	var html, text bytes.Buffer
-	if err := invitationReminderHTML.Execute(&html, data); err != nil {
-		return d.EmailMessage{}, err
-	}
-	if err := invitationReminderText.Execute(&text, data); err != nil {
-		return d.EmailMessage{}, err
-	}
-	return d.EmailMessage{IdempotencyKey: key, To: to, Subject: "Напоминание о встрече", HTML: html.String(), Text: text.String()}, nil
+	return renderInvitationEmail(invitationReminderHTML, invitationReminderText, "Напоминание о встрече", key, to, title, organizer, scheduled, link)
 }
 
 // RenderInvitationEmail использует явный часовой пояс и экранированные значения
@@ -176,16 +171,20 @@ func RenderInvitationReminderEmail(key, to, title, organizer string, scheduled *
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func RenderInvitationEmail(key, to, title, organizer string, scheduled *time.Time, link string) (d.EmailMessage, error) {
+	return renderInvitationEmail(invitationHTML, invitationText, "Приглашение на встречу", key, to, title, organizer, scheduled, link)
+}
+
+func renderInvitationEmail(htmlTemplate *template.Template, textTemplate *texttemplate.Template, subject, key, to, title, organizer string, scheduled *time.Time, link string) (d.EmailMessage, error) {
 	data := struct{ Title, Organizer, Scheduled, URL string }{Title: title, Organizer: organizer, URL: link}
 	if scheduled != nil {
 		data.Scheduled = scheduled.UTC().Format("02.01.2006 15:04 MST")
 	}
 	var html, text bytes.Buffer
-	if err := invitationHTML.Execute(&html, data); err != nil {
+	if err := htmlTemplate.Execute(&html, data); err != nil {
 		return d.EmailMessage{}, err
 	}
-	if err := invitationText.Execute(&text, data); err != nil {
+	if err := textTemplate.Execute(&text, data); err != nil {
 		return d.EmailMessage{}, err
 	}
-	return d.EmailMessage{IdempotencyKey: key, To: to, Subject: "Приглашение на встречу", HTML: html.String(), Text: text.String()}, nil
+	return d.EmailMessage{IdempotencyKey: key, To: to, Subject: subject, HTML: html.String(), Text: text.String()}, nil
 }

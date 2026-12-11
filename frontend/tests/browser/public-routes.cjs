@@ -79,7 +79,34 @@ const paths = [
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ channel: "chrome", headless: true });
-  const report = { mode, routes: [], loginJS: [], errors: [] };
+  const report = { mode, routes: [], publicJS: [], loginJS: [], errors: [] };
+  const workspaceMarker = Buffer.from("Не удалось проверить сессию");
+  async function loadedScripts(page) {
+    const scripts = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((resource) => new URL(resource.name))
+        .filter(
+          (url) =>
+            url.origin === location.origin && url.pathname.endsWith(".js"),
+        )
+        .map((url) => url.pathname),
+    );
+    return Promise.all(
+      [...new Set(scripts)].map(async (asset) => {
+        const data = await fs.readFile(path.join(root, asset));
+        return {
+          asset,
+          bytes: data.length,
+          gzipBytes: zlib.gzipSync(data).length,
+          containsWorkspace: data.includes(workspaceMarker),
+          containsDocumentation: data.includes(
+            Buffer.from("Как понимать значения в таблице"),
+          ),
+        };
+      }),
+    );
+  }
   try {
     for (const pathname of paths) {
       const page = await browser.newPage();
@@ -112,6 +139,16 @@ const paths = [
       if (pathname !== "/") assert.deepEqual(requests, [], pathname);
       assert.equal(content.overflowing, false, pathname);
       report.routes.push({ pathname, ...content, errors });
+      if (pathname === "/docs/features") {
+        report.publicJS = await loadedScripts(page);
+        assert.ok(report.publicJS.length > 0);
+        if (mode !== "baseline")
+          assert.equal(
+            report.publicJS.some((script) => script.containsWorkspace),
+            false,
+            "Workspace code must not load on /docs/features",
+          );
+      }
       await page.close();
     }
     const page = await browser.newPage();
@@ -119,26 +156,14 @@ const paths = [
     await page.goto(origin + "/login");
     await page.getByRole("heading", { name: "Вход в MeetSpace" }).waitFor();
     await page.waitForLoadState("networkidle");
-    const scriptPaths = await page.evaluate(() =>
-      performance
-        .getEntriesByType("resource")
-        .filter((r) => new URL(r.name).pathname.endsWith(".js"))
-        .map((r) => new URL(r.name).pathname),
-    );
-    for (const asset of [...new Set(scriptPaths)]) {
-      const bytes = await fs.readFile(path.join(root, asset));
-      report.loginJS.push({
-        asset,
-        bytes: bytes.length,
-        gzipBytes: zlib.gzipSync(bytes).length,
-      });
-      if (mode !== "baseline")
-        assert.equal(
-          bytes.includes(Buffer.from("Как понимать значения в таблице")),
-          false,
-          "Documentation body must not load on /login",
-        );
-    }
+    report.loginJS = await loadedScripts(page);
+    assert.ok(report.loginJS.some((script) => script.containsWorkspace));
+    if (mode !== "baseline")
+      assert.equal(
+        report.loginJS.some((script) => script.containsDocumentation),
+        false,
+        "Documentation body must not load on /login",
+      );
     if (!marketingOnly) {
       await page.evaluate(() => {
         history.pushState({}, "", "/");
@@ -163,9 +188,29 @@ const paths = [
     await page
       .getByRole("heading", { name: "Возможности", exact: true, level: 1 })
       .waitFor();
-    await page.getByPlaceholder(/Поиск по документации/).fill("Docker");
+    const search = page.getByRole("searchbox", {
+      name: "Поиск по документации",
+    });
+    await search.fill("Docker");
     const firstResult = page.locator("#docs-search-results a").first();
     await firstResult.waitFor();
+    if (mode !== "baseline") {
+      assert.equal(await search.getAttribute("aria-expanded"), null);
+      assert.equal(
+        await search.getAttribute("aria-controls"),
+        "docs-search-results",
+      );
+      await firstResult.focus();
+      await firstResult.press("Escape");
+      await firstResult.waitFor({ state: "hidden" });
+      assert.equal(
+        await search.evaluate((el) => el === document.activeElement),
+        true,
+      );
+      assert.equal(await search.getAttribute("aria-controls"), null);
+      await search.fill("Docker ");
+      await firstResult.waitFor();
+    }
     const target = await firstResult.getAttribute("href");
     await firstResult.click();
     await page.waitForURL(origin + target);
@@ -178,6 +223,7 @@ const paths = [
       JSON.stringify({
         completed: true,
         routes: report.routes.length,
+        publicJS: report.publicJS,
         loginJS: report.loginJS,
       }),
     );

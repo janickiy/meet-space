@@ -132,24 +132,25 @@ func RunProductWorker() error {
 	checks := map[string]operations.Check{"postgres": sqlDB.PingContext}
 	ops := operations.New("product-worker", hostname(), cfg.Operations, checks)
 	registerErrorLoggingMetrics(ops, errorRecorder)
-	ops.Run(ctx)
-	go runProfiling(ctx, ops)
-	go sampleDatabase(ctx, sqlDB)
 	repo := pg.NewJobRepository(db)
 	i := jobrunner.Handler{Handle: services.integrations.Handle, Fail: services.integrations.FailJob}
+	delivery := i
+	delivery.RecoverExhausted = services.integrations.RecoverDelivery
 	s := cfg.StageSeven
 	deliveryTimeout := s.ProviderTimeout
 	if s.Email.Mode == "smtp" && s.SMTP.Timeout > deliveryTimeout {
 		deliveryTimeout = s.SMTP.Timeout
 	}
 	runner, err := jobrunner.New(repo, []jobrunner.Pool{
-		{Kind: directory.SyncJobKind, Concurrency: 1, MaxAttempts: 3, Timeout: 2 * time.Minute, Handler: jobrunner.Handler{Handle: services.directory.Handle, Fail: services.directory.Fail}},
+		{Kind: directory.SyncJobKind, Concurrency: 1, MaxAttempts: 3, Timeout: 2 * time.Minute, Handler: jobrunner.Handler{
+			Handle: services.directory.Handle, Fail: services.directory.Fail, RecoverExhausted: services.directory.RecoverSync,
+		}},
 		{Kind: authusecase.PasswordRecoveryJobKind, Concurrency: 1, MaxAttempts: s.MaxAttempts, Timeout: 20 * time.Second, Handler: jobrunner.Handler{Handle: services.recovery.Handle}},
 		{Kind: authusecase.PasswordChangedJobKind, Concurrency: 1, MaxAttempts: s.MaxAttempts, Timeout: 20 * time.Second, Handler: jobrunner.Handler{Handle: services.recovery.Handle}},
 		{Kind: authusecase.VerificationJobKind, Concurrency: 1, MaxAttempts: s.MaxAttempts, Timeout: 20 * time.Second, Handler: jobrunner.Handler{Handle: services.verification.Handle}},
 		{Kind: "integrations.conference", Concurrency: 1, MaxAttempts: s.MaxAttempts, Timeout: s.ProviderTimeout, Handler: i}, {Kind: "integrations.event", Concurrency: 1, MaxAttempts: s.MaxAttempts, Timeout: s.ProviderTimeout, Handler: i},
-		{Kind: "integrations.delivery", Concurrency: s.DeliveryWorkers, MaxAttempts: s.MaxAttempts, Timeout: deliveryTimeout, Handler: i},
-		{Kind: "integrations.invitation", Concurrency: s.DeliveryWorkers, MaxAttempts: s.MaxAttempts, Timeout: deliveryTimeout, Handler: i}, {Kind: "integrations.calendar", Concurrency: s.CalendarWorkers, MaxAttempts: s.MaxAttempts, Timeout: s.ProviderTimeout * 3, Handler: i},
+		{Kind: "integrations.delivery", Concurrency: s.DeliveryWorkers, MaxAttempts: s.MaxAttempts, Timeout: deliveryTimeout, Handler: delivery},
+		{Kind: "integrations.invitation", Concurrency: s.DeliveryWorkers, MaxAttempts: s.MaxAttempts, Timeout: deliveryTimeout, Handler: delivery}, {Kind: "integrations.calendar", Concurrency: s.CalendarWorkers, MaxAttempts: s.MaxAttempts, Timeout: s.ProviderTimeout * 3, Handler: i},
 		{Kind: "integrations.invitation_reminder", Concurrency: s.DeliveryWorkers, MaxAttempts: s.MaxAttempts, Timeout: deliveryTimeout, Handler: i},
 	}, s.PollInterval, operations.Product)
 	if err != nil {
@@ -157,17 +158,17 @@ func RunProductWorker() error {
 	}
 	workerDone := make(chan struct{})
 	ops.ConfigureDrain(runner.BeginDrain, runner.Active)
-	go func() { defer close(workerDone); runner.Run(ctx) }()
-	tickDone := make(chan struct{})
-	directoryDone := make(chan struct{})
-	go func() {
-		defer close(directoryDone)
-		runDirectoryTicks(ctx, services.directory)
-	}()
-	go func() {
-		defer close(tickDone)
-		runProductTicks(ctx, services.integrations, repo, s.PollInterval)
-	}()
+	ops.StartMaintenance(ctx,
+		func(ctx context.Context) { runDirectoryTicks(ctx, services.directory) },
+		func(ctx context.Context) { runProductTicks(ctx, services.integrations, repo, s.PollInterval) })
+	ops.Run(ctx)
+	go runProfiling(ctx, ops)
+	go sampleDatabase(ctx, sqlDB)
+	// SIGTERM останавливает приём заданий. Уже взятые задания получают время
+	// на подтверждение провайдером и фиксацию результата в PostgreSQL.
+	workerCtx, cancelWorkers := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelWorkers()
+	go func() { defer close(workerDone); runner.Run(workerCtx) }()
 	mux := http.NewServeMux()
 	ops.Register(mux)
 	server := &http.Server{Addr: fmt.Sprintf(":%d", s.Port), Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
@@ -178,22 +179,21 @@ func RunProductWorker() error {
 	case <-ctx.Done():
 	case serveErr = <-failed:
 	}
+	runner.BeginDrain()
 	ops.Drain()
 	stop()
 	shutdown, cancel := context.WithTimeout(context.Background(), cfg.Operations.ShutdownTimeout)
 	defer cancel()
 	serverErr := server.Shutdown(shutdown)
-	for _, done := range []<-chan struct{}{workerDone, tickDone, directoryDone} {
-		select {
-		case <-done:
-		case <-shutdown.Done():
-			return errors.Join(serverErr, shutdown.Err())
-		}
+	select {
+	case <-workerDone:
+	case <-shutdown.Done():
+		return errors.Join(serveErr, serverErr, shutdown.Err())
 	}
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		serveErr = nil
 	}
-	return errors.Join(serveErr, serverErr)
+	return errors.Join(serveErr, serverErr, ops.WaitMaintenance(shutdown))
 }
 
 // runProductTicks выполняет периодическое обслуживание продукта независимо от записи на носитель

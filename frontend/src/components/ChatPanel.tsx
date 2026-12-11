@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -66,6 +73,11 @@ import "./message-reactions.css";
 
 function isAccessDenied(error: unknown) {
   return error instanceof ApiError && [403, 404].includes(error.status);
+}
+
+function resizeComposer(element: HTMLTextAreaElement) {
+  element.style.height = "auto";
+  element.style.height = `${Math.max(24, Math.min(120, element.scrollHeight))}px`;
 }
 
 /**
@@ -257,19 +269,27 @@ export function MessageThread({
     isAccessDenied(query.error) || isAccessDenied(read.error);
   const pins = usePersonalChatPins(scopeId, personal && !historyUnavailable);
   const pinnedIds = new Set(pins.items.map((message) => message.id));
-  const messages = historyUnavailable
-    ? []
-    : mergeChatPages(query.data?.pages || []);
-  const canDeleteMessage = (message: ChatMessage) =>
-    !readOnly &&
-    !historyUnavailable &&
-    !message.deletedAt &&
-    !message.call &&
-    (message.senderId === user?.id || mayModerate);
-  const canSelectMessage = canDeleteMessage;
-  const selectedItems = messages.filter(
-    (message) => selectedMessages.has(message.id) && canSelectMessage(message),
+  const pages = query.data?.pages;
+  const messages = useMemo(
+    () => (historyUnavailable || !pages ? [] : mergeChatPages(pages)),
+    [historyUnavailable, pages],
   );
+  const canDeleteMessage = useCallback(
+    (message: ChatMessage) =>
+      !readOnly &&
+      !historyUnavailable &&
+      !message.deletedAt &&
+      !message.call &&
+      (message.senderId === user?.id || mayModerate),
+    [readOnly, historyUnavailable, user?.id, mayModerate],
+  );
+  const canSelectMessage = canDeleteMessage;
+  const selectedItems = selectedMessages.size
+    ? messages.filter(
+        (message) =>
+          selectedMessages.has(message.id) && canSelectMessage(message),
+      )
+    : [];
   const selectedIds = selectedItems.map((message) => message.id);
   const canDeleteSelection =
     selectedItems.length > 0 && selectedItems.every(canDeleteMessage);
@@ -295,22 +315,18 @@ export function MessageThread({
 
   // Refetches may remove a selected message or revoke permission to delete it.
   useEffect(() => {
-    const allowed = new Set(
-      mergeChatPages(query.data?.pages || [])
-        .filter(
-          (message) =>
-            !message.deletedAt &&
-            !message.call &&
-            !readOnly &&
-            (message.senderId === user?.id || mayModerate),
-        )
-        .map((message) => message.id),
-    );
     setSelectedMessages((current) => {
-      const next = new Set([...current].filter((id) => allowed.has(id)));
+      if (!current.size) return current;
+      const next = new Set(
+        messages
+          .filter(
+            (message) => current.has(message.id) && canDeleteMessage(message),
+          )
+          .map((message) => message.id),
+      );
       return next.size === current.size ? current : next;
     });
-  }, [query.data, mayModerate, readOnly, user?.id]);
+  }, [messages, canDeleteMessage]);
 
   const toggleMessage = (message: ChatMessage) => {
     if (!canSelectMessage(message) || bulkController.current) return;
@@ -550,26 +566,36 @@ export function MessageThread({
   // Изменение размера поля не двигает список сообщений; курсор возвращается после выбора смайлика.
   useEffect(() => {
     const element = composer.current;
-    if (!element || !visible) return;
-    const resize = () => {
-      element.style.height = "auto";
-      element.style.height = `${Math.max(24, Math.min(120, element.scrollHeight))}px`;
-    };
-    resize();
+    if (!element || !open || !visible || selectingMessages) return;
+    resizeComposer(element);
     if (pendingCaret.current !== null) {
       element.focus();
       element.setSelectionRange(pendingCaret.current, pendingCaret.current);
       pendingCaret.current = null;
     }
+  }, [
+    text,
+    open,
+    readOnly,
+    visible,
+    textSize,
+    selectingMessages,
+    accessDenied,
+  ]);
+
+  useEffect(() => {
+    const element = composer.current;
+    if (!element || !open || !visible) return;
     let width = element.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (element.clientWidth === width) return;
-      width = element.clientWidth;
-      resize();
+      const nextWidth = element.clientWidth;
+      if (nextWidth === width) return;
+      width = nextWidth;
+      if (width > 0) resizeComposer(element);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [text, open, readOnly, visible, textSize]);
+  }, [open, readOnly, visible, accessDenied]);
 
   useEffect(() => {
     initialScroll.current = false;
@@ -820,7 +846,11 @@ export function MessageThread({
     const controller = new AbortController();
     downloadController.current = controller;
     try {
-      const result = await transport.attachmentDownload(scopeId, file.id);
+      const result = await transport.attachmentDownload(
+        scopeId,
+        file.id,
+        controller.signal,
+      );
       controller.signal.throwIfAborted();
       const url = new URL(result.url, window.location.origin);
       if (requireAuthenticatedDownloads && result.authenticated !== true)

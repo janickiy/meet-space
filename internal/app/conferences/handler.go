@@ -412,3 +412,29 @@ func conferenceID(c *gin.Context) (string, bool) {
 	}
 	return id.String(), true
 }
+
+// handleParticipantAction обрабатывает общую часть HTTP-запросов к участнику.
+func handleParticipantAction[Request any](
+	c *gin.Context,
+	action func(context.Context, string, string, string, Request) (conferences.ParticipantView, error),
+) {
+	id, ok := conferenceID(c)
+	if !ok {
+		return
+	}
+	participant, err := uuid.Parse(c.Param("participantId"))
+	if err != nil || participant == uuid.Nil {
+		httpresponse.Fail(c, apperrors.ErrInvalidInput)
+		return
+	}
+	var request Request
+	if !httpresponse.BindJSON(c, &request, false) {
+		return
+	}
+	item, err := action(c.Request.Context(), httpmiddleware.UserID(c), id, participant.String(), request)
+	if err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
+}

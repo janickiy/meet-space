@@ -277,11 +277,16 @@ const item = (key, label, type, value, group, extra = {}) => ({
     await page.getByRole("tab", { name: /^Основные/ }).click();
     assert.equal(await verification().isDisabled(), true, "unsaved SMTP unlocked verification");
     await page.getByRole("tab", { name: /^Почта/ }).click();
+    const callsBeforeNewServer = calls.length;
+    await save().click();
+    await page.getByText("Для нового адреса или порта SMTP заново укажите пароль почтового сервера.", { exact: true }).waitFor();
+    assert.equal(calls.length, callsBeforeNewServer);
+    await page.getByLabel("Пароль SMTP", { exact: true }).fill(replacement);
     await save().click();
     await saved();
     assert.equal(calls.at(-1).changes.smtpEnabled, true);
     assert(!("emailVerificationRequired" in calls.at(-1).changes));
-    assert(!("smtpPassword" in calls.at(-1).changes));
+    assert.equal(calls.at(-1).changes.smtpPassword, replacement);
     await page.getByRole("tab", { name: /^Основные/ }).click();
     assert.equal(await verification().isEnabled(), true);
     await verification().click();

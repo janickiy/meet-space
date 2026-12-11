@@ -119,6 +119,15 @@ test("write-only secrets are removed before caching and an empty input preserves
   assert.equal(password.value, null);
   assert.equal(password.configured, true);
   assert.equal(settingInput(password), "");
+  const unchanged = buildSettingsChanges(safe, { smtpPassword: "" }, "mail");
+  assert.deepEqual(unchanged, { changes: {}, errors: {} });
+  for (const draft of [{ smtpHost: "smtp.example.test" }, { smtpPort: "587" }]) {
+    assert.ok(buildSettingsChanges(safe, draft, "mail").errors.smtpPassword);
+    assert.deepEqual(
+      buildSettingsChanges(safe, { ...draft, smtpPassword: "fixture" }, "mail").errors,
+      {},
+    );
+  }
   assert.deepEqual(
     buildSettingsChanges(
       safe,

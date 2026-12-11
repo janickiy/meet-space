@@ -46,6 +46,7 @@ type CommandHandler func(context.Context, records.Command) error
 type Publisher struct {
 	conn       *amqp.Connection
 	channel    *amqp.Channel
+	returns    <-chan amqp.Return
 	exchange   string
 	routingKey string
 	options    Options
@@ -58,21 +59,30 @@ type Publisher struct {
 // Consumer хранит данные потребителя, используемые при доставке команд записи.
 type Consumer struct {
 	drainMu     sync.Mutex
-	draining    bool
+	draining    chan struct{}
 	active      int
 	conn        *amqp.Connection
 	channel     *amqp.Channel
+	returns     <-chan amqp.Return
 	queue       string
 	consumerTag string
 	logger      *log.Logger
 	options     Options
 	mu          sync.Mutex
 	alive       atomic.Bool
-	closed      bool
+	closed      chan struct{}
 }
 
-// BeginDrain прекращает принимать новые задачи, пока не завершатся текущие операции.
-func (c *Consumer) BeginDrain() { c.drainMu.Lock(); c.draining = true; c.drainMu.Unlock() }
+// BeginDrain прекращает приём команд после завершения принятой работы.
+func (c *Consumer) BeginDrain() {
+	c.drainMu.Lock()
+	defer c.drainMu.Unlock()
+	select {
+	case <-c.draining:
+	default:
+		close(c.draining)
+	}
+}
 
 // Active возвращает количество операций, принадлежащих компоненту, которые необходимо завершить
 // до завершения работы.
@@ -106,6 +116,7 @@ func NewPublisher(ctx context.Context, options Options) (*Publisher, error) {
 	p := &Publisher{
 		conn:       conn,
 		channel:    channel,
+		returns:    channel.NotifyReturn(make(chan amqp.Return, 1)),
 		exchange:   options.Exchange,
 		routingKey: options.RoutingKey,
 		options:    options,
@@ -229,10 +240,7 @@ func (p *Publisher) publishLocked(ctx context.Context, body []byte, commandType 
 	if p.channel == nil {
 		return fmt.Errorf("rabbitmq channel is not configured")
 	}
-	stop := cancelConnectionIO(ctx, p.conn)
-	defer stop()
-
-	confirmation, err := p.channel.PublishWithDeferredConfirmWithContext(ctx, p.exchange, p.routingKey, false, false, amqp.Publishing{
+	return publishRouted(ctx, p.conn, p.channel, p.returns, p.exchange, p.routingKey, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
 		Timestamp:    time.Now().UTC(),
@@ -240,20 +248,6 @@ func (p *Publisher) publishLocked(ctx context.Context, body []byte, commandType 
 		Headers:      amqp.Table{"request_id": operations.ID(ctx)},
 		Body:         body,
 	})
-	if err != nil {
-		return err
-	}
-	if confirmation == nil {
-		return fmt.Errorf("rabbitmq publisher confirmation unavailable")
-	}
-	acked, err := confirmation.WaitContext(ctx)
-	if err != nil {
-		return err
-	}
-	if !acked {
-		return fmt.Errorf("rabbitmq broker rejected command")
-	}
-	return nil
 }
 
 // Check проверяет настроенный компонент или зависимость без создания пользовательских задач.
@@ -312,6 +306,7 @@ func (p *Publisher) reconnectLocked(ctx context.Context) error {
 	}
 	p.conn = conn
 	p.channel = channel
+	p.returns = channel.NotifyReturn(make(chan amqp.Return, 1))
 	p.watch(conn)
 
 	operations.Event("rabbitmq_reconnect")
@@ -326,8 +321,9 @@ func (p *Publisher) reconnectLocked(ctx context.Context) error {
 func (p *Publisher) watch(conn *amqp.Connection) {
 	p.current.Store(conn)
 	p.alive.Store(true)
+	closed := p.channel.NotifyClose(make(chan *amqp.Error, 1))
 	go func() {
-		<-conn.NotifyClose(make(chan *amqp.Error, 1))
+		<-closed
 		_ = p.gate.Acquire(context.Background(), 1)
 		if p.conn == conn {
 			p.alive.Store(false)
@@ -366,10 +362,13 @@ func NewConsumer(ctx context.Context, options Options) (*Consumer, error) {
 	consumer := &Consumer{
 		conn:        conn,
 		channel:     channel,
+		returns:     channel.NotifyReturn(make(chan amqp.Return, 1)),
 		queue:       options.Queue,
 		consumerTag: options.ConsumerTag,
 		logger:      options.Logger,
 		options:     options,
+		draining:    make(chan struct{}),
+		closed:      make(chan struct{}),
 	}
 	return consumer, nil
 }
@@ -388,14 +387,20 @@ func (c *Consumer) Consume(ctx context.Context, handler CommandHandler) error {
 	if c == nil {
 		return fmt.Errorf("rabbitmq consumer is not configured")
 	}
+	defer c.Close()
 	for ctx.Err() == nil {
 		c.mu.Lock()
 		channel := c.channel
 		conn := c.conn
-		closed := c.closed
 		c.mu.Unlock()
-		if closed {
+		select {
+		case <-c.closed:
 			return nil
+		case <-c.draining:
+			closeAMQP(conn)
+			c.waitForShutdown(ctx)
+			return nil
+		default:
 		}
 		var err error
 		var deliveries <-chan amqp.Delivery
@@ -414,19 +419,29 @@ func (c *Consumer) Consume(ctx context.Context, handler CommandHandler) error {
 			for {
 				select {
 				case <-ctx.Done():
-					c.alive.Store(false)
 					return nil
+				case <-c.closed:
+					return nil
+				case <-c.draining:
+					break loop
 				case delivery, ok := <-deliveries:
-					if !ok {
+					if !ok || !c.handleDelivery(ctx, delivery, handler) {
 						break loop
 					}
-					c.handleDelivery(ctx, delivery, handler)
 				}
 			}
 		}
 		c.alive.Store(false)
+		// Закрытие возвращает брокеру неподтверждённую доставку при ошибке
+		// протокола или отключении подписки.
+		closeAMQP(conn)
 		select {
 		case <-ctx.Done():
+			return nil
+		case <-c.closed:
+			return nil
+		case <-c.draining:
+			c.waitForShutdown(ctx)
 			return nil
 		case <-time.After(time.Second):
 		}
@@ -435,6 +450,14 @@ func (c *Consumer) Consume(ctx context.Context, handler CommandHandler) error {
 		}
 	}
 	return nil
+}
+
+// waitForShutdown оставляет воркер запущенным после остановки подписки.
+func (c *Consumer) waitForShutdown(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+	case <-c.closed:
+	}
 }
 
 // Check проверяет настроенный компонент или зависимость без создания пользовательских задач.
@@ -471,14 +494,17 @@ func (c *Consumer) reconnect(ctx context.Context) error {
 		return err
 	}
 	c.mu.Lock()
-	if c.closed {
+	select {
+	case <-c.closed:
 		c.mu.Unlock()
 		closeAMQP(conn)
 		return context.Canceled
+	default:
 	}
 	old := c.conn
 	c.conn = conn
 	c.channel = ch
+	c.returns = ch.NotifyReturn(make(chan amqp.Return, 1))
 	c.mu.Unlock()
 	if old != nil {
 		closeAMQP(old)
@@ -493,7 +519,13 @@ func (c *Consumer) Close() {
 		return
 	}
 	c.mu.Lock()
-	c.closed = true
+	select {
+	case <-c.closed:
+		c.mu.Unlock()
+		return
+	default:
+		close(c.closed)
+	}
 	c.alive.Store(false)
 	conn := c.conn
 	c.mu.Unlock()
@@ -510,7 +542,18 @@ func (c *Consumer) Close() {
 //   - delivery: Доставка от брокера с указанием состояния подтверждения.
 //   - handler: Обратный вызов, отвечающий за обработку операции с ограниченной областью
 //     видимости.
-func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery, handler CommandHandler) {
+func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery, handler CommandHandler) bool {
+	c.drainMu.Lock()
+	select {
+	case <-c.draining:
+		c.drainMu.Unlock()
+		return false
+	default:
+	}
+	c.active++
+	c.drainMu.Unlock()
+	defer func() { c.drainMu.Lock(); c.active--; c.drainMu.Unlock() }()
+
 	started := time.Now()
 	defer func() { operations.Observe("command", time.Since(started).Seconds()) }()
 	if !delivery.Timestamp.IsZero() {
@@ -518,29 +561,11 @@ func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery, h
 	}
 	var command records.Command
 	if len(delivery.Body) > 65536 || json.Unmarshal(delivery.Body, &command) != nil {
-		c.quarantine(ctx, delivery)
-		return
+		return c.quarantine(ctx, delivery)
 	}
 	if _, err := uuid.Parse(command.RecordID); err != nil || (command.Type != "record.start" && command.Type != "record.stop") {
-		c.quarantine(ctx, delivery)
-		return
+		return c.quarantine(ctx, delivery)
 	}
-	c.drainMu.Lock()
-	deferred := c.draining && command.Type == "record.start"
-	if !deferred {
-		c.active++
-	}
-	c.drainMu.Unlock()
-	if deferred {
-		// Возврат не означает сбой задания и не помещает повторную доставку в карантин.
-		c.acknowledge(ctx, delivery, false)
-		select {
-		case <-ctx.Done():
-		case <-time.After(250 * time.Millisecond):
-		}
-		return
-	}
-	defer func() { c.drainMu.Lock(); c.active--; c.drainMu.Unlock() }()
 	c.logf("received RabbitMQ command %s for record %s", command.Type, command.RecordID)
 	messageCtx, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	if id, ok := delivery.Headers["request_id"].(string); ok {
@@ -551,13 +576,11 @@ func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery, h
 	if err := handler(messageCtx, command); err != nil {
 		c.logf("command %s for record %s failed: %v", command.Type, command.RecordID, err)
 		if delivery.Redelivered {
-			c.quarantine(ctx, delivery)
-			return
+			return c.quarantine(ctx, delivery)
 		}
-		c.acknowledge(ctx, delivery, false)
-		return
+		return c.acknowledge(ctx, delivery, false) == nil
 	}
-	c.acknowledge(ctx, delivery, true)
+	return c.acknowledge(ctx, delivery, true) == nil
 }
 
 // acknowledge — подтверждение или повторная постановка в очередь доставки от брокера в соответствии с
@@ -568,11 +591,11 @@ func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery, h
 //   - d: Состояние доставки, обрабатываемое этой операцией.
 //   - ack: Указывает, следует ли подтвердить доставку от брокера, а не ставить её в очередь
 //     повторно.
-func (c *Consumer) acknowledge(ctx context.Context, d amqp.Delivery, ack bool) {
+func (c *Consumer) acknowledge(ctx context.Context, d amqp.Delivery, ack bool) error {
 	c.mu.Lock()
 	conn := c.conn
 	c.mu.Unlock()
-	_ = boundedAMQPRPC(ctx, conn, func() error {
+	return boundedAMQPRPC(ctx, conn, func() error {
 		if ack {
 			return d.Ack(false)
 		}
@@ -586,35 +609,72 @@ func (c *Consumer) acknowledge(ctx context.Context, d amqp.Delivery, ack bool) {
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
 //   - d: Состояние доставки, обрабатываемое этой операцией.
-func (c *Consumer) quarantine(ctx context.Context, d amqp.Delivery) {
+func (c *Consumer) quarantine(ctx context.Context, d amqp.Delivery) bool {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	c.mu.Lock()
 	ch := c.channel
 	conn := c.conn
+	returns := c.returns
 	c.mu.Unlock()
 	if ch == nil {
-		c.acknowledge(ctx, d, false)
-		return
+		return false
 	}
-	stop := cancelConnectionIO(ctx, conn)
-	defer stop()
 	body := d.Body
 	if len(body) > 65536 {
 		body = body[:65536]
 	}
-	confirm, err := ch.PublishWithDeferredConfirmWithContext(ctx, "", c.queue+".failed", false, false, amqp.Publishing{ContentType: d.ContentType, DeliveryMode: amqp.Persistent, Timestamp: time.Now().UTC(), Body: body, Headers: amqp.Table{"failure": "poison_or_repeated_error", "original_bytes": int64(len(d.Body))}})
-	if err == nil && confirm != nil {
-		var ack bool
-		ack, err = confirm.WaitContext(ctx)
-		if ack && err == nil {
-			c.acknowledge(ctx, d, true)
-			operations.Event("rabbitmq_dead_letter")
-			slog.Warn("recording command quarantined", "event_type", "rabbitmq.dead_letter")
-			return
-		}
+	if err := publishRouted(ctx, conn, ch, returns, "", c.queue+".failed", amqp.Publishing{
+		ContentType:  d.ContentType,
+		DeliveryMode: amqp.Persistent,
+		Timestamp:    time.Now().UTC(),
+		Body:         body,
+		Headers:      amqp.Table{"failure": "poison_or_repeated_error", "original_bytes": int64(len(d.Body))},
+	}); err != nil {
+		slog.Warn("recording command quarantine unavailable", "event_type", "rabbitmq.quarantine_unavailable")
+		return false
 	}
-	c.acknowledge(ctx, d, false)
+	if err := c.acknowledge(ctx, d, true); err != nil {
+		return false
+	}
+	operations.Event("rabbitmq_dead_letter")
+	slog.Warn("recording command quarantined", "event_type", "rabbitmq.dead_letter")
+	return true
+}
+
+// publishRouted выполняет одну подтверждаемую публикацию на канале.
+func publishRouted(ctx context.Context, conn *amqp.Connection, ch *amqp.Channel, returns <-chan amqp.Return, exchange, key string, message amqp.Publishing) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	stop := cancelConnectionIO(ctx, conn)
+	defer stop()
+	confirm, err := ch.PublishWithDeferredConfirmWithContext(ctx, exchange, key, true, false, message)
+	if err != nil {
+		return err
+	}
+	if confirm == nil {
+		return fmt.Errorf("rabbitmq publisher confirmation unavailable")
+	}
+	acked, err := confirm.WaitContext(ctx)
+	if err != nil {
+		// После неизвестного результата этот канал может ещё получить basic.return.
+		_ = conn.CloseDeadline(time.Now())
+		return err
+	}
+	// RabbitMQ отправляет basic.return до confirm. amqp091-go доставляет
+	// уведомление синхронно в буфер, а публикации на канале сериализованы.
+	select {
+	case _, ok := <-returns:
+		if ok {
+			return fmt.Errorf("rabbitmq publication was unroutable")
+		}
+	default:
+	}
+	if !acked {
+		return fmt.Errorf("rabbitmq broker rejected publication")
+	}
+	return nil
 }
 
 // logf записывает ограниченную диагностическую информацию без включения конфиденциальных данных

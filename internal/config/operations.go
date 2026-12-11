@@ -48,7 +48,6 @@ func loadOperations(local bool) (OperationsConfig, error) {
 		DBMaxOpen:       envInt("DB_MAX_OPEN", 20), DBMaxIdle: envInt("DB_MAX_IDLE", 10), DBLifetime: envDuration("DB_CONNECTION_LIFETIME", 30*time.Minute),
 		HTTPBodyBytes: int64(envInt("HTTP_MAX_BODY_BYTES", 1<<20)),
 		MetricsSecret: os.Getenv("METRICS_SECRET"), PprofPort: envInt("PPROF_PORT", 0),
-		DiskMinBytes:    uint64(envInt("RECORDING_DISK_RESERVE_MIB", 256)) << 20,
 		HTTPReadTimeout: envDuration("HTTP_READ_TIMEOUT", 60*time.Second),
 	}
 	if c.ProbeTimeout < 50*time.Millisecond || c.ProbeTimeout > 5*time.Second || c.ProbeInterval < time.Second || c.ProbeInterval > time.Minute ||
@@ -56,9 +55,15 @@ func loadOperations(local bool) (OperationsConfig, error) {
 		c.DBLifetime < time.Minute || c.DBLifetime > 24*time.Hour || c.HTTPBodyBytes < 65536 || c.HTTPBodyBytes > 16<<20 || c.PprofPort < 0 || c.PprofPort > 65535 {
 		return c, fmt.Errorf("invalid operations limits or timeouts")
 	}
-	if c.DiskMinBytes > 100<<30 {
+	reserve := strings.TrimSpace(os.Getenv("RECORDING_DISK_RESERVE_MIB"))
+	if reserve == "" {
+		reserve = "256"
+	}
+	mib, err := strconv.ParseUint(reserve, 10, 32)
+	if err != nil || mib > 102400 {
 		return c, fmt.Errorf("RECORDING_DISK_RESERVE_MIB must be 0..102400")
 	}
+	c.DiskMinBytes = mib << 20
 	if c.HTTPReadTimeout < time.Second || c.HTTPReadTimeout > 2*time.Minute {
 		return c, fmt.Errorf("HTTP_READ_TIMEOUT must be 1s..2m")
 	}

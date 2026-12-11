@@ -314,9 +314,8 @@ func (s *RealtimeStore) Publish(ctx context.Context, bus realtime.Bus) error {
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *RealtimeStore) Subscribe(ctx context.Context) (realtime.Subscription, error) {
-	p := s.client.Subscribe(ctx, s.prefix+":bus")
-	if _, err := p.Receive(ctx); err != nil {
-		_ = p.Close()
+	p, err := subscribe(ctx, s.client, s.prefix+":bus")
+	if err != nil {
 		return nil, err
 	}
 	return &realtimeSubscription{p}, nil
@@ -344,7 +343,13 @@ func (s *realtimeSubscription) Close() error { return s.pub.Close() }
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *realtimeSubscription) Receive(ctx context.Context) (realtime.Bus, error) {
+	// go-redis переносит дедлайн контекста в сокет. Для явной отмены
+	// во время простоя необходимо прервать блокирующее чтение.
+	stop := context.AfterFunc(ctx, func() { _ = s.pub.Close() })
 	m, err := s.pub.ReceiveMessage(ctx)
+	if !stop() || ctx.Err() != nil {
+		return realtime.Bus{}, ctx.Err()
+	}
 	if err != nil {
 		return realtime.Bus{}, err
 	}

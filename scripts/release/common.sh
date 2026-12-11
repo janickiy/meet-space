@@ -3,7 +3,8 @@
 set -euo pipefail
 
 RELEASE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-RELEASE_SERVICES=(api media-worker record-worker product-worker frontend minio postgres redis rabbitmq coturn proxy prometheus grafana)
+# These images are built from the project in every release layout.
+RELEASE_BUILD_SERVICES=(api media-worker record-worker product-worker frontend minio proxy)
 RELEASE_APPLICATIONS=(media-worker record-worker product-worker api frontend)
 
 # select_release_services selects the full artifact inventory, including optional images.
@@ -12,6 +13,7 @@ select_release_services() {
   RELEASE_SERVICES=(api media-worker record-worker product-worker frontend minio postgres redis rabbitmq coturn proxy prometheus)
   if [[ "$1" == classic ]]; then RELEASE_SERVICES+=(grafana); fi
 }
+select_release_services classic
 
 # fail завершает операцию с безопасным сообщением, без содержимого конфигурации.
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -231,7 +233,7 @@ wait_healthy() {
   local service="$1" id state start=$SECONDS timeout="${RELEASE_HEALTH_TIMEOUT:-180}"
   [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || fail "Invalid health timeout"
   while ((SECONDS - start < timeout)); do
-    id="$(compose ps -q "$service")"
+    id="$(compose ps -aq "$service")"
     if [[ -n "$id" ]]; then
       state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"
       [[ "$state" == healthy || "$state" == running ]] && return 0

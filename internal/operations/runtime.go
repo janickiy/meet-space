@@ -41,6 +41,8 @@ type Check func(context.Context) error
 // метрик.  Зависимости проверяются по таймеру, а не при каждом запросе HTTP.  Секрет защищает
 // только приватные метрики.  Счетчики используют ограниченные технические метки.
 type Runtime struct {
+	stopMaintenance context.CancelFunc
+	maintenanceDone <-chan struct{}
 	beginDrain      func()
 	activeWork      func() int
 	inflight        atomic.Int64
@@ -180,7 +182,13 @@ func (r *Runtime) probe(ctx context.Context) {
 
 // Drain отклоняет новые задачи и предоставляет информацию о состоянии активных задач,
 // используемую при корректном развертывании.
-func (r *Runtime) Drain() { r.draining.Store(true); r.ready.Store(false) }
+func (r *Runtime) Drain() {
+	r.draining.Store(true)
+	r.ready.Store(false)
+	if r.stopMaintenance != nil {
+		r.stopMaintenance()
+	}
+}
 
 // Ready сообщает, можно ли в данный момент использовать компонент или настроенную зависимость.
 //

@@ -10,8 +10,8 @@ package sfu
 
 import (
 	"context"
+
 	"github.com/janickiy/meet-space/internal/domain/media"
-	"sync"
 )
 
 // SetPolicy обновляет политику для одноранговых узлов SFU и переадресации медиаданных.
@@ -40,11 +40,11 @@ func (m *Manager) SetPolicy(ctx context.Context, conferenceID, participantID str
 	}
 	r.mu.Lock()
 	if previous, ok := r.policies[participantID]; ok {
-		if previous.Version > policy.Version {
+		if previous.Version > policy.Version || previous == policy {
 			r.mu.Unlock()
 			return nil
 		}
-		if previous.Version == policy.Version && previous != policy {
+		if previous.Version == policy.Version {
 			r.mu.Unlock()
 			return media.ErrNegotiation
 		}
@@ -85,25 +85,18 @@ func (m *Manager) SetPolicy(ctx context.Context, conferenceID, participantID str
 		// данных, сохраняя тот же принцип немедленного отзыва доступа, что и при завершении
 		// конференции.
 		m.mu.Lock()
-		detached := []*peer{}
+		var pending []chan struct{}
 		for _, p := range peers {
 			if m.peers[p.id] == p {
-				m.detachLocked(p)
-				detached = append(detached, p)
+				pending = append(pending, m.detachLocked(p))
 			}
 		}
 		m.mu.Unlock()
-		done := make(chan struct{})
-		go func() {
-			var workers sync.WaitGroup
-			for _, p := range detached {
-				workers.Add(1)
-				go func(p *peer) { defer workers.Done(); m.finishDetached(p) }(p)
+		for _, done := range pending {
+			if err := waitClosed(ctx, done); err != nil {
+				return err
 			}
-			workers.Wait()
-			close(done)
-		}()
-		return waitClosed(ctx, done)
+		}
 	}
 	return nil
 }
@@ -144,6 +137,9 @@ func (m *Manager) ParticipantPolicy(conferenceID, participantID string) (media.P
 func (p *peer) reserveSources(sources map[string]media.Source) error {
 	p.room.mu.Lock()
 	defer p.room.mu.Unlock()
+	if p.room.peers[p.id] != p {
+		return media.ErrPeerNotFound
+	}
 	policy := p.room.policies[p.binding.ParticipantID]
 	wantsScreen := false
 	for _, source := range sources {

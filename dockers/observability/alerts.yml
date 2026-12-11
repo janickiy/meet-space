@@ -28,7 +28,7 @@ groups:
         expr: increase(recorder_state{resource="media_failures_total"}[5m]) > 5
         labels: {severity: warning}
       - alert: RecorderDBSaturation
-        expr: recorder_state{resource="db_in_use"} >= 18
+        expr: recorder_state{resource="db_in_use"} / ignoring(resource) (recorder_state{resource="db_max_open"} > 0) >= 0.9
         for: 2m
         labels: {severity: warning}
       - alert: RecorderLowDisk

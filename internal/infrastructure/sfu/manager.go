@@ -39,11 +39,9 @@ type Options struct {
 	MaxScreenSharers, EgressQueueSize                                                  int
 	ICEDisconnectedTimeout, ICEFailedTimeout, ICEKeepaliveInterval, NegotiationTimeout time.Duration
 	Logger                                                                             *slog.Logger
-	// Emit должен быть ограничен. Ограниченный обработчик событий, связанный с соединением,
-	// вызывает его без блокировок SFU и без переадресации RTP. Операции жизненного цикла,
-	// запрашиваемые Emit, выполняются асинхронно: синхронный Leave будет ожидать обработчик
-	// событий, который в данный момент вызывает Emit.
-	Emit func(media.Binding, string, any)
+	// Emit доставляет событие с ограниченным сроком ожидания. При ошибке SFU
+	// асинхронно закрывает именно тот peer, который отправил событие.
+	Emit func(media.Binding, string, any) error
 }
 
 // Stats содержит счетчики соединений, треков и ограниченных очередей, используемые для
@@ -77,6 +75,8 @@ type Manager struct {
 	peers                                    map[string]*peer
 	connections                              map[string]*peer
 	roomClosures                             map[string]chan struct{}
+	retiring                                 map[string]closingPeer
+	admissions                               map[string]*pendingAdmissions
 	closing                                  bool
 	closed                                   chan struct{}
 	shutdownOnce                             sync.Once
@@ -86,6 +86,18 @@ type Manager struct {
 	total, failures, packets, bytes, dropped atomic.Uint64
 	egressDropped                            atomic.Uint64
 	relay, direct                            atomic.Uint64
+}
+
+// pendingAdmissions учитывает создание транспортов комнаты вне блокировки менеджера.
+type pendingAdmissions struct {
+	count int
+	done  chan struct{}
+}
+
+// closingPeer принадлежит менеджеру, пока отключённый peer освобождает транспорт и обработчики.
+type closingPeer struct {
+	conferenceID string
+	done         chan struct{}
 }
 
 // room группирует одноранговые узлы, публикации и состояние жизненного цикла локальной комнаты
@@ -192,7 +204,7 @@ func NewManager(options Options) (*Manager, error) {
 	}
 	settings := pion.SettingEngine{LoggerFactory: loggerFactory}
 	settings.SetICETimeouts(o.ICEDisconnectedTimeout, o.ICEFailedTimeout, o.ICEKeepaliveInterval)
-	m := &Manager{opts: o, maxPeers: o.MaxPeers, maxRooms: o.MaxRooms, settingsReady: true, rooms: map[string]*room{}, peers: map[string]*peer{}, connections: map[string]*peer{}, roomClosures: map[string]chan struct{}{}, closed: make(chan struct{})}
+	m := &Manager{opts: o, maxPeers: o.MaxPeers, maxRooms: o.MaxRooms, settingsReady: true, rooms: map[string]*room{}, peers: map[string]*peer{}, connections: map[string]*peer{}, roomClosures: map[string]chan struct{}{}, retiring: map[string]closingPeer{}, admissions: map[string]*pendingAdmissions{}, closed: make(chan struct{})}
 	m.negotiationPeers.Store(int64(o.MaxPeers))
 	cleanup := func() {
 		if m.udp != nil {
@@ -295,8 +307,23 @@ func (m *Manager) Join(ctx context.Context, binding media.Binding) (media.PeerVi
 	// дождалась завершения регистрации или закрытия NewPeerConnection, находящегося в процессе
 	// обработки.
 	m.closeWG.Add(1)
+	admissions := m.admissions[binding.ConferenceID]
+	if admissions == nil {
+		admissions = &pendingAdmissions{done: make(chan struct{})}
+		m.admissions[binding.ConferenceID] = admissions
+	}
+	admissions.count++
 	m.mu.Unlock()
-	defer m.closeWG.Done()
+	defer func() {
+		m.mu.Lock()
+		admissions.count--
+		if admissions.count == 0 {
+			delete(m.admissions, binding.ConferenceID)
+			close(admissions.done)
+		}
+		m.mu.Unlock()
+		m.closeWG.Done()
+	}()
 	pc, err := m.api.NewPeerConnection(pion.Configuration{ICEServers: m.opts.ICE})
 	if err != nil {
 		return media.PeerView{}, media.ErrUnavailable
@@ -435,23 +462,23 @@ func (m *Manager) Bindings() []media.Binding {
 // историю разговоров или конференций.
 //
 // @Parameters:
-//   - _: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
+//   - ctx: Контекст, ограничивающий ожидание освобождения транспорта.
 //   - id: Идентификатор ресурса, к которому обращается данная операция.
 //
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (m *Manager) Leave(_ context.Context, id string) error {
+func (m *Manager) Leave(ctx context.Context, id string) error {
 	m.mu.Lock()
-	p := m.peers[id]
-	if p == nil {
-		m.mu.Unlock()
+	done := m.retiring[id].done
+	if p := m.peers[id]; p != nil {
+		done = m.detachLocked(p)
+	}
+	m.mu.Unlock()
+	if done == nil {
 		return nil
 	}
-	m.detachLocked(p)
-	m.mu.Unlock()
-	m.finishDetached(p)
-	return nil
+	return waitClosed(ctx, done)
 }
 
 // detachLocked выводит одноранговый узел из активного состояния менеджера перед выполнением
@@ -459,7 +486,9 @@ func (m *Manager) Leave(_ context.Context, id string) error {
 //
 // @Parameters:
 //   - p: Состояние однорангового узла, обрабатываемое в ходе этой операции.
-func (m *Manager) detachLocked(p *peer) {
+func (m *Manager) detachLocked(p *peer) chan struct{} {
+	done := make(chan struct{})
+	m.retiring[p.id] = closingPeer{conferenceID: p.room.id, done: done}
 	m.closeWG.Add(1)
 	p.mu.Lock()
 	p.closing = true
@@ -475,17 +504,16 @@ func (m *Manager) detachLocked(p *peer) {
 	if empty {
 		delete(m.rooms, p.room.id)
 	}
-}
-
-// finishDetached закрывает медиаресурсы отсоединенного однорангового узла вне блокировки
-// менеджера.
-//
-// @Parameters:
-//   - p: Состояние однорангового узла, обрабатываемое в ходе этой операции.
-func (m *Manager) finishDetached(p *peer) {
-	defer m.closeWG.Done()
-	p.close()
-	m.log(p, "media_leave", nil)
+	go func() {
+		defer m.closeWG.Done()
+		p.close()
+		m.log(p, "media_leave", nil)
+		m.mu.Lock()
+		delete(m.retiring, p.id)
+		close(done)
+		m.mu.Unlock()
+	}()
+	return done
 }
 
 // LeaveConnection отключает только указанное физическое медиасоединение.
@@ -521,7 +549,15 @@ func (m *Manager) CloseConference(ctx context.Context, id string) error {
 		m.mu.Unlock()
 		return waitClosed(ctx, done)
 	}
-	peers := []*peer{}
+	var pending []chan struct{}
+	if admissions := m.admissions[id]; admissions != nil {
+		pending = append(pending, admissions.done)
+	}
+	for _, closing := range m.retiring {
+		if closing.conferenceID == id {
+			pending = append(pending, closing.done)
+		}
+	}
 	if r := m.rooms[id]; r != nil {
 		r.mu.Lock()
 		for _, e := range r.egresses {
@@ -535,34 +571,26 @@ func (m *Manager) CloseConference(ctx context.Context, id string) error {
 	}
 	for _, p := range m.peers {
 		if p.binding.ConferenceID == id {
-			peers = append(peers, p)
+			pending = append(pending, m.detachLocked(p))
 		}
 	}
-	if len(peers) == 0 {
+	if len(pending) == 0 {
 		m.mu.Unlock()
 		return nil
 	}
 	done := make(chan struct{})
 	m.roomClosures[id] = done
-	// Учитываются очистка координатора и очистка соединения.  При завершении работы ожидается
-	// закрытие всех конференций, начатое до установки глобального флага завершения работы.
 	m.closeWG.Add(1)
-	for _, p := range peers {
-		m.detachLocked(p)
-	}
 	m.mu.Unlock()
 	go func() {
 		defer m.closeWG.Done()
-		var wg sync.WaitGroup
-		for _, p := range peers {
-			wg.Add(1)
-			go func(p *peer) { defer wg.Done(); m.finishDetached(p) }(p)
+		for _, closed := range pending {
+			<-closed
 		}
-		wg.Wait()
 		m.mu.Lock()
 		delete(m.roomClosures, id)
-		m.mu.Unlock()
 		close(done)
+		m.mu.Unlock()
 	}()
 	return waitClosed(ctx, done)
 }
@@ -591,18 +619,11 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 			}
 			r.mu.Unlock()
 		}
-		peers := make([]*peer, 0, len(m.peers))
 		for _, p := range m.peers {
-			peers = append(peers, p)
-		}
-		for _, p := range peers {
 			m.detachLocked(p)
 		}
 		m.mu.Unlock()
 		go func() {
-			for _, p := range peers {
-				go m.finishDetached(p)
-			}
 			m.closeWG.Done()
 			m.closeWG.Wait()
 			if m.udp != nil {

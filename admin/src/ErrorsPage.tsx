@@ -91,8 +91,8 @@ function levelBadge(level: string) {
 function filterParameters(filters: Filters, cursor: string) {
   const custom = filters.period === "custom";
   return queryString({
-    service: filters.service,
-    level: filters.level,
+    service: filters.service === "all" ? undefined : filters.service,
+    level: filters.level === "all" ? undefined : filters.level,
     from: custom
       ? new Date(filters.from).toISOString()
       : new Date(Date.now() - periods[filters.period]).toISOString(),

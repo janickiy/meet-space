@@ -210,4 +210,17 @@ func TestAuditUserBlockPublicAuthAndGuestCompatibility(t *testing.T) {
 	if _, scope, _, _, err := auth.VerifyAuthorization(ctx, guestToken); err != nil || scope != meeting {
 		t.Fatalf("guest authorization regressed: %s %v", scope, err)
 	}
+	// Гостевые ссылки действуют в обоих режимах, а явный выход отзывает именно выданный JWT.
+	if err := db.Exec(`UPDATE platform_settings SET values=values || '{"ldapEnabled":true}'::jsonb WHERE singleton`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := auth.VerifyAuthorization(ctx, guestToken); err != nil {
+		t.Fatalf("guest in LDAP-only mode: %v", err)
+	}
+	if err := auth.Logout(ctx, "", guestToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := auth.VerifyAuthorization(ctx, guestToken); !errors.Is(err, apperrors.ErrUnauthorized) {
+		t.Fatalf("guest bearer after logout: %v", err)
+	}
 }

@@ -25,12 +25,15 @@ type Settings interface {
 }
 
 type Accounts interface {
-	UpsertLDAP(context.Context, domain.Entry, int64) (users.User, error)
+	BeginLDAPLogin(context.Context) (domain.LoginObservation, error)
+	UpsertLDAP(context.Context, domain.Entry, int64, domain.LoginObservation) (users.User, error)
+	// При наличии аренды успешный результат сохраняется в одной транзакции со снимком.
 	ApplyLDAPSnapshot(context.Context, []domain.Entry, int64, time.Time) (domain.LDAPApplyResult, error)
 }
 
 type Queue interface {
 	Enqueue(context.Context, int64, time.Duration, bool, admin.AuditInput) (bool, error)
+	Succeeded(context.Context, jobs.Job) (bool, error)
 	Begin(context.Context, jobs.Job) (time.Time, error)
 	Complete(context.Context, jobs.Job, domain.LDAPApplyResult, int, string) error
 	Status(context.Context) (domain.SyncStatus, error)
@@ -77,6 +80,11 @@ func (s *Service) authenticate(ctx context.Context, identifier, password string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutSeconds)*time.Second)
 	defer cancel()
+	// Вход и синхронизации сравнивают начало чтения по одним часам БД.
+	observation, err := s.accounts.BeginLDAPLogin(ctx)
+	if err != nil {
+		return users.User{}, publicError(err)
+	}
 	var entry domain.Entry
 	if byEmail {
 		client, ok := s.client.(interface {
@@ -95,7 +103,7 @@ func (s *Service) authenticate(ctx context.Context, identifier, password string,
 	if entry.Disabled {
 		return users.User{}, publicError(domain.ErrNotAllowed)
 	}
-	user, err := s.accounts.UpsertLDAP(ctx, entry, cfg.Revision)
+	user, err := s.accounts.UpsertLDAP(ctx, entry, cfg.Revision, observation)
 	if err != nil {
 		return users.User{}, publicError(err)
 	}
@@ -154,6 +162,9 @@ func (s *Service) Handle(ctx context.Context, job jobs.Job) error {
 		return jobs.ErrSkip
 	}
 	startedAt, err := s.queue.Begin(ctx, job)
+	if errors.Is(err, domain.ErrSyncAlreadySucceeded) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -174,11 +185,11 @@ func (s *Service) Handle(ctx context.Context, job jobs.Job) error {
 		return s.failed(ctx, job, err)
 	}
 	// Только полностью полученный и проверенный снимок попадает в атомарную транзакцию.
-	result, err := s.accounts.ApplyLDAPSnapshot(domain.WithSyncLease(ctx, job), entries, cfg.Revision, startedAt)
+	_, err = s.accounts.ApplyLDAPSnapshot(domain.WithSyncLease(ctx, job), entries, cfg.Revision, startedAt)
 	if err != nil {
 		return s.failed(ctx, job, err)
 	}
-	return s.queue.Complete(ctx, job, result, len(entries), "")
+	return nil
 }
 
 func (s *Service) failed(ctx context.Context, job jobs.Job, cause error) error {
@@ -186,6 +197,9 @@ func (s *Service) failed(ctx context.Context, job jobs.Job, cause error) error {
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.queue.Complete(finish, job, domain.LDAPApplyResult{}, 0, code); err != nil {
+		if errors.Is(err, domain.ErrSyncAlreadySucceeded) {
+			return nil
+		}
 		return err
 	}
 	return jobs.Error{Code: code, Retryable: retry}
@@ -194,6 +208,15 @@ func (s *Service) failed(ctx context.Context, job jobs.Job, cause error) error {
 // Fail завершает отображаемое состояние после исчерпания повторов или аварии обработчика.
 func (s *Service) Fail(ctx context.Context, job jobs.Job, code string) error {
 	return s.queue.Complete(ctx, job, domain.LDAPApplyResult{}, 0, code)
+}
+
+// RecoverSync проверяет сохранённый результат без нового обращения к LDAP.
+func (s *Service) RecoverSync(ctx context.Context, job jobs.Job) error {
+	succeeded, err := s.queue.Succeeded(ctx, job)
+	if err != nil || succeeded {
+		return err
+	}
+	return jobs.Error{Code: "attempts_exhausted"}
 }
 
 func failureCode(err error) (string, bool) {

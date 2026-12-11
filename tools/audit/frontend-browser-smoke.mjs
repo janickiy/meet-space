@@ -9,6 +9,9 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const directories = process.argv.slice(2).map((value) => path.resolve(value));
 if (!directories.length)
   throw new Error("Pass one or more built frontend directories");
+const directoryNames = directories.map((directory) => path.basename(directory));
+const hasDuplicateNames =
+  new Set(directoryNames).size !== directoryNames.length;
 const warmup = Number(process.env.AUDIT_NAVIGATION_WARMUP || 5);
 const cycles = Number(process.env.AUDIT_NAVIGATION_CYCLES || 30);
 if (
@@ -60,13 +63,16 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(403).end();
       return;
     }
-    const filename = path.extname(requested)
-      ? requested
-      : path.join(activeDirectory, "index.html");
-    const content = await readFile(filename);
+    const asset = path.extname(requested);
+    // Используем HTML конкретной публичной страницы, а для кабинета — оболочку приложения.
+    const content = asset
+      ? await readFile(requested)
+      : await readFile(path.join(requested, "index.html")).catch((error) => {
+          if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+          return readFile(path.join(activeDirectory, "app.html"));
+        });
     response.writeHead(200, {
-      "Content-Type":
-        mime[path.extname(filename)] || "application/octet-stream",
+      "Content-Type": mime[asset || ".html"] || "application/octet-stream",
     });
     response.end(content);
   } catch {
@@ -88,8 +94,10 @@ const report = {
   cases: [],
 };
 try {
-  for (const directory of directories) {
+  for (const [index, directory] of directories.entries()) {
     activeDirectory = directory;
+    const name = directoryNames[index];
+    const build = hasDuplicateNames ? `${index + 1}-${name}` : name;
     for (const viewport of [
       { width: 1440, height: 1000 },
       { width: 390, height: 844 },
@@ -100,7 +108,7 @@ try {
         serviceWorkers: "block",
       });
       const item = {
-        build: path.basename(directory),
+        build,
         viewport,
         checks: [],
         errors: [],
@@ -118,6 +126,16 @@ try {
           await route.abort();
         } else if (url.pathname.startsWith("/api/")) {
           item.apiRequests.push(`${request.method()} ${url.pathname}`);
+          if (url.pathname === "/api/v1/auth/providers") {
+            return route.fulfill({
+              json: {
+                mode: "local",
+                registrationEnabled: true,
+                passwordRecoveryEnabled: true,
+                ldap: { enabled: false, label: "Корпоративный вход" },
+              },
+            });
+          }
           await route.fulfill({
             status: 401,
             contentType: "application/json",
@@ -132,8 +150,24 @@ try {
         item.checks.push({ name, passed });
         assert.equal(passed, true, name);
       };
-      await page.goto(origin);
-      await page.locator("#home-title").waitFor();
+      const welcome = `${origin}/welcome`;
+      const landingTitle = page.locator("#hero-title");
+      const openLogin = async () => {
+        if (viewport.width < 900) {
+          await page.getByRole("button", { name: "Открыть меню" }).click();
+        }
+        await page.getByRole("link", { name: "Вход", exact: true }).click();
+        await page.locator("#email").waitFor();
+      };
+      const openRegistration = async () => {
+        await page.locator('.auth-mode-switch a[href="/register"]').click();
+        await page
+          .getByRole("heading", { name: "Создайте аккаунт", exact: true })
+          .waitFor();
+      };
+      await page.goto(welcome);
+      await page.waitForLoadState("networkidle");
+      await landingTitle.waitFor();
       await page.evaluate(() => document.fonts.ready);
       check(
         "landing has no horizontal overflow",
@@ -145,8 +179,7 @@ try {
         path: path.join(output, `${item.build}-${viewport.width}-landing.png`),
         fullPage: true,
       });
-      await page.locator(".home-account-nav a").click();
-      await page.locator("#email").waitFor();
+      await openLogin();
       check("login navigation", new URL(page.url()).pathname === "/login");
       check(
         "login has no horizontal overflow",
@@ -159,10 +192,7 @@ try {
         .getByText("Введите корректный email.", { exact: true })
         .waitFor();
       check("empty login validation", true);
-      await page.locator('.auth-mode-switch a[href="/register"]').click();
-      await page
-        .getByRole("heading", { name: "Создайте аккаунт", exact: true })
-        .waitFor();
+      await openRegistration();
       check(
         "registration navigation",
         new URL(page.url()).pathname === "/register",
@@ -187,19 +217,25 @@ try {
         "protected redirect preserves destination",
         new URL(page.url()).searchParams.get("next") === "/personal",
       );
-      await page.locator(".auth-back").click();
-      await page.locator("#home-title").waitFor();
       if (viewport.width === 1440) {
+        await page.goto(welcome);
+        await page.waitForLoadState("networkidle");
+        await landingTitle.waitFor();
+        await page.evaluate(() => {
+          window.auditSPA = true;
+        });
         const session = await context.newCDPSession(page);
         await session.send("HeapProfiler.enable");
         const cycle = async () => {
-          await page.locator(".home-account-nav a").click();
-          await page.locator('.auth-mode-switch a[href="/register"]').click();
-          await page
-            .getByRole("heading", { name: "Создайте аккаунт", exact: true })
-            .waitFor();
-          await page.locator(".auth-back").click();
-          await page.locator("#home-title").waitFor();
+          await openLogin();
+          await openRegistration();
+          await page.evaluate(() => history.go(-2));
+          await page.waitForURL(welcome);
+          await landingTitle.waitFor();
+          assert.ok(
+            await page.evaluate(() => window.auditSPA),
+            "SPA navigation reloaded the document",
+          );
         };
         const sample = async (completedCycles) => {
           await page.waitForTimeout(250);

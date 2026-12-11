@@ -39,8 +39,9 @@ type User struct {
 	EmailVerifiedAt           *time.Time `gorm:"column:email_verified_at" json:"-"`
 	GuestConferenceID         *string    `gorm:"column:guest_conference_id" json:"-"`
 	AvatarVersion             *string    `gorm:"column:avatar_version" json:"-"`
-	CreatedAt                 time.Time  `json:"-"`
-	UpdatedAt                 time.Time  `json:"-"`
+	// При вставке PostgreSQL возвращает время из той же БД, которая датирует правки профиля.
+	CreatedAt time.Time `gorm:"default:now()" json:"-"`
+	UpdatedAt time.Time `gorm:"default:now()" json:"-"`
 }
 
 const (

@@ -14,13 +14,24 @@ import (
 func TestAvatarProxyPolicy(t *testing.T) {
 	_, source, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(source), "../..")
-	for _, name := range []string{"frontend/nginx.conf.template", "dockers/production/routes.conf", "dockers/production/nginx.conf", "dockers/https/nginx.conf"} {
+	for _, name := range []string{"frontend/nginx.conf.template", "dockers/production/nginx.conf", "dockers/production/nginx-external-tls.conf", "dockers/https/nginx.conf"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join(root, name))
 			if err != nil {
 				t.Fatal(err)
 			}
 			text := string(data)
+			if strings.HasPrefix(name, "dockers/production/") {
+				const routes = "include /etc/nginx/snippets/recorder-routes.conf;"
+				if !strings.Contains(text, routes) {
+					t.Fatal("production proxy must load its shared routes")
+				}
+				shared, err := os.ReadFile(filepath.Join(root, "dockers/production/routes.conf"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				text = string(shared)
+			}
 			start := strings.Index(text, "location ~ ^/api/v1/(conversations/[^/]+/avatar|auth/me/avatar)$ {")
 			if start < 0 {
 				t.Fatal("avatar-specific upload location missing")

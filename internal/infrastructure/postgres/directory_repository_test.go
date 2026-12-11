@@ -23,6 +23,7 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 	"github.com/janickiy/meet-space/internal/infrastructure/security"
 	authusecase "github.com/janickiy/meet-space/internal/usecase/auth"
+	directoryusecase "github.com/janickiy/meet-space/internal/usecase/directory"
 	"gorm.io/gorm"
 )
 
@@ -41,6 +42,14 @@ func ldapAuditNow(t *testing.T, db *gorm.DB) time.Time {
 		t.Fatal(err)
 	}
 	return now
+}
+func ldapAuditLogin(t *testing.T, db *gorm.DB) directory.LoginObservation {
+	t.Helper()
+	observation, err := NewDirectoryRepository(db).BeginLDAPLogin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return observation
 }
 func ldapAuditEntry() directory.Entry {
 	return directory.Entry{ExternalID: uuid.NewString(), Login: "alice", Email: "alice@example.invalid", DisplayName: "Алиса"}
@@ -80,7 +89,7 @@ func TestLDAPIdentityAndAtomicCollision(t *testing.T) {
 	ctx := context.Background()
 	repo := NewDirectoryRepository(db)
 	entry := ldapAuditEntry()
-	user, err := repo.UpsertLDAP(ctx, entry, 1)
+	user, err := repo.UpsertLDAP(ctx, entry, 1, ldapAuditLogin(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +98,7 @@ func TestLDAPIdentityAndAtomicCollision(t *testing.T) {
 	}
 	entry.Email = "renamed@example.invalid"
 	entry.DisplayName = "Новое имя"
-	renamed, err := repo.UpsertLDAP(ctx, entry, 1)
+	renamed, err := repo.UpsertLDAP(ctx, entry, 1, ldapAuditLogin(t, db))
 	if err != nil || renamed.ID != user.ID {
 		t.Fatalf("stable external ID lost: %v", err)
 	}
@@ -98,7 +107,7 @@ func TestLDAPIdentityAndAtomicCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	collision := directory.Entry{ExternalID: uuid.NewString(), Login: "local", Email: local.Email, DisplayName: "Local"}
-	if _, err = repo.UpsertLDAP(ctx, collision, 1); !errors.Is(err, apperrors.ErrConflict) {
+	if _, err = repo.UpsertLDAP(ctx, collision, 1, ldapAuditLogin(t, db)); !errors.Is(err, apperrors.ErrConflict) {
 		t.Fatalf("automatic linking accepted: %v", err)
 	}
 	entry.DisplayName = "Откатить имя"
@@ -125,7 +134,7 @@ func TestLDAPRevocationAndManualBlock(t *testing.T) {
 	ctx := context.Background()
 	repo := NewDirectoryRepository(db)
 	entry := ldapAuditEntry()
-	user, err := repo.UpsertLDAP(ctx, entry, 1)
+	user, err := repo.UpsertLDAP(ctx, entry, 1, ldapAuditLogin(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +195,7 @@ func TestLDAPStaleScanAndSessionGuards(t *testing.T) {
 	repo := NewDirectoryRepository(db)
 	entry := ldapAuditEntry()
 	scanStart := ldapAuditNow(t, db)
-	user, err := repo.UpsertLDAP(ctx, entry, 1)
+	user, err := repo.UpsertLDAP(ctx, entry, 1, ldapAuditLogin(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +240,7 @@ func TestLDAPAuthLocalBoundary(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
 	entry := ldapAuditEntry()
-	user, err := NewDirectoryRepository(db).UpsertLDAP(ctx, entry, 1)
+	user, err := NewDirectoryRepository(db).UpsertLDAP(ctx, entry, 1, ldapAuditLogin(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,5 +295,72 @@ func TestLDAPAuthLocalBoundary(t *testing.T) {
 	}
 	if _, _, _, _, err := auth.VerifyAuthorization(ctx, login.AccessToken); !errors.Is(err, apperrors.ErrUnauthorized) && !errors.Is(err, apperrors.ErrAccountBlocked) {
 		t.Fatalf("disabled LDAP JWT accepted: %v", err)
+	}
+}
+
+type bindDuringSyncClient struct {
+	directory.Client
+	entry      directory.Entry
+	duringBind func()
+}
+
+func (c bindDuringSyncClient) Authenticate(context.Context, directory.Config, string, string) (directory.Entry, error) {
+	c.duringBind()
+	return c.entry, nil
+}
+
+type bindDuringSyncSettings struct{}
+
+func (bindDuringSyncSettings) LDAP(context.Context) (directory.Config, error) {
+	return directory.Config{Enabled: true, Revision: 1, TimeoutSeconds: 10}, nil
+}
+
+func TestLDAPBindOrderingWithRevokingSnapshot(t *testing.T) {
+	for _, order := range []string{"earlier snapshot committed during bind", "snapshot committed during bind", "snapshot committed after bind"} {
+		t.Run(order, func(t *testing.T) {
+			db := ldapAuditDatabase(t)
+			ctx := t.Context()
+			repo := NewDirectoryRepository(db)
+			entry := ldapAuditEntry()
+			if _, err := repo.ApplyLDAPSnapshot(ctx, []directory.Entry{entry}, 1, ldapAuditNow(t, db)); err != nil {
+				t.Fatal(err)
+			}
+			scanStarted := ldapAuditNow(t, db)
+			applyRevocation := func() {
+				t.Helper()
+				if _, err := repo.ApplyLDAPSnapshot(ctx, nil, 1, scanStarted); err != nil {
+					t.Fatal(err)
+				}
+			}
+			client := bindDuringSyncClient{entry: entry, duringBind: func() {
+				if order != "earlier snapshot committed during bind" {
+					scanStarted = ldapAuditNow(t, db)
+				}
+				if order != "snapshot committed after bind" {
+					applyRevocation()
+				}
+			}}
+			service := directoryusecase.New(bindDuringSyncSettings{}, client, repo, nil)
+			_, err := service.Authenticate(ctx, entry.Login, "synthetic-password")
+			if order != "snapshot committed after bind" {
+				if !errors.Is(err, apperrors.ErrUnavailable) {
+					t.Fatalf("expected a fresh directory read after a concurrent snapshot, got %v", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				applyRevocation()
+			}
+			var disabled bool
+			if err := db.Table("users").Select("ldap_disabled").Where("email=?", entry.Email).Take(&disabled).Error; err != nil || !disabled {
+				t.Fatalf("revoking snapshot must remain authoritative: disabled=%v err=%v", disabled, err)
+			}
+			fresh := bindDuringSyncClient{entry: entry, duringBind: func() {}}
+			user, err := directoryusecase.New(bindDuringSyncSettings{}, fresh, repo, nil).Authenticate(ctx, entry.Login, "synthetic-password")
+			if err != nil || user.LDAPDisabled {
+				t.Fatalf("fresh directory result was not accepted: %v", err)
+			}
+		})
 	}
 }

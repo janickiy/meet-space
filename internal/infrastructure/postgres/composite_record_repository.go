@@ -32,7 +32,9 @@ func (r *RecordRepository) ListActiveComposite(ctx context.Context) ([]records.R
 	var result []records.Record
 	err := r.db.WithContext(ctx).
 		Where("source_type = ? AND transport_type = ? AND platform_conference_id = conference_id", "conference", "sfu").
-		Where("mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", []string{records.StatusStarting, records.StatusRecording, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}).Order("created_at ASC").Limit(100).Find(&result).Error
+		Where("mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", []string{records.StatusStarting, records.StatusRecording, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}).
+		Where("recorder_token IS NULL OR recorder_lease_until <= clock_timestamp()").
+		Order("created_at ASC, id ASC").Limit(100).Find(&result).Error
 	return result, err
 }
 
@@ -41,7 +43,7 @@ func (r *RecordRepository) ListActiveComposite(ctx context.Context) ([]records.R
 //
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - id: Идентификатор ресурса, к которому обращается данная операция.
+//   - record: Снимок состояния и прежнего владельца, по которому воркер выбирает способ восстановления.
 //   - token: Подписанные учетные данные или токен владения операцией для проверки.
 //   - workerID: Идентификатор работника, которому принадлежит эта операция.
 //   - ttl: Срок действия, назначенный для временного значения или записи о владельце.
@@ -51,11 +53,12 @@ func (r *RecordRepository) ListActiveComposite(ctx context.Context) ([]records.R
 //     ли успешное изменение ее условного состояния.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *RecordRepository) ClaimComposite(ctx context.Context, id, token, workerID string, ttl time.Duration) (bool, error) {
+func (r *RecordRepository) ClaimComposite(ctx context.Context, record records.Record, token, workerID string, ttl time.Duration) (bool, error) {
 	result := r.db.WithContext(ctx).Model(&records.Record{}).
 		Where("source_type = ? AND transport_type = ? AND platform_conference_id = conference_id", "conference", "sfu").
-		Where("uuid = ? AND mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", id, []string{records.StatusStarting, records.StatusRecording, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}).
-		Where("recorder_token IS NULL OR recorder_lease_until < clock_timestamp()").
+		Where("uuid = ? AND mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", record.UUID, []string{records.StatusStarting, records.StatusRecording, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}).
+		Where("status = ? AND recorder_token IS NOT DISTINCT FROM ?", record.Status, record.RecorderToken).
+		Where("recorder_token IS NULL OR recorder_lease_until <= clock_timestamp()").
 		Updates(map[string]any{"recorder_token": token, "recorder_lease_until": gorm.Expr("clock_timestamp() + (? * interval '1 millisecond')", ttl.Milliseconds()), "worker_id": workerID})
 	return result.RowsAffected == 1, result.Error
 }
@@ -187,11 +190,8 @@ func (r *RecordRepository) SaveCompositeArtifacts(ctx context.Context, id, token
 				}
 				updates["preview_object_key"] = preview.ObjectKey
 			}
-			for i := range segments {
-				segments[i].RecordID = record.ID
-				if err := upsertRecordSegment(tx, &segments[i]); err != nil {
-					return err
-				}
+			if err := upsertRecordSegments(tx, record.ID, segments); err != nil {
+				return err
 			}
 			result := tx.Model(&records.Record{}).Where("id = ? AND recorder_token = ? AND recorder_lease_until > clock_timestamp()", record.ID, token).Updates(updates)
 			if result.Error != nil {
@@ -202,4 +202,24 @@ func (r *RecordRepository) SaveCompositeArtifacts(ctx context.Context, id, token
 			}
 			return nil
 		})
+}
+
+// CompositeArtifactsCommitted сверяет поколение результата с основной БД. Блокировка
+// строки дожидается исхода транзакции, даже если ответ на COMMIT потерян.
+func (r *RecordRepository) CompositeArtifactsCommitted(ctx context.Context, id, finalKey string) (bool, error) {
+	var record records.Record
+	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("storage_object_key").Where("uuid = ?", id).Take(&record).Error
+	if err != nil {
+		return false, err
+	}
+	return record.StorageObjectKey != nil && *record.StorageObjectKey == finalKey, nil
+}
+
+// PublishedObjectKeys возвращает только ключи, на которые ещё ссылаются метаданные записи.
+func (r *RecordRepository) PublishedObjectKeys(ctx context.Context, recordID int64, bucket string) ([]string, error) {
+	var keys []string
+	err := r.db.WithContext(ctx).Model(&records.RecordFile{}).
+		Where("record_id = ? AND bucket = ?", recordID, bucket).Pluck("object_key", &keys).Error
+	return keys, err
 }

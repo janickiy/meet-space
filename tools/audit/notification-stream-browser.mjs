@@ -17,10 +17,18 @@ const baseline = execFileSync("git", ["show", "HEAD:frontend/src/api.ts"], {
   cwd: root,
   encoding: "utf8",
 });
+const policyPath = "frontend/src/auth-policy.ts";
+const currentPolicy = await readFile(path.join(root, policyPath), "utf8");
+const baselinePolicy = execFileSync("git", ["show", `HEAD:${policyPath}`], {
+  cwd: root,
+  encoding: "utf8",
+});
 const modules = new Map(
   [
-    ["/baseline.js", baseline],
-    ["/current.js", current],
+    ["/baseline/api.js", baseline],
+    ["/baseline/auth-policy.ts", baselinePolicy],
+    ["/current/api.js", current],
+    ["/current/auth-policy.ts", currentPolicy],
   ].map(([url, source]) => [
     url,
     stripTypeScriptTypes(source, { mode: "transform" }),
@@ -74,7 +82,7 @@ try {
       const cycles = 5;
       const rejected = await page.evaluate(
         async ({ variant, cycles }) => {
-          const { api } = await import(`/${variant}.js`);
+          const { api } = await import(`/${variant}/api.js`);
           let rejected = 0;
           for (let index = 0; index < cycles; index++) {
             try {

@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24 AS build
 ARG TARGETARCH
 ARG GOMAXPROCS
 ARG GOFLAGS
@@ -46,7 +46,7 @@ EXPOSE 8085 8082
 
 ENTRYPOINT ["/app/go-recorder"]
 
-FROM golang:1.26.11-alpine3.23 AS debug
+FROM golang:1.26.12-alpine3.24 AS debug
 
 RUN apk add --no-cache ca-certificates git \
 	&& go install github.com/go-delve/delve/cmd/dlv@latest

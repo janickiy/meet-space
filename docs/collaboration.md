@@ -256,7 +256,7 @@ Email/push и внешние календарные интеграции реа�
 - `internal/infrastructure/redis/notifications.go` и `internal/infrastructure/storage/s3/attachments.go` — временное состояние, доставка и закрытые файлы.
 - `internal/usecase/{chat,notifications,realtime,conferences}` и `internal/app/{chat,notifications,engagement,conferences}` — прикладные сценарии.
 - `internal/transport/http/*routes.go`, `internal/transport/websocket/handler.go`, `internal/app/api.go` — маршруты, изоляция очередей и сборка приложения.
-- `frontend/src/components/{WaitingRoomPanel,ChatPanel,AttachmentUploader,ReactionsPanel,NotificationBell,ScheduleFields}.tsx` — блоки интерфейса.
+- `frontend/src/components/{WaitingRoomPanel,ParticipantsPanel,ChatPanel,AttachmentUploader,NotificationBell,ScheduleFields}.tsx` — блоки интерфейса.
 - `frontend/src/{api,types,queries,realtime,collaboration,notifications}.ts`, страницы и стили — клиентские контракты и интеграция.
 - `frontend/nginx.conf.template`, `dockers/https/nginx.conf` — загрузки и SSE.
 

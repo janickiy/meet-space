@@ -5,7 +5,7 @@ import type { Page } from "./types";
 
 export function useList<T>(
   resource: string,
-  extra: Record<string, string> = {},
+  extra: Record<string, string | undefined> = {},
 ) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -15,17 +15,18 @@ export function useList<T>(
   const [page, setPage] = useState(1);
   const [pageSize, updatePageSize] = useState(10);
   useEffect(() => {
+    if (query === debounced) return;
     const timer = setTimeout(() => {
       setDebounced(query);
       setPage(1);
     }, 250);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, debounced]);
   const params = {
     page,
     pageSize,
     q: debounced,
-    status,
+    status: status === "all" ? undefined : status,
     sort,
     order,
     ...extra,

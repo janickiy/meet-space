@@ -41,7 +41,6 @@ import type {
   MessageReactionEmoji,
   ChatReadState,
   ChatAttachment,
-  ReactionEmoji,
   NotificationsPage,
   Notification,
   NotificationPreferences,
@@ -69,16 +68,9 @@ type SessionRecovery = (
   reason?: "blocked",
 ) => boolean | void | Promise<boolean | void>;
 let invalidSession: SessionRecovery = () => false;
-const tokenListeners = new Set<() => void>();
 
 export function getAccessToken(): string | null {
   return accessToken;
-}
-
-/** Обновление токена не зависит от подключенной учетной записи и конференции. */
-export function subscribeAccessToken(listener: () => void): () => void {
-  tokenListeners.add(listener);
-  return () => tokenListeners.delete(listener);
 }
 
 /** Возвращает false, если учетная запись была изменена во время обработки старого запроса. */
@@ -90,11 +82,6 @@ async function recoverSession(
   return recovered === true && !!accessToken && version === identityVersion;
 }
 
-export function refreshAccessToken(): Promise<boolean> {
-  return accessToken
-    ? recoverSession(accessToken, identityVersion)
-    : Promise.resolve(false);
-}
 /**
  * configureAuth сохраняет текущий токен и обработчик ответа 401; обработчик получает именно токен, использованный неудачным запросом.
  *
@@ -109,10 +96,8 @@ export function configureAuth(
   onInvalid?: SessionRecovery,
 ) {
   if (token === null) identityVersion++;
-  const changed = accessToken !== token;
   accessToken = token;
   if (onInvalid) invalidSession = onInvalid;
-  if (changed) tokenListeners.forEach((listener) => listener());
 }
 /**
  * ApiError связывает HTTP-статус с понятным пользователю сообщением ошибки API.
@@ -379,6 +364,12 @@ async function uploadAvatar<T>(
   file: File,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (
+    !file.size ||
+    file.size > 2 * 1024 * 1024 ||
+    !["image/png", "image/jpeg"].includes(file.type)
+  )
+    throw new ApiError(400, "Выберите PNG или JPEG размером до 2 МБ.");
   const version = identityVersion;
   const response = await binaryRequest(path, {
     method: "PUT",
@@ -1394,37 +1385,23 @@ export const api = {
       256 * 1024,
       true,
     ),
-  putProfileAvatar: async (file: File, signal?: AbortSignal) => {
-    if (
-      !file.size ||
-      file.size > 2 * 1024 * 1024 ||
-      !["image/png", "image/jpeg"].includes(file.type)
-    )
-      throw new ApiError(400, "Выберите PNG или JPEG размером до 2 МБ.");
-    return uploadAvatar<{ status: string; user: User }>(
+  putProfileAvatar: (file: File, signal?: AbortSignal) =>
+    uploadAvatar<{ status: string; user: User }>(
       "/auth/me/avatar",
       file,
       signal,
-    );
-  },
+    ),
   deleteProfileAvatar: (signal?: AbortSignal) =>
     request<{ status: string; user: User }>("/auth/me/avatar", {
       method: "DELETE",
       signal,
     }),
-  putGroupAvatar: async (id: string, file: File, signal?: AbortSignal) => {
-    if (
-      !file.size ||
-      file.size > 2 * 1024 * 1024 ||
-      !["image/png", "image/jpeg"].includes(file.type)
-    )
-      throw new ApiError(400, "Выберите PNG или JPEG размером до 2 МБ.");
-    return uploadAvatar<Item<GroupConversation>>(
+  putGroupAvatar: (id: string, file: File, signal?: AbortSignal) =>
+    uploadAvatar<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/avatar`,
       file,
       signal,
-    );
-  },
+    ),
   deleteGroupAvatar: (id: string) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/avatar`,
@@ -1466,20 +1443,6 @@ export const api = {
       method: "POST",
       body: { clientId },
       signal,
-    }),
-  /**
-   * reaction отправляет одну временную реакцию из разрешённого набора.
-   *
-   * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
-   *   - emoji (ReactionEmoji) — одна из четырёх допустимых реакций.
-   *
-   * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
-   */
-  reaction: (id: string, emoji: ReactionEmoji) =>
-    request(`/conferences/${encodeURIComponent(id)}/reactions`, {
-      method: "POST",
-      body: { emoji },
     }),
   /**
    * notifications читает страницу личных уведомлений и число непрочитанных.

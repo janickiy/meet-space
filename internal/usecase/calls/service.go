@@ -210,8 +210,12 @@ func (s *Service) Active(ctx context.Context, actor string) (*domain.Call, error
 	if err != nil || c == nil || !c.Expired(time.Now().UTC()) {
 		return c, err
 	}
-	_, err = s.Change(ctx, actor, c.ID, "expire", "")
-	return nil, err
+	// После первого чтения другой клиент мог принять вызов или продлить аренду.
+	current, err := s.Change(ctx, actor, c.ID, "expire", "")
+	if err != nil || !current.Active() {
+		return nil, err
+	}
+	return &current, nil
 }
 
 // Change применяет запрошенное действие жизненного цикла прямого вызова и возвращает его

@@ -54,17 +54,36 @@ drain_service() {
   fail "$service is still active and remains draining; no forced restart performed"
 }
 
+# До возобновления проверяем весь установленный набор, включая остановленные контейнеры.
+check_resume_images() {
+  local service id desired current
+  for service in "${RELEASE_APPLICATIONS[@]}" proxy; do
+    id="$(compose ps -aq "$service")"
+    [[ -n "$id" ]] || continue
+    desired="$(jq -er --arg service "$service" '.images[$service]' "$RELEASE_MANIFEST")"
+    current="$(docker inspect --format '{{.Config.Image}}' "$id")"
+    [[ "$current" == "$desired" ]] || fail "resume requires the currently installed manifest ($service image differs)"
+  done
+}
+
 # deploy_apps обновляет службы последовательно; совместимость БД проверяется до вызова.
 deploy_apps() {
-  local service port id desired current force="${1:-false}"
+  local service port id desired current current_hash desired_hash force="${1:-false}"
   retire_legacy_services --check-migration
   for service in "${RELEASE_APPLICATIONS[@]}"; do
     id="$(compose ps -q "$service")"
     desired="$(jq -r --arg service "$service" '.images[$service]' "$RELEASE_MANIFEST")"
     if [[ -n "$id" ]]; then
       current="$(docker inspect --format '{{.Config.Image}}' "$id")"
-      if [[ "$force" == true && "$current" != "$desired" ]]; then fail "resume requires the currently installed manifest"; fi
-      if [[ "$force" == false && "$current" == "$desired" ]]; then wait_healthy "$service"; continue; fi
+      if [[ "$force" == false && "$current" == "$desired" ]]; then
+        current_hash="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")"
+        desired_hash="$(compose config --hash "$service")"
+        [[ "$desired_hash" =~ ^${service}\ [a-f0-9]{64}$ ]] || fail "Could not read Compose configuration hash for $service"
+        if [[ "$current_hash" == "${desired_hash#* }" ]]; then
+          wait_healthy "$service"
+          continue
+        fi
+      fi
     fi
     case "$service" in media-worker) port=8091;; record-worker) port=8090;; product-worker) port=8092;; api) port=8085;; frontend) port=;; esac
     if [[ -n "$port" ]]; then drain_service "$service" "$port"; fi
@@ -94,7 +113,7 @@ case "$action" in
     printf 'Application processes drained. Keep the write freeze until backup finishes.\n'
     ;;
   deploy) require_release_approval deploy; acquire_release_lock; pull_images; start_dependencies; deploy_apps;;
-  resume) require_release_approval resume; acquire_release_lock; pull_images; start_dependencies; deploy_apps true;;
+  resume) require_release_approval resume; acquire_release_lock; check_resume_images; pull_images; start_dependencies; deploy_apps true;;
   rollback) require_release_approval rollback; acquire_release_lock; pull_images; start_dependencies; deploy_apps;;
   *) fail "Unknown release action: $action";;
 esac

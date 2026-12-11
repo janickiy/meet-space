@@ -1,6 +1,7 @@
 # Неизменяемые образы и файл конфигурации передаются scripts/release/release.sh.
 x-process: &process
   env_file: ${RELEASE_ENV_FILE:?use scripts/release/release.sh with --env-file}
+  logging: {driver: local}
   restart: unless-stopped
   stop_grace_period: 45s
   init: true
@@ -42,6 +43,7 @@ services:
       timeout: 3s
       retries: 6
     depends_on:
+      postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
   record-worker:
     <<: *process
@@ -84,12 +86,14 @@ services:
       minio: {condition: service_healthy}
   frontend:
     image: ${FRONTEND_IMAGE:?set immutable FRONTEND_IMAGE}
+    logging: {driver: local}
     restart: unless-stopped
     environment: {API_UPSTREAM: "api:8085", APP_ENV: "${RELEASE_APP_ENV:-production}", PUBLIC_FRONTEND_URL: "${PUBLIC_FRONTEND_URL:?set frontend HTTPS origin}", MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:?set public storage HTTPS origin}"}
     networks: [private]
     mem_limit: 256m
   proxy:
     image: ${PROXY_IMAGE:?set immutable PROXY_IMAGE}
+    logging: {driver: local}
     restart: unless-stopped
     environment: {ADMIN_ENABLED: "${ADMIN_ENABLED:-false}"}
     ports: ["443:443", "${ADMIN_BIND_ADDRESS:-0.0.0.0}:${ADMIN_HTTPS_PORT:-8081}:8081"]
@@ -98,8 +102,15 @@ services:
     depends_on: [api, frontend]
   coturn:
     image: ${COTURN_IMAGE:?set immutable COTURN_IMAGE}
-    env_file: ${RELEASE_ENV_FILE}
+    environment:
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
+      TURN_PUBLIC_IP: ${TURN_PUBLIC_IP:-}
+      TURN_REALM: ${TURN_REALM:-}
+      TURN_BIND_PUBLIC: "${TURN_BIND_PUBLIC:-false}"
+      TURN_MIN_PORT: "${TURN_MIN_PORT:-49160}"
+      TURN_MAX_PORT: "${TURN_MAX_PORT:-49259}"
     entrypoint: [/bin/sh, /opt/turn-entrypoint.sh]
+    logging: {driver: local}
     restart: unless-stopped
     volumes: ["./dockers/turn/entrypoint.sh:/opt/turn-entrypoint.sh:ro", "./dockers/turn/turnserver.conf:/etc/coturn/turnserver.conf:ro", "${TURN_TLS_CERT_DIR:?set TURN TLS certificate directory}:/run/certs:ro"]
     ports: ["3478:3478/udp", "3478:3478/tcp", "5349:5349/tcp", "${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49259}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49259}/udp"]
@@ -107,20 +118,26 @@ services:
     mem_limit: 512m
   postgres:
     image: ${POSTGRES_IMAGE:?set immutable POSTGRES_IMAGE}
-    env_file: ${RELEASE_ENV_FILE}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-go_recorder}
+      POSTGRES_USER: ${POSTGRES_USER:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     command: [postgres, -c, "max_connections=100"]
+    logging: {driver: local}
     restart: unless-stopped
     volumes: ["postgres:/var/lib/postgresql/data"]
     networks: [private]
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 12
   redis:
     image: ${REDIS_IMAGE:?set immutable REDIS_IMAGE}
-    env_file: ${RELEASE_ENV_FILE}
-    command: [/bin/sh, -c, 'exec redis-server --requirepass "$${REDIS_PASSWORD}" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction']
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?set Redis password}"
+    command: [/bin/sh, -ec, 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD}" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction']
+    logging: {driver: local}
     restart: unless-stopped
     networks: [private]
     healthcheck:
@@ -130,7 +147,8 @@ services:
       retries: 12
   rabbitmq:
     image: ${RABBITMQ_IMAGE:?set immutable RABBITMQ_IMAGE}
-    environment: {RABBITMQ_DEFAULT_USER: "${RABBIT_MQ_USER:?set broker user}", RABBITMQ_DEFAULT_PASS: "${RABBIT_MQ_PASSWORD:?set broker password}"}
+    environment: {RABBITMQ_DEFAULT_USER: "${RABBIT_MQ_USER:?set broker user}", RABBITMQ_DEFAULT_PASS: "${RABBIT_MQ_PASSWORD:?set broker password}", RABBITMQ_DEFAULT_VHOST: "${RABBIT_MQ_VHOST:-/}"}
+    logging: {driver: local}
     restart: unless-stopped
     volumes: ["rabbitmq:/var/lib/rabbitmq"]
     networks: [private]
@@ -141,8 +159,13 @@ services:
       retries: 12
   minio:
     image: ${MINIO_IMAGE:?set immutable MINIO_IMAGE}
-    env_file: ${RELEASE_ENV_FILE}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set storage user}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set storage password}
+      MINIO_BROWSER_REDIRECT_URL: ${MINIO_BROWSER_REDIRECT_URL:-}
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:-}
     command: [server, /data, --console-address, ":9001"]
+    logging: {driver: local}
     restart: unless-stopped
     volumes: ["minio:/data"]
     networks: [private]
@@ -154,6 +177,8 @@ services:
   prometheus:
     image: ${PROMETHEUS_IMAGE:?set immutable PROMETHEUS_IMAGE}
     profiles: [observability]
+    logging: {driver: local}
+    restart: unless-stopped
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
     ports: ["127.0.0.1:19090:9090"]
     volumes: ["./dockers/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./dockers/observability/alerts.yml:/etc/prometheus/alerts.yml:ro", "${METRICS_TOKEN_FILE:-./secrets/metrics_token}:/run/secrets/metrics_token:ro", "prometheus:/prometheus"]

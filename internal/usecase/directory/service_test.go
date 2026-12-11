@@ -47,7 +47,10 @@ type accountsStub struct {
 	lease  jobs.Job
 }
 
-func (a *accountsStub) UpsertLDAP(context.Context, domain.Entry, int64) (users.User, error) {
+func (a *accountsStub) BeginLDAPLogin(context.Context) (domain.LoginObservation, error) {
+	return domain.LoginObservation{StartedAt: time.Now()}, nil
+}
+func (a *accountsStub) UpsertLDAP(context.Context, domain.Entry, int64, domain.LoginObservation) (users.User, error) {
 	a.called = true
 	return users.User{}, nil
 }
@@ -60,7 +63,6 @@ func (a *accountsStub) ApplyLDAPSnapshot(ctx context.Context, entries []domain.E
 type queueStub struct {
 	code          string
 	called        bool
-	result        domain.LDAPApplyResult
 	completeError error
 }
 
@@ -68,10 +70,10 @@ func (q *queueStub) Enqueue(context.Context, int64, time.Duration, bool, admin.A
 	q.called = true
 	return true, nil
 }
+func (q *queueStub) Succeeded(context.Context, jobs.Job) (bool, error)  { return false, nil }
 func (q *queueStub) Begin(context.Context, jobs.Job) (time.Time, error) { return time.Now(), nil }
-func (q *queueStub) Complete(_ context.Context, _ jobs.Job, result domain.LDAPApplyResult, _ int, code string) error {
+func (q *queueStub) Complete(_ context.Context, _ jobs.Job, _ domain.LDAPApplyResult, _ int, code string) error {
 	q.code = code
-	q.result = result
 	return q.completeError
 }
 func (q *queueStub) Status(context.Context) (domain.SyncStatus, error) {
@@ -137,8 +139,8 @@ func TestSnapshotPersistenceReceivesWorkerLease(t *testing.T) {
 	if err := service.Handle(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
-	if accounts.lease.ID != job.ID || accounts.lease.LeaseToken != job.LeaseToken || queue.result.Created != 1 {
-		t.Fatal("lost lease or counters")
+	if accounts.lease.ID != job.ID || accounts.lease.LeaseToken != job.LeaseToken {
+		t.Fatal("lost lease")
 	}
 }
 

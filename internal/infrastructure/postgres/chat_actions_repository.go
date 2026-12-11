@@ -392,13 +392,17 @@ func (r *ChatRepository) ChatMaterials(ctx context.Context, userID, conferenceID
 		case "file":
 			q = q.Where("EXISTS (SELECT 1 FROM chat_attachments a WHERE a.message_id=chat_messages.id AND a.status='attached' AND a.mime_type NOT LIKE 'image/%')")
 		case "link":
-			q = q.Where("chat_messages.text ~* 'https?://[^[:space:]]+'")
+			q = q.Where("chat_messages.text ~ ?", chatURL.String())
 		}
+		messageLimit := limit + 1
 		if before > 0 {
+			// Сообщение с курсором может быть полностью прочитано. Оставляем место
+			// и для него, и для проверки наличия следующей страницы.
 			q = q.Where("chat_messages.sequence<=?", before)
+			messageLimit++
 		}
 		messages := []chat.Message{}
-		if err := q.Order("chat_messages.sequence DESC").Limit(limit + 1).Find(&messages).Error; err != nil {
+		if err := q.Order("chat_messages.sequence DESC").Limit(messageLimit).Find(&messages).Error; err != nil {
 			return err
 		}
 		if err := r.decorateMessagesForViewer(tx, messages, userID, 0); err != nil {

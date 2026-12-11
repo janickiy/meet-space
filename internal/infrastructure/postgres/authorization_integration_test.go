@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
@@ -152,6 +153,53 @@ func TestAuditSessionRevocation(t *testing.T) {
 	}
 	if _, err := auth.Refresh(ctx, login.SessionToken); !errors.Is(err, apperrors.ErrUnauthorized) {
 		t.Fatalf("revoked refresh cookie error=%v, want unauthorized", err)
+	}
+}
+
+func TestAuditLegacyRevocationExpiryUpgrade(t *testing.T) {
+	db := auditDatabase(t, 0)
+	if err := RunMigrations(db, copyTableMigrations(t, 106)); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	userID := uuid.NewString()
+	if err := db.Create(&users.User{ID: userID, Email: "example@example.invalid", PasswordHash: "synthetic"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	legacyHash := users.TokenDigest("older token")
+	if err := db.Exec(`INSERT INTO auth_legacy_tokens(token_hash,user_id,revoked_at) VALUES(?,?,now())`, legacyHash, userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMigrations(db, tableMigrationDirectory()); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewAuthSessionRepository(db)
+	if err := db.Exec(`INSERT INTO auth_legacy_tokens(token_hash,user_id,revoked_at,expires_at)
+	SELECT lpad(to_hex(i),64,'0'),?,now(),now()-interval '1 hour' FROM generate_series(1,1001) AS i`, userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	liveHash := users.TokenDigest("current token")
+	expiry := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	if err := repo.RevokeLegacy(ctx, liveHash, userID, expiry); err != nil {
+		t.Fatal(err)
+	}
+	for _, wantExpired := range []int64{1, 0} {
+		if err := repo.PruneExpiredRevocations(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var left int64
+		if err := db.Model(&authLegacyToken{}).Where("expires_at < now()").Count(&left).Error; err != nil || left != wantExpired {
+			t.Fatalf("expired rows after bounded cleanup = %d, want %d: %v", left, wantExpired, err)
+		}
+	}
+	for _, hash := range []string{liveHash, legacyHash} {
+		if err := repo.AuthorizeLegacy(ctx, hash, userID); !errors.Is(err, apperrors.ErrUnauthorized) {
+			t.Fatalf("still-revoked row lost during upgrade or cleanup: %v", err)
+		}
+	}
+	var row authLegacyToken
+	if err := db.Take(&row, "token_hash=?", liveHash).Error; err != nil || row.ExpiresAt == nil || !row.ExpiresAt.Equal(expiry) {
+		t.Fatalf("signed expiry lost: %v", err)
 	}
 }
 

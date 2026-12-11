@@ -126,3 +126,41 @@ test("valid avatar metadata remains available to its original account", async ()
   });
   assert.deepEqual(await api.putProfileAvatar(file), expected);
 });
+
+test("profile and group avatar uploads use the same file validation", async () => {
+  const requests = [];
+  globalThis.fetch = async (path, { method, body }) => {
+    requests.push({ path, method, body });
+    return Response.json({ status: "success" });
+  };
+  const payloads = [
+    new File([], "empty.png", { type: "image/png" }),
+    new File(["synthetic"], "avatar.webp", { type: "image/webp" }),
+    new File([new Uint8Array(2 * 1024 * 1024 + 1)], "large.png", {
+      type: "image/png",
+    }),
+  ];
+  const accepted = new File([new Uint8Array(2 * 1024 * 1024)], "avatar.png", {
+    type: "image/png",
+  });
+  for (const upload of [
+    (file) => api.putProfileAvatar(file),
+    (file) => api.putGroupAvatar("group-a", file),
+  ]) {
+    for (const file of payloads)
+      await assert.rejects(upload(file), {
+        name: "ApiError",
+        status: 400,
+        message: "Выберите PNG или JPEG размером до 2 МБ.",
+      });
+    await upload(accepted);
+  }
+  assert.deepEqual(requests, [
+    { path: "/api/v1/auth/me/avatar", method: "PUT", body: accepted },
+    {
+      path: "/api/v1/conversations/group-a/avatar",
+      method: "PUT",
+      body: accepted,
+    },
+  ]);
+});

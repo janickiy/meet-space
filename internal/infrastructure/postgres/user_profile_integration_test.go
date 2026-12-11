@@ -14,6 +14,7 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 	"github.com/janickiy/meet-space/internal/infrastructure/security"
 	authusecase "github.com/janickiy/meet-space/internal/usecase/auth"
+	"gorm.io/gorm"
 )
 
 func TestProfileBioMigrationPreservesExistingAccounts(t *testing.T) {
@@ -55,17 +56,27 @@ func TestProfileBioMigrationPreservesExistingAccounts(t *testing.T) {
 func TestProfileBioAtomicPartialUpdatesAndAuthorization(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
-	repo := NewUserRepository(db)
+	// Часы приложения могут опережать часы PostgreSQL, в том числе в Docker.
+	repo := NewUserRepository(db.Session(&gorm.Session{NowFunc: func() time.Time {
+		return time.Now().Add(time.Hour).Truncate(time.Microsecond)
+	}}))
 	id, avatar := uuid.NewString(), uuid.NewString()
 	name := "Existing name"
-	user := users.User{ID: id, Email: "profile@example.invalid", PasswordHash: "synthetic-not-a-login-hash", DisplayName: &name, AvatarVersion: &avatar, AuthVersion: 7}
-	if err := db.Create(&user).Error; err != nil {
+	user, err := repo.Create(ctx, users.User{ID: id, Email: "profile@example.invalid", PasswordHash: "synthetic-not-a-login-hash", DisplayName: &name, AvatarVersion: &avatar, AuthVersion: 7})
+	if err != nil {
 		t.Fatal(err)
+	}
+	persisted, err := repo.GetByID(ctx, id)
+	if err != nil || user.CreatedAt.IsZero() || user.UpdatedAt.IsZero() || !user.CreatedAt.Equal(persisted.CreatedAt) || !user.UpdatedAt.Equal(persisted.UpdatedAt) {
+		t.Fatal("account creation returned different timestamps from PostgreSQL", err)
 	}
 	bio := "Первая\r\n🙂 Вторая"
 	result, err := repo.UpdateProfile(ctx, id, users.UpdateProfileRequest{Bio: &bio}, 7)
-	if err != nil || result.Bio != "Первая\n🙂 Вторая" || result.DisplayName == nil || *result.DisplayName != name || result.AvatarVersion == nil || *result.AvatarVersion != avatar || !result.UpdatedAt.After(user.UpdatedAt) {
-		t.Fatalf("partial update changed unrelated fields or timestamp: %v", err)
+	if err != nil || result.Bio != "Первая\n🙂 Вторая" || result.DisplayName == nil || *result.DisplayName != name || result.AvatarVersion == nil || *result.AvatarVersion != avatar {
+		t.Fatalf("partial update changed unrelated fields: %v", err)
+	}
+	if !result.CreatedAt.Equal(user.CreatedAt) || !result.UpdatedAt.After(user.UpdatedAt) {
+		t.Fatalf("unexpected profile timestamps: created %v -> %v, updated %v -> %v", user.CreatedAt, result.CreatedAt, user.UpdatedAt, result.UpdatedAt)
 	}
 	newName, invalid := "New name", strings.Repeat("я", 1001)
 	if _, err := repo.UpdateProfile(ctx, id, users.UpdateProfileRequest{DisplayName: &newName, Bio: &invalid}, 7); !errors.Is(err, apperrors.ErrInvalidInput) {
@@ -177,7 +188,7 @@ func TestProfileBioOwnResponsesAndAccountErasure(t *testing.T) {
 	if err := db.Exec("INSERT INTO conferences(id,owner_id,title,invite_code,status,started_at,finished_at) VALUES(?,?,'Ended',?,'finished',now()-interval '1 hour',now())", uuid.NewString(), user.ID, strings.Repeat("z", 32)).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteAccount(ctx, user.ID, user.PasswordHash); err != nil {
+	if err := repo.DeleteAccount(ctx, user.ID, user.PasswordHash, user.AuthVersion); err != nil {
 		t.Fatal(err)
 	}
 	var deleted users.User
@@ -186,5 +197,52 @@ func TestProfileBioOwnResponsesAndAccountErasure(t *testing.T) {
 	}
 	if deleted.DeletedAt == nil || deleted.Bio != "" {
 		t.Fatal("account anonymization retained bio")
+	}
+}
+
+type accountDeletePasswords struct {
+	auditPasswords
+	onVerify func()
+}
+
+func (p accountDeletePasswords) Verify(password, hash string) (bool, error) {
+	p.onVerify()
+	return p.auditPasswords.Verify(password, hash)
+}
+
+// Между проверкой аккаунта и удалением проходит дорогостоящая проверка пароля.
+// Изменившиеся за это время права должны отменять удаление вместе с очисткой данных.
+func TestAccountDeletionRechecksAccessAfterPasswordWork(t *testing.T) {
+	for _, tt := range []struct {
+		name, change string
+		want         error
+	}{
+		{"blocked", "UPDATE users SET is_blocked=true,auth_version=auth_version+1", apperrors.ErrAccountBlocked},
+		{"changed_version", "UPDATE users SET auth_version=auth_version+1", apperrors.ErrUnauthorized},
+		{"ldap_only", `UPDATE platform_settings SET values='{"ldapEnabled":true}'::jsonb WHERE singleton`, apperrors.ErrForbidden},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := auditDatabase(t)
+			ctx := context.Background()
+			repo := NewUserRepository(db)
+			user, err := repo.Create(ctx, users.User{ID: uuid.NewString(), Email: "local@example.invalid", PasswordHash: "synthetic-not-a-login-hash", AuthVersion: 7})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc, err := authusecase.NewService(repo, accountDeletePasswords{onVerify: func() {
+				if err := db.Exec(tt.change).Error; err != nil {
+					t.Fatal(err)
+				}
+			}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.DeleteAccount(ctx, user.ID, "synthetic-password"); !errors.Is(err, tt.want) {
+				t.Errorf("deletion after security change: got %v, want %v", err, tt.want)
+			}
+			if got, err := repo.GetByID(ctx, user.ID); err != nil || got.Email != user.Email || got.PasswordHash != user.PasswordHash {
+				t.Fatal("account was erased after security change", err)
+			}
+		})
 	}
 }

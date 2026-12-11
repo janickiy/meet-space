@@ -191,6 +191,11 @@ func (r *ChatRepository) CommitForward(ctx context.Context, user, target string,
 				}
 			}
 		}
+		// Как и при обычной отправке, открываем диалог до отбора получателей уведомлений.
+		// При ошибке пересылки транзакция откатит и это изменение.
+		if err := tx.Table("conversation_members").Where("conversation_id=? AND hidden_at IS NOT NULL", target).Updates(map[string]any{"hidden_at": nil, "updated_at": gorm.Expr("clock_timestamp()")}).Error; err != nil {
+			return err
+		}
 		for i, m := range messages {
 			author := strings.TrimSpace(m.SenderName)
 			if m.ForwardedSenderName != nil {
@@ -233,9 +238,6 @@ func (r *ChatRepository) CommitForward(ctx context.Context, user, target string,
 		}
 		last := result[len(result)-1]
 		if err := tx.Table("conversations").Where("id=?", target).Updates(map[string]any{"last_message_at": last.CreatedAt, "last_message_id": last.ID, "updated_at": gorm.Expr("clock_timestamp()")}).Error; err != nil {
-			return err
-		}
-		if err := tx.Table("conversation_members").Where("conversation_id=? AND hidden_at IS NOT NULL", target).Updates(map[string]any{"hidden_at": nil, "updated_at": gorm.Expr("clock_timestamp()")}).Error; err != nil {
 			return err
 		}
 		created = true

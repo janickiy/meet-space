@@ -290,7 +290,13 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 	if request("POST", "/api/v1/auth/refresh", map[string]any{}, "", aliceCookies).Code != 401 {
 		t.Fatal("rejoining resurrected old SID")
 	}
-	res := adminRequest("PATCH", "/settings", map[string]any{"revision": 1, "changes": map[string]any{"ldapServerURL": "ldaps://127.0.0.1:6361"}}, true)
+	endpointChange := map[string]any{"ldapServerURL": "ldaps://127.0.0.1:6361"}
+	res := adminRequest("PATCH", "/settings", map[string]any{"revision": 1, "changes": endpointChange}, true)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("changing a configured endpoint without a fresh credential returned %d", res.Code)
+	}
+	endpointChange["ldapBindPassword"] = "synthetic-outage-only"
+	res = adminRequest("PATCH", "/settings", map[string]any{"revision": 1, "changes": endpointChange}, true)
 	if res.Code != 200 {
 		t.Fatal("save unavailable endpoint failed")
 	}

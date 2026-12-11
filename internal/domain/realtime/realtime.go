@@ -42,10 +42,11 @@ func (Session) TableName() string { return "participant_sessions" }
 // Identity — идентификационные данные содержат подтверждённые данные о пользователе, сроке действия токена
 // и, при необходимости, данные о продолжительном сеансе аутентификации.
 type Identity struct {
-	UserID        string    `json:"userId"`
-	ExpiresAt     time.Time `json:"expiresAt"`
-	AuthSessionID string    `json:"authSessionId,omitempty"`
-	ClientID      string    `json:"clientId,omitempty"`
+	UserID          string    `json:"userId"`
+	ExpiresAt       time.Time `json:"expiresAt"`
+	AuthSessionID   string    `json:"authSessionId,omitempty"`
+	LegacyTokenHash string    `json:"legacyTokenHash,omitempty"`
+	ClientID        string    `json:"clientId,omitempty"`
 }
 
 // Envelope — это событие WebSocket с указанием версии.  ReplyTo сопоставляет ответ с запросом.

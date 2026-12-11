@@ -1,0 +1,51 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
+package jobs
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	domain "github.com/janickiy/meet-space/internal/domain/jobs"
+)
+
+type emptyQueue struct {
+	domain.Repository
+	polled chan struct{}
+}
+
+func (q *emptyQueue) Claim(context.Context, string, time.Duration) (domain.Job, bool, error) {
+	close(q.polled)
+	return domain.Job{}, false, nil
+}
+
+func TestDrainingRunnerWakesIdleWorkers(t *testing.T) {
+	q := &emptyQueue{polled: make(chan struct{})}
+	r, err := New(q, []Pool{{Kind: "idle", Concurrency: 1, Timeout: time.Second, Handler: Handler{Handle: func(context.Context, domain.Job) error { return nil }}}}, time.Minute, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); r.Run(ctx) }()
+	select {
+	case <-q.polled:
+	case <-time.After(time.Second):
+		t.Fatal("no initial poll")
+	}
+	r.BeginDrain()
+	r.BeginDrain()
+	select {
+	case <-stopped:
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("idle runner is still waiting for its polling tick")
+	}
+}

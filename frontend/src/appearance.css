@@ -110,18 +110,12 @@ select {
     .button-secondary:hover:not(:disabled),
     .button-outline:hover:not(:disabled),
     .emoji-picker-close:hover,
-    .emoji-picker-option:hover,
-    .reaction-buttons button:hover:not(:disabled)
+    .emoji-picker-option:hover
   ) {
   background: var(--primary-soft);
 }
 :root[data-theme="dark"]
-  :is(
-    .reaction-buttons button,
-    .status-finished,
-    .count-badge,
-    .social-placeholder small
-  ) {
+  :is(.status-finished, .count-badge, .social-placeholder small) {
   background: var(--surface-soft);
   color: var(--muted);
 }
@@ -166,7 +160,6 @@ select {
     .field-hint,
     .empty-state p,
     .conference-row-copy p,
-    .participant-name > span,
     .participant-status,
     .invite-code span,
     .info-line,
@@ -196,7 +189,6 @@ select {
 :root[data-theme="dark"]
   :is(
     .account-property,
-    .participant-row,
     .recording-row,
     .conference-media,
     .recording-playback,

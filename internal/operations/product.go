@@ -13,6 +13,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/janickiy/meet-space/internal/domain/directory"
 	"github.com/janickiy/meet-space/internal/domain/jobs"
 )
 
@@ -27,7 +28,7 @@ import (
 //     ли успешное изменение ее условного состояния.
 func productKind(kind string) bool {
 	switch kind {
-	case "auth.email_verification", "auth.password_recovery", "auth.password_changed", "integrations.conference", "integrations.event", "integrations.delivery", "integrations.invitation", "integrations.invitation_reminder", "integrations.calendar":
+	case directory.SyncJobKind, "auth.email_verification", "auth.password_recovery", "auth.password_changed", "integrations.conference", "integrations.event", "integrations.delivery", "integrations.invitation", "integrations.invitation_reminder", "integrations.calendar":
 		return true
 	}
 	return false

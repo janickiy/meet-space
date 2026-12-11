@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/directory"
-	"github.com/janickiy/meet-space/internal/domain/jobs"
 	"github.com/janickiy/meet-space/internal/domain/users"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -92,8 +91,24 @@ func directoryWriteError(err error) error {
 	return err
 }
 
+// BeginLDAPLogin фиксирует текущий снимок и время начала чтения по часам PostgreSQL.
+func (r *DirectoryRepository) BeginLDAPLogin(ctx context.Context) (directory.LoginObservation, error) {
+	var observation directory.LoginObservation
+	result := r.db.WithContext(ctx).Raw("SELECT clock_timestamp() AS started_at, last_snapshot_at FROM ldap_directory_state WHERE singleton").Scan(&observation)
+	if result.Error != nil {
+		return directory.LoginObservation{}, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return directory.LoginObservation{}, directory.ErrUnavailable
+	}
+	return observation, nil
+}
+
 // UpsertLDAP выполняется только после успешной проверки пароля в каталоге.
-func (r *DirectoryRepository) UpsertLDAP(ctx context.Context, entry directory.Entry, revision int64) (users.User, error) {
+func (r *DirectoryRepository) UpsertLDAP(ctx context.Context, entry directory.Entry, revision int64, observation directory.LoginObservation) (users.User, error) {
+	if observation.StartedAt.IsZero() {
+		return users.User{}, apperrors.ErrInvalidInput
+	}
 	entry, err := validateLDAPEntry(entry)
 	if err != nil {
 		return users.User{}, err
@@ -109,12 +124,18 @@ func (r *DirectoryRepository) UpsertLDAP(ctx context.Context, entry directory.En
 		if err := lockLDAPDirectory(tx); err != nil {
 			return err
 		}
-		var now time.Time
-		if err := tx.Raw("SELECT clock_timestamp()").Scan(&now).Error; err != nil {
+		var current bool
+		if err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM ldap_directory_state
+			WHERE singleton AND last_snapshot_at IS NOT DISTINCT FROM ?::timestamptz)
+			AND NOT EXISTS(SELECT 1 FROM ldap_identities
+				WHERE provider_id='ldap' AND external_id=? AND last_seen_at >= ?)`, observation.LastSnapshotAt, entry.ExternalID, observation.StartedAt).Scan(&current).Error; err != nil {
 			return err
 		}
+		if !current {
+			return directory.ErrUnavailable
+		}
 		var writeErr error
-		user, _, _, writeErr = applyLDAPEntry(tx, entry, now, nil)
+		user, _, _, writeErr = applyLDAPEntry(tx, entry, observation.StartedAt, nil)
 		return writeErr
 	})
 	user.LDAPRevision = revision
@@ -202,14 +223,10 @@ func (r *DirectoryRepository) ApplyLDAPSnapshot(ctx context.Context, entries []d
 		if err := lockLDAPSettings(tx, revision); err != nil {
 			return err
 		}
-		if job, ok := directory.SyncLeaseFromContext(ctx); ok {
-			var id string
-			result := tx.Raw("SELECT id FROM background_jobs WHERE id=? AND kind=? AND state='processing' AND lease_token=? AND lease_until>clock_timestamp() FOR UPDATE", job.ID, directory.SyncJobKind, job.LeaseToken).Scan(&id)
-			if result.Error != nil {
-				return result.Error
-			}
-			if id == "" {
-				return jobs.ErrLeaseLost
+		job, queued := directory.SyncLeaseFromContext(ctx)
+		if queued {
+			if err := checkDirectoryJobLease(tx, job); err != nil {
+				return err
 			}
 		}
 		if err := lockLDAPDirectory(tx); err != nil {
@@ -262,17 +279,19 @@ func (r *DirectoryRepository) ApplyLDAPSnapshot(ctx context.Context, entries []d
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		// Даже заблокированная строка задания может потерять аренду по времени.
-		if job, ok := directory.SyncLeaseFromContext(ctx); ok {
-			var valid bool
-			if err := tx.Raw("SELECT EXISTS(SELECT 1 FROM background_jobs WHERE id=? AND kind=? AND state='processing' AND lease_token=? AND lease_until>clock_timestamp())", job.ID, directory.SyncJobKind, job.LeaseToken).Scan(&valid).Error; err != nil {
+		if err := tx.Exec("UPDATE ldap_directory_state SET last_snapshot_at=? WHERE singleton", startedAt).Error; err != nil {
+			return err
+		}
+		if queued {
+			if err := completeDirectorySync(tx, job, out, len(entries), ""); err != nil {
 				return err
 			}
-			if !valid {
-				return jobs.ErrLeaseLost
+			// Даже заблокированная строка задания может потерять аренду по времени.
+			if err := checkDirectoryJobLease(tx, job); err != nil {
+				return err
 			}
 		}
-		return tx.Exec("UPDATE ldap_directory_state SET last_snapshot_at=? WHERE singleton", startedAt).Error
+		return nil
 	})
 	if err != nil {
 		return directory.LDAPApplyResult{}, directoryWriteError(err)

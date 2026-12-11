@@ -130,6 +130,14 @@ export function buildSettingsChanges(
       data.items.map((item) => [item.key, item.value]),
     );
     Object.assign(values, changes);
+    const password = data.items.find((item) => item.key === "smtpPassword");
+    if (
+      password?.configured &&
+      ("smtpHost" in changes || "smtpPort" in changes) &&
+      !changes.smtpPassword
+    )
+      errors.smtpPassword =
+        "Для нового адреса или порта SMTP заново укажите пароль почтового сервера.";
     if (
       values.emailVerificationRequired === true &&
       values.smtpEnabled !== true
@@ -140,7 +148,6 @@ export function buildSettingsChanges(
       for (const key of ["smtpHost", "smtpUsername", "smtpFrom"])
         if (typeof values[key] !== "string" || !values[key].trim())
           errors[key] = "Заполните поле, чтобы включить почту.";
-      const password = data.items.find((item) => item.key === "smtpPassword");
       if (!password?.configured && !changes.smtpPassword)
         errors.smtpPassword = "Введите пароль, чтобы включить почту.";
     }
@@ -183,6 +190,14 @@ export function buildSettingsChanges(
       data.items.map((item) => [item.key, item.value]),
     );
     Object.assign(values, changes);
+    const password = data.items.find((item) => item.key === "ldapBindPassword");
+    if (
+      password?.configured &&
+      "ldapServerURL" in changes &&
+      !changes.ldapBindPassword
+    )
+      errors.ldapBindPassword =
+        "Для нового адреса LDAP заново укажите пароль служебной учётной записи.";
     if (values.ldapEnabled === true) {
       for (const key of [
         "ldapServerURL",
@@ -197,9 +212,6 @@ export function buildSettingsChanges(
         if (typeof values[key] !== "string" || !values[key].trim())
           errors[key] = "Заполните поле, чтобы включить корпоративный вход.";
       }
-      const password = data.items.find(
-        (item) => item.key === "ldapBindPassword",
-      );
       if (!password?.configured && !changes.ldapBindPassword)
         errors.ldapBindPassword = "Укажите пароль служебной учётной записи.";
     }

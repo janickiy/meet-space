@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24 AS build
 ARG TARGETARCH
 ARG GOMAXPROCS
 ARG GOFLAGS
@@ -45,7 +45,7 @@ EXPOSE 8090
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 
-FROM golang:1.26.11-alpine3.23 AS debug
+FROM golang:1.26.12-alpine3.24 AS debug
 
 RUN apk add --no-cache ca-certificates ffmpeg git \
 	&& go install github.com/go-delve/delve/cmd/dlv@latest \

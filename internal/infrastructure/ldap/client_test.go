@@ -23,7 +23,7 @@ import (
 
 func TestLoginFilterEscapesMetacharacters(t *testing.T) {
 	c := directory.Config{UserFilter: "(objectClass=person)", LoginAttribute: "uid"}
-	filter := loginFilter(c, "alice*)(uid=*)")
+	filter := identityFilter(c, c.LoginAttribute, "alice*)(uid=*)", false)
 	if strings.Contains(filter, "(uid=*)") || !strings.Contains(filter, `\2a`) || !strings.Contains(filter, `\28`) || !strings.Contains(filter, `\29`) {
 		t.Fatalf("login escaped incorrectly: %s", filter)
 	}
@@ -166,7 +166,7 @@ func TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership(t *testing.T) 
 		bindErr, errorExpected error
 		searches, binds        int
 	}{
-		{"allowed", []*ldap.Entry{raw}, []*ldap.Entry{raw}, nil, nil, 2, 2},
+		{"allowed", []*ldap.Entry{raw}, []*ldap.Entry{raw}, nil, nil, 3, 3},
 		{"missing", nil, nil, nil, directory.ErrInvalidCredentials, 1, 1},
 		{"duplicate email", []*ldap.Entry{raw, other}, nil, nil, directory.ErrIncompleteScan, 1, 1},
 		{"outside group", []*ldap.Entry{raw}, nil, nil, directory.ErrNotAllowed, 2, 1},
@@ -174,7 +174,7 @@ func TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership(t *testing.T) 
 		{"wrong password", []*ldap.Entry{raw}, []*ldap.Entry{raw}, ldap.NewError(ldap.LDAPResultInvalidCredentials, errors.New("invalid")), directory.ErrInvalidCredentials, 2, 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			conn := &emailConnectionProbe{results: []*ldap.SearchResult{{Entries: test.first}, {Entries: test.allowed}}, userBindErr: test.bindErr}
+			conn := &emailConnectionProbe{results: []*ldap.SearchResult{{Entries: test.first}, {Entries: test.allowed}, {Entries: test.allowed}}, userBindErr: test.bindErr}
 			entry, err := authenticateConnection(conn, cfg, cfg.EmailAttribute, "employee@example.test", "password")
 			if !errors.Is(err, test.errorExpected) || len(conn.requests) != test.searches || len(conn.binds) != test.binds {
 				t.Fatalf("err=%v searches=%d binds=%d", err, len(conn.requests), len(conn.binds))
@@ -186,7 +186,7 @@ func TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership(t *testing.T) 
 				if request.SizeLimit != 2 || !strings.Contains(request.Filter, "(mail=employee@example.test)") || strings.Contains(request.Filter, "(uid=") {
 					t.Fatalf("wrong email lookup: %s", request.Filter)
 				}
-				if i == 1 && !strings.Contains(request.Filter, "(memberOf=cn=allowed,ou=groups,dc=example,dc=test)") {
+				if i >= 1 && !strings.Contains(request.Filter, "(memberOf=cn=allowed,ou=groups,dc=example,dc=test)") {
 					t.Fatal("email lookup skipped configured group restriction")
 				}
 			}
@@ -202,5 +202,42 @@ func TestEmailFilterEscapesMetacharacters(t *testing.T) {
 	}
 	if _, err := ldap.CompileFilter(filter); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestParseEntryRequiresOneImmutableID(t *testing.T) {
+	cfg := directory.Config{Mode: directory.ModeGeneric, IDAttribute: "employeeNumber", LoginAttribute: "uid", EmailAttribute: "mail", NameAttribute: "cn"}
+	raw := ldap.NewEntry("uid=employee,ou=people,dc=example,dc=test", map[string][]string{
+		"employeeNumber": {"100", "101"}, "uid": {"employee"}, "mail": {"employee@example.test"}, "cn": {"Employee"},
+	})
+	if _, err := parseEntry(cfg, raw); !errors.Is(err, directory.ErrIncompleteScan) {
+		t.Fatalf("ambiguous identifier must stop identity mapping: %v", err)
+	}
+}
+
+func TestDirectoryMembershipAndCredentialProofUseOneIdentity(t *testing.T) {
+	cfg := directory.Config{Mode: directory.ModeGeneric, IDAttribute: "entryUUID", LoginAttribute: "uid", EmailAttribute: "mail", NameAttribute: "cn", UsersDN: "ou=people,dc=example,dc=test", GroupMembershipAttribute: "memberOf", GroupDN: "cn=members,dc=example,dc=test", UserFilter: "(objectClass=person)"}
+	entry := func(id string) *ldap.Entry {
+		return ldap.NewEntry("uid=employee,"+cfg.UsersDN, map[string][]string{
+			"entryUUID": {id}, "uid": {"employee"}, "mail": {"employee@example.test"}, "cn": {"Employee"},
+		})
+	}
+	first := entry("123e4567-e89b-12d3-a456-426614174000")
+	replacement := entry("123e4567-e89b-12d3-a456-426614174001")
+	for _, test := range []struct {
+		name                  string
+		membership, confirmed *ldap.Entry
+	}{
+		{"membership identity changed", replacement, replacement},
+		{"directory identity changed during password verification", first, replacement},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			conn := &emailConnectionProbe{results: []*ldap.SearchResult{
+				{Entries: []*ldap.Entry{first}}, {Entries: []*ldap.Entry{test.membership}}, {Entries: []*ldap.Entry{test.confirmed}},
+			}}
+			if _, err := authenticateConnection(conn, cfg, cfg.EmailAttribute, "employee@example.test", "synthetic-password"); err == nil {
+				t.Fatal("identity proof must refer to the current directory record")
+			}
+		})
 	}
 }

@@ -26,15 +26,25 @@ import (
 //   - id: Идентификатор ресурса, к которому обращается данная операция.
 //   - verifiedHash: Ранее проверенный хэш пароля, используемый для защиты от
 //     несанкционированного удаления учетной записи.
+//   - expectedAuthVersion: версия доступа к аккаунту до проверки пароля.
 //
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *UserRepository) DeleteAccount(ctx context.Context, id, verifiedHash string) error {
+func (r *UserRepository) DeleteAccount(ctx context.Context, id, verifiedHash string, expectedAuthVersion int64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := requireLocalAuthentication(tx); err != nil {
+			return err
+		}
 		var user users.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND deleted_at IS NULL AND guest_conference_id IS NULL", id).Take(&user).Error; err != nil {
 			return mapNotFound(err)
+		}
+		if user.AccessBlocked() {
+			return apperrors.ErrAccountBlocked
+		}
+		if user.AuthVersion != expectedAuthVersion {
+			return apperrors.ErrUnauthorized
 		}
 		if user.IsLDAP() || user.PasswordHash != verifiedHash {
 			return apperrors.ErrConflict

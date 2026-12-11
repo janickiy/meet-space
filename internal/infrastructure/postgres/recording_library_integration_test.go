@@ -14,7 +14,9 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/conferences"
 	"github.com/janickiy/meet-space/internal/domain/records"
+	"github.com/janickiy/meet-space/internal/domain/settings"
 	"github.com/janickiy/meet-space/internal/domain/users"
+	settingsusecase "github.com/janickiy/meet-space/internal/usecase/settings"
 	postgresdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -306,4 +308,14 @@ func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T
 	if err != nil || len(legacy) != 1 || legacy[0].ID != inProgress.ID {
 		t.Fatalf("default listing must still show ongoing recordings: %+v %v", legacy, err)
 	}
+
+	// Политика хранения и список записей используют один и тот же пул.
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	defaults := settings.Values{AttachmentMaxBytes: 10 << 20, MediaMaxPeers: 10, MediaMaxRooms: 100, RecordingRetentionDays: 7, SMTPPort: 465, SMTPTLSMode: "tls"}
+	repo.WithSettings(settingsusecase.NewService(NewSettingsRepository(db), defaults, "", nil))
+	assertPage(records.PlayablePageQuery{Limit: 2}, 4, secondTie.ID, firstTie.ID)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/records"
 	"github.com/janickiy/meet-space/internal/domain/settings"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // RecordRepository сохраняет задания записи и связанные с ними артефакты через GORM.
@@ -370,43 +371,37 @@ func upsertRecordFile(tx *gorm.DB, file *records.RecordFile) error {
 	return tx.Create(file).Error
 }
 
-// upsertRecordSegment вставляет или обновляет метаданные сегмента, используя его стабильный
-// идентификатор записи.
-//
-// @Parameters:
-//   - tx: Текущая транзакция в базе данных.
-//   - segment: Метаданные записанного медиасегмента.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func upsertRecordSegment(tx *gorm.DB, segment *records.RecordSegment) error {
-	if segment.RecordID == 0 {
-		return fmt.Errorf("recordID is required for segment %d", segment.SeqNo)
+// upsertRecordSegments сохраняет метаданные ограниченными пакетами под блокировкой записи.
+func upsertRecordSegments(tx *gorm.DB, recordID int64, segments []records.RecordSegment) error {
+	const batchSize = 256
+	conflict := clause.OnConflict{
+		Columns: []clause.Column{{Name: "record_id"}, {Name: "seq_no"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"status", "local_path", "object_key", "file_name", "mime_type",
+			"started_at", "ended_at", "duration_ms", "size_bytes", "checksum_sha256",
+		}),
 	}
-	var existing records.RecordSegment
-	result := tx.Where("record_id = ? AND seq_no = ?", segment.RecordID, segment.SeqNo).Limit(1).Find(&existing)
-	if result.Error != nil {
-		return result.Error
+	for len(segments) > 0 {
+		limit := min(batchSize, len(segments))
+		numbers := make(map[int]bool, limit)
+		size := 0
+		for size < limit {
+			segment := &segments[size]
+			if numbers[segment.SeqNo] {
+				// PostgreSQL обновляет каждую конфликтующую строку лишь раз за оператор.
+				break
+			}
+			numbers[segment.SeqNo] = true
+			segment.RecordID = recordID
+			size++
+		}
+		batch := segments[:size]
+		if err := tx.Clauses(conflict).Create(&batch).Error; err != nil {
+			return err
+		}
+		segments = segments[size:]
 	}
-	if result.RowsAffected > 0 {
-		return tx.Model(&records.RecordSegment{}).
-			Where("record_id = ? AND seq_no = ?", segment.RecordID, segment.SeqNo).
-			Updates(map[string]any{
-				"status":          segment.Status,
-				"local_path":      segment.LocalPath,
-				"object_key":      segment.ObjectKey,
-				"file_name":       segment.FileName,
-				"mime_type":       segment.MimeType,
-				"started_at":      segment.StartedAt,
-				"ended_at":        segment.EndedAt,
-				"duration_ms":     segment.DurationMS,
-				"size_bytes":      segment.SizeBytes,
-				"checksum_sha256": segment.ChecksumSHA256,
-			}).Error
-	}
-
-	return tx.Create(segment).Error
+	return nil
 }
 
 // WithSettings installs the shared retention policy reader before serving requests.

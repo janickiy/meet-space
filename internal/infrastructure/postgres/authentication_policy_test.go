@@ -153,6 +153,15 @@ func TestAuthenticationModeGuardsLocalRegistrationAndRecoveryTransactions(t *tes
 // Одновременный выход по старому JWT и смена режима раньше брали legacy/SID
 // в обратном порядке. Удерживаем SID, чтобы воспроизвести конфликт без случайных задержек.
 func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
+	testRevocationAndLegacyLogout(t, false)
+}
+
+func TestAccountBlockAndLegacyLogoutDoNotDeadlock(t *testing.T) {
+	testRevocationAndLegacyLogout(t, true)
+}
+
+func testRevocationAndLegacyLogout(t *testing.T, blockUser bool) {
+	t.Helper()
 	db, _, baseCtx, actor, _ := settingsFixture(t)
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -194,6 +203,10 @@ func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 				return err
 			}
 			savePID <- pid
+			if blockUser {
+				_, err := NewAdminRepository(conn).SetUserStatus(ctx, user.ID, "blocked", actor)
+				return err
+			}
 			_, err := NewSettingsRepository(conn).Save(ctx, settings.SaveInput{ExpectedRevision: 0, Overrides: json.RawMessage(`{"ldapEnabled":true}`), Fields: []string{"ldapEnabled"}}, actor)
 			return err
 		})
@@ -202,7 +215,7 @@ func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 	select {
 	case pid = <-savePID:
 	case err := <-saveDone:
-		t.Fatalf("settings save failed before obtaining connection: %v", err)
+		t.Fatalf("revocation failed before obtaining connection: %v", err)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
@@ -217,7 +230,7 @@ func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 				return err
 			}
 			logoutPID <- pid
-			return NewAuthSessionRepository(conn).RevokeLegacy(ctx, legacyHash, user.ID)
+			return NewAuthSessionRepository(conn).RevokeLegacy(ctx, legacyHash, user.ID, time.Now().Add(time.Hour))
 		})
 	}()
 	select {
@@ -234,7 +247,7 @@ func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 	for _, result := range []struct {
 		name string
 		done <-chan error
-	}{{"mode switch", saveDone}, {"legacy logout", logoutDone}} {
+	}{{"revocation", saveDone}, {"legacy logout", logoutDone}} {
 		select {
 		case err := <-result.done:
 			if err != nil {

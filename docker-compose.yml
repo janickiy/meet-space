@@ -10,7 +10,9 @@ x-rabbitmq-client: &rabbitmq-client
 services:
   api:
     image: go-recorder_api
+    logging: {driver: local}
     restart: unless-stopped
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: dockers/api/Dockerfile
@@ -49,6 +51,7 @@ services:
 
   product-worker:
     image: go-recorder-product-worker:local
+    logging: {driver: local}
     restart: unless-stopped
     init: true
     build: {context: ., dockerfile: dockers/product-worker/Dockerfile, target: runtime}
@@ -68,6 +71,7 @@ services:
 
   frontend:
     image: go-recorder-frontend:local
+    logging: {driver: local}
     restart: unless-stopped
     build:
       context: ./frontend
@@ -89,6 +93,7 @@ services:
   https:
     image: go-recorder-proxy:local
     build: {context: ., dockerfile: dockers/production/Dockerfile, target: runtime}
+    logging: {driver: local}
     restart: unless-stopped
     environment:
       ADMIN_ENABLED: "${ADMIN_ENABLED:-false}"
@@ -107,6 +112,7 @@ services:
       - app-network
 
   api-debug:
+    logging: {driver: local}
     profiles:
       - debug
     build:
@@ -145,7 +151,9 @@ services:
 
   media-worker:
     image: go-recorder-media-worker:local
+    logging: {driver: local}
     restart: unless-stopped
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: dockers/media-worker/Dockerfile
@@ -162,6 +170,8 @@ services:
       MEDIA_UDP_MAX_PORT: "0"
       MEDIA_NAT_IPS: "${MEDIA_NAT_IPS:-127.0.0.1}"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     # Внутренний HTTP недоступен с хоста и из сети шлюза.
@@ -171,7 +181,7 @@ services:
       - "${MEDIA_UDP_PORT:-50010}:${MEDIA_UDP_PORT:-50010}/udp"
       - "${MEDIA_TCP_PORT:-50010}:${MEDIA_TCP_PORT:-50010}/tcp"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8091/healthz"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8091/health/ready"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -180,7 +190,9 @@ services:
 
   record-worker:
     image: go-recorder-record-worker:local
+    logging: {driver: local}
     restart: unless-stopped
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: dockers/record-worker/Dockerfile
@@ -198,7 +210,7 @@ services:
       rabbitmq:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${WORKER_HOST_PORT:-8090}:8090"
+      - "127.0.0.1:${WORKER_HOST_PORT:-8090}:${WORKER_PORT:-8090}"
     volumes:
       - ./dockers/storage/data:/storage
     networks:
@@ -208,6 +220,7 @@ services:
           - record-worker
 
   record-worker-debug:
+    logging: {driver: local}
     profiles:
       - debug
     build:
@@ -227,7 +240,7 @@ services:
       rabbitmq:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${WORKER_HOST_PORT:-8090}:8090"
+      - "127.0.0.1:${WORKER_HOST_PORT:-8090}:${WORKER_PORT:-8090}"
       - "127.0.0.1:${DLV_WORKER_PORT:-2346}:2346"
     volumes:
       - ./dockers/storage/data:/storage
@@ -243,6 +256,7 @@ services:
   rabbitmq:
     image: rabbitmq:4.2.9-management
     hostname: rabbitmq
+    logging: {driver: local}
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBIT_MQ_USER:-go_recorder}
@@ -263,10 +277,9 @@ services:
       - app-network
 
   postgres:
+    logging: {driver: local}
     restart: unless-stopped
     image: postgres:16-alpine
-    env_file:
-      - .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-go_recorder}
       POSTGRES_USER: ${POSTGRES_USER:-go_recorder}
@@ -276,7 +289,7 @@ services:
     volumes:
       - ./dockers/postgres/data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-go_recorder} -d ${POSTGRES_DB:-go_recorder}"]
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -284,15 +297,18 @@ services:
       - app-network
 
   redis:
+    logging: {driver: local}
     restart: unless-stopped
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    command: [/bin/sh, -ec, 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes']
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
     volumes:
       - ./dockers/redis/data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -300,17 +316,18 @@ services:
       - app-network
 
   minio:
+    logging: {driver: local}
     restart: unless-stopped
     image: go-recorder-minio:local
     build:
       context: .
       dockerfile: dockers/minio/Dockerfile
     command: server /data --console-address ":9001"
-    env_file:
-      - .env
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-go_recorder}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-go_recorder_pass}
+      MINIO_BROWSER_REDIRECT_URL: ${MINIO_BROWSER_REDIRECT_URL:-}
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:-}
     ports:
       - "127.0.0.1:${MINIO_PORT_HOST:-9000}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_PORT_HOST:-9001}:9001"

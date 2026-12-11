@@ -18,18 +18,14 @@ import (
 // прерывая локальные публикации и аудио, а также не выделяя новых получателей.
 //
 // @Parameters:
-//   - raw: Недоверенное сериализованное значение для декодирования или проверки.
+//   - description: Разобранное описание сеанса.
 //
 // @returns:
 //   - result1: Указывает, выполняется ли задокументированное условие операции и произошло
 //     ли успешное изменение ее условного состояния.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func receiveVideoPreference(raw string) (bool, error) {
-	var description sdp.SessionDescription
-	if err := description.UnmarshalString(raw); err != nil {
-		return false, media.ErrInvalid
-	}
+func receiveVideoPreference(description *sdp.SessionDescription) (bool, error) {
 	enabled, seen := true, false
 	for _, attr := range description.Attributes {
 		if attr.Key != "x-meet-receive-video" {

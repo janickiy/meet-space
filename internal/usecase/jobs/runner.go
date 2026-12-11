@@ -26,6 +26,8 @@ import (
 type Handler struct {
 	Handle func(context.Context, domain.Job) error
 	Fail   func(context.Context, domain.Job, string) error
+	// После исчерпания попыток разрешено только чтение ранее сохранённого результата.
+	RecoverExhausted func(context.Context, domain.Job) error
 }
 
 // Pool — пул резервирует независимые параллельные процессы и время ожидания для одной фиксированной
@@ -43,7 +45,7 @@ type Pool struct {
 // отдельного таймера для каждой конференции.
 type Runner struct {
 	drainMu  sync.Mutex
-	draining bool
+	drained  chan struct{}
 	active   int
 	repo     domain.Repository
 	pools    []Pool
@@ -76,11 +78,19 @@ func New(repo domain.Repository, pools []Pool, interval time.Duration, observe f
 		}
 		seen[pool.Kind] = true
 	}
-	return &Runner{repo: repo, pools: pools, interval: interval, observe: observe}, nil
+	return &Runner{drained: make(chan struct{}), repo: repo, pools: pools, interval: interval, observe: observe}, nil
 }
 
 // BeginDrain прекращает принимать новые задачи, пока не завершатся текущие операции.
-func (r *Runner) BeginDrain() { r.drainMu.Lock(); r.draining = true; r.drainMu.Unlock() }
+func (r *Runner) BeginDrain() {
+	r.drainMu.Lock()
+	defer r.drainMu.Unlock()
+	select {
+	case <-r.drained:
+	default:
+		close(r.drained)
+	}
+}
 
 // Active возвращает количество операций, принадлежащих компоненту, которые необходимо завершить
 // до завершения работы.
@@ -114,9 +124,11 @@ func (r *Runner) work(ctx context.Context, pool Pool) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		r.drainMu.Lock()
-		if r.draining {
+		select {
+		case <-r.drained:
 			r.drainMu.Unlock()
 			return
+		default:
 		}
 		r.active++
 		r.drainMu.Unlock()
@@ -139,6 +151,8 @@ func (r *Runner) work(ctx context.Context, pool Pool) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-r.drained:
+			return
 		case <-ticker.C:
 		}
 	}
@@ -156,15 +170,25 @@ func (r *Runner) execute(ctx context.Context, pool Pool, job domain.Job) {
 	if pool.MaxAttempts > 0 && pool.MaxAttempts < job.MaxAttempts {
 		job.MaxAttempts = pool.MaxAttempts
 	}
+	handle := pool.Handler.Handle
+	exhausted := job.Attempts > job.MaxAttempts
+	if exhausted {
+		handle = pool.Handler.RecoverExhausted
+	}
 	var err error
-	if job.Attempts > job.MaxAttempts {
-		err = &domain.Error{Code: "attempts_exhausted"}
+	if handle == nil {
+		err = domain.Error{Code: "attempts_exhausted"}
 	} else {
 		callCtx, cancel := context.WithTimeout(ctx, pool.Timeout)
-		err = callHandler(callCtx, pool.Handler.Handle, job)
+		err = callHandler(callCtx, handle, job)
 		cancel()
 	}
 	state, code, retryable, wait := classify(err)
+	if exhausted && retryable {
+		// Временная ошибка чтения не доказывает, что доставка завершилась неудачно.
+		slog.Error("product job recovery deferred", "event_type", "worker.failed", "kind", pool.Kind, "job_id", job.ID)
+		return
+	}
 	var retryAt *time.Time
 	if retryable && job.Attempts < job.MaxAttempts {
 		delay := Backoff(job.Attempts, wait)

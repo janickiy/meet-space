@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -78,7 +79,9 @@ func (p *PostProcessor) FinalizeComposite(ctx context.Context, recordDir string)
 	if err != nil {
 		return Result{}, err
 	}
-	segments = p.usableSegments(ctx, segments)
+	if err := p.checkSegments(ctx, segments); err != nil {
+		return Result{}, err
+	}
 	if len(segments) == 0 {
 		return Result{}, fmt.Errorf("no non-empty record segments found in %s", recordDir)
 	}
@@ -90,10 +93,7 @@ func (p *PostProcessor) FinalizeComposite(ctx context.Context, recordDir string)
 
 	finalPath := filepath.Join(recordDir, "final.mp4")
 	previewPath := filepath.Join(recordDir, "preview.jpg")
-	if err := p.concatComposite(ctx, listPath, finalPath); err != nil {
-		return Result{}, err
-	}
-	validated, err := p.ValidateOutput(ctx, finalPath, true)
+	validated, err := p.concat(ctx, listPath, finalPath, true)
 	if err != nil {
 		return Result{}, err
 	}
@@ -167,26 +167,36 @@ func (p *PostProcessor) preview(ctx context.Context, finalPath string, previewPa
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (p *PostProcessor) previewAt(ctx context.Context, finalPath string, previewPath string, second string) error {
+	dir, err := os.MkdirTemp(filepath.Dir(previewPath), ".preview-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	staged := filepath.Join(dir, "preview.jpg")
 	runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	args := []string{
 		"-hide_banner",
+		"-nostdin",
 		"-y",
 		"-ss", second,
 		"-i", finalPath,
 		"-frames:v", "1",
 		"-q:v", "2",
-		previewPath,
+		"-update", "1",
+		staged,
 	}
 	output, err := runBounded(runCtx, p.ffmpegPath, args...)
 	if err != nil {
 		return fmt.Errorf("create preview: %w; ffmpeg=%s", err, strings.TrimSpace(string(output)))
 	}
-	if info, err := os.Stat(previewPath); err != nil || info.Size() == 0 {
+	if info, err := os.Stat(staged); err != nil || info.Size() == 0 {
 		return fmt.Errorf("preview frame was not produced at %s seconds", second)
 	}
-
-	return nil
+	if err := runCtx.Err(); err != nil {
+		return err
+	}
+	return os.Rename(staged, previewPath)
 }
 
 // durationFloat определяет продолжительность медиафайла с точностью до долей секунды.
@@ -228,26 +238,18 @@ func (p *PostProcessor) durationFloat(ctx context.Context, path string) (float64
 	return value, nil
 }
 
-// usableSegments фильтрует локальные сегменты записи, оставляя только те, которые можно
-// использовать для финального вывода медиаданных.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - segments: Упорядоченные сегменты медиаданных.
-//
-// @returns:
-//   - result1: Собранные строковые значения.
-func (p *PostProcessor) usableSegments(ctx context.Context, segments []string) []string {
-	result := make([]string, 0, len(segments))
+// checkSegments проверяет каждый завершённый сегмент перед сборкой итогового файла.
+func (p *PostProcessor) checkSegments(ctx context.Context, segments []string) error {
 	for _, segment := range segments {
 		duration, err := p.durationFloat(ctx, segment)
-		if err != nil || duration <= 0 {
-			continue
+		if err != nil {
+			return fmt.Errorf("probe segment %s: %w", filepath.Base(segment), err)
 		}
-		result = append(result, segment)
+		if duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
+			return fmt.Errorf("invalid duration for segment %s", filepath.Base(segment))
+		}
 	}
-
-	return result
+	return nil
 }
 
 // findSegments находит локальные файлы сегментов, относящиеся к запрошенной записи.
@@ -260,6 +262,13 @@ func (p *PostProcessor) usableSegments(ctx context.Context, segments []string) [
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func findSegments(recordDir string) ([]string, error) {
+	dir, err := os.Lstat(recordDir)
+	if err != nil {
+		return nil, err
+	}
+	if !dir.IsDir() {
+		return nil, fmt.Errorf("invalid recording directory %s", filepath.Base(recordDir))
+	}
 	matches, err := filepath.Glob(filepath.Join(recordDir, "segment_*.*"))
 	if err != nil {
 		return nil, fmt.Errorf("glob segments: %w", err)
@@ -271,12 +280,12 @@ func findSegments(recordDir string) ([]string, error) {
 		if strings.Contains(filepath.Base(path), ".partial") {
 			continue
 		}
-		info, err := os.Stat(path)
+		info, err := os.Lstat(path)
 		if err != nil {
 			return nil, fmt.Errorf("stat segment %s: %w", path, err)
 		}
-		if info.IsDir() || info.Size() == 0 {
-			continue
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return nil, fmt.Errorf("invalid completed segment %s", filepath.Base(path))
 		}
 		segments = append(segments, path)
 	}
@@ -352,7 +361,7 @@ func writeConcatList(path string, segments []string) error {
 	var b strings.Builder
 	for _, segment := range segments {
 		b.WriteString("file '")
-		b.WriteString(strings.ReplaceAll(segment, "'", "'\\''"))
+		b.WriteString(strings.ReplaceAll(filepath.Base(segment), "'", "'\\''"))
 		b.WriteString("'\n")
 	}
 

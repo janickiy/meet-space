@@ -67,8 +67,22 @@ func (b *NotificationBus) Publish(ctx context.Context, userID string, event doma
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (b *NotificationBus) Subscribe(ctx context.Context, userID string) (*goredis.PubSub, error) {
-	sub := b.client.Subscribe(ctx, b.prefix+userID)
-	if _, err := sub.Receive(ctx); err != nil {
+	return subscribe(ctx, b.client, b.prefix+userID)
+}
+
+// Отмена запроса во время ожидания подтверждения должна прервать чтение из сокета.
+// После успешного подключения временем жизни подписки управляет её владелец.
+func subscribe(ctx context.Context, client *goredis.Client, channel string) (*goredis.PubSub, error) {
+	sub := client.Subscribe(ctx)
+	stop := context.AfterFunc(ctx, func() { _ = sub.Close() })
+	err := sub.Subscribe(ctx, channel)
+	if err == nil {
+		_, err = sub.Receive(ctx)
+	}
+	if !stop() || ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err != nil {
 		_ = sub.Close()
 		return nil, err
 	}

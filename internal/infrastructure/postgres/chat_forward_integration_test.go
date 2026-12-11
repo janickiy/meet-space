@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/chat"
+	"github.com/janickiy/meet-space/internal/domain/notifications"
 	"github.com/janickiy/meet-space/internal/domain/personal"
 	"github.com/janickiy/meet-space/internal/domain/users"
 	chatusecase "github.com/janickiy/meet-space/internal/usecase/chat"
@@ -139,6 +140,11 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	if _, _, err = svc.Forward(ctx, author, target.ID, request); !errors.Is(err, apperrors.ErrForbidden) {
 		t.Fatal("target access not enforced", err)
 	}
+	// Новая пересылка возвращает скрытый чат в список получателя, как и обычное сообщение.
+	send(owner, target.ID, "before hiding")
+	if _, err = personalRepo.HideDirectConversation(ctx, receiver, target.ID); err != nil {
+		t.Fatal(err)
+	}
 	forwarded, created, err := svc.Forward(ctx, owner, target.ID, request)
 	if err != nil || !created || len(forwarded) != 2 {
 		t.Fatalf("forward: created=%v messages=%d err=%v", created, len(forwarded), err)
@@ -181,6 +187,17 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	replayed, created, err := svc.Forward(ctx, owner, target.ID, request)
 	if err != nil || created || replayed[0].ID != forwarded[0].ID {
 		t.Fatal("retry after source deletion failed", err)
+	}
+	page, err := NewNotificationRepository(db).List(ctx, receiver, notifications.ListQuery{Limit: 10})
+	if err != nil || page.UnreadCount != 2 || len(page.Items) != 2 {
+		t.Fatalf("notifications after forwarding to hidden chat and retry: unread=%d items=%d err=%v", page.UnreadCount, len(page.Items), err)
+	}
+	seen := map[string]bool{}
+	for _, item := range page.Items {
+		seen[item.Payload.MessageID] = true
+	}
+	if !seen[forwarded[0].ID] || !seen[forwarded[1].ID] {
+		t.Fatal("notifications must refer only to the new forwarded messages")
 	}
 	changed := request
 	changed.MessageIDs = []string{first.ID}

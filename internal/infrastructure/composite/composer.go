@@ -11,20 +11,18 @@ package composite
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/janickiy/meet-space/internal/operations"
-
 	"github.com/janickiy/meet-space/internal/domain/media"
+	"github.com/janickiy/meet-space/internal/infrastructure/ffmpeg"
 )
 
 // Source описывает один надежный источник медиаданных, используемый при компоновке.
@@ -106,15 +104,27 @@ func (c *Composer) Compose(ctx context.Context, dir string, chunk Chunk) error {
 		return ctx.Err()
 	}
 	output := filepath.Join(dir, fmt.Sprintf("segment_%06d.mp4", chunk.Index))
-	if info, err := os.Stat(output); err == nil && info.Size() > 1024 {
+	info, err := regularFileInfo(output)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && info.Size() > 1024 {
 		return nil
 	}
-	args, err := c.Arguments(dir, chunk, output+".partial.mp4")
+	partial := output + ".partial.mp4"
+	if _, err := regularFileInfo(partial); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	args, err := c.Arguments(dir, chunk, partial)
 	if err != nil {
 		return err
 	}
 	for _, source := range chunk.Sources {
-		file, err := os.OpenFile(filepath.Join(dir, "sources", source.File), os.O_RDWR, 0)
+		path := filepath.Join(dir, "sources", source.File)
+		if _, err := regularFileInfo(path); err != nil {
+			return err
+		}
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
 		if err != nil {
 			return err
 		}
@@ -129,18 +139,11 @@ func (c *Composer) Compose(ctx context.Context, dir string, chunk Chunk) error {
 	}
 	workCtx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(workCtx, c.FFmpegPath, args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 3 * time.Second
-	operations.FFmpegActive(1)
-	defer operations.FFmpegActive(-1)
 	var stderr boundedLog
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		operations.Event("ffmpeg_failed")
+	if err := ffmpeg.RunCommand(workCtx, c.FFmpegPath, args, nil, &stderr); err != nil {
 		return fmt.Errorf("compose segment %d: %w: %s", chunk.Index, err, stderr.String())
 	}
-	if err := os.Rename(output+".partial.mp4", output); err != nil {
+	if err := os.Rename(partial, output); err != nil {
 		return err
 	}
 	return nil
@@ -162,6 +165,11 @@ func (c *Composer) Arguments(dir string, chunk Chunk, output string) ([]string, 
 	if chunk.Duration <= 0 || chunk.Duration > 31 {
 		return nil, fmt.Errorf("invalid composite chunk duration")
 	}
+	for _, source := range chunk.Sources {
+		if !validSourceName(source.File) {
+			return nil, fmt.Errorf("invalid source file")
+		}
+	}
 	if chunk.Mode == "audio_only" || chunk.Mode == "individual_tracks" {
 		return c.audioArguments(dir, chunk, output)
 	}
@@ -169,9 +177,6 @@ func (c *Composer) Arguments(dir string, chunk Chunk, output string) ([]string, 
 	tracks := make([]media.Track, 0, len(chunk.Sources))
 	index := make(map[string]int, len(chunk.Sources))
 	for i, source := range chunk.Sources {
-		if filepath.Base(source.File) != source.File || source.File == "." {
-			return nil, fmt.Errorf("invalid source file")
-		}
 		// Браузеры могут изменять размеры VP8 в процессе работы.  При повторной инициализации
 		// всего графа фильтров сбрасываются временные метки и состояние наложения, особенно в
 		// FFmpeg 6, что может привести к скрытию исправной камеры.  Фильтр масштабирования
@@ -233,12 +238,8 @@ func (c *Composer) Recover(ctx context.Context, dir string) error {
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
-		data, err := os.ReadFile(path)
+		chunk, err := readChunk(path, 0)
 		if err != nil {
-			return err
-		}
-		var chunk Chunk
-		if err := json.Unmarshal(data, &chunk); err != nil {
 			return err
 		}
 		if err := c.Compose(ctx, dir, chunk); err != nil {
@@ -246,6 +247,52 @@ func (c *Composer) Recover(ctx context.Context, dir string) error {
 		}
 	}
 	return nil
+}
+
+func validSourceName(name string) bool {
+	return filepath.IsLocal(name) && filepath.Base(name) == name && name != "." && !strings.Contains(name, ".partial")
+}
+
+// Манифесты и сегменты лежат непосредственно в приватном каталоге записи,
+// а исходные дорожки — в его обычном подкаталоге sources.
+func regularFileInfo(path string) (os.FileInfo, error) {
+	dir, err := os.Lstat(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	if !dir.IsDir() {
+		return nil, fmt.Errorf("invalid recording directory %s", filepath.Base(filepath.Dir(path)))
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("invalid recording file %s", filepath.Base(path))
+	}
+	return info, nil
+}
+
+func readChunk(path string, maximum int64) (Chunk, error) {
+	var chunk Chunk
+	info, err := regularFileInfo(path)
+	if err != nil {
+		return chunk, err
+	}
+	if maximum > 0 && info.Size() > maximum {
+		return chunk, fmt.Errorf("chunk metadata limit")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return chunk, err
+	}
+	if err := json.Unmarshal(raw, &chunk); err != nil {
+		return chunk, err
+	}
+	if chunk.Index < 0 || filepath.Base(path) != fmt.Sprintf("chunk_%06d.json", chunk.Index) {
+		return chunk, fmt.Errorf("invalid chunk manifest name")
+	}
+	return chunk, nil
 }
 
 // boundedLog сохраняет ограниченную диагностику процесса без неограниченного роста потребления

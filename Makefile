@@ -1,5 +1,5 @@
 DOCKER_COMPOSE ?= docker compose
-GO_IMAGE ?= golang:1.26.11-alpine3.23
+GO_IMAGE ?= golang:1.26.12-alpine3.24
 APP_NETWORK ?= go-recorder_app-network
 
 .PHONY: serve api record-worker media-worker product-worker migrate doctor up restart migrate-up debug-api debug-record-worker debug-both debug-stop docker-build docker-up docker-down docker-restart

@@ -74,6 +74,48 @@ func (s *attachmentPolicyStorage) AttachmentDownloadURL(context.Context, string,
 	return "https://example.invalid/signed", nil
 }
 
+type failedForwardUpload struct {
+	Repository
+	attachment                     domain.Attachment
+	token, abortedID, abortedToken string
+}
+
+func (r *failedForwardUpload) InitAttachment(context.Context, string, string, domain.InitRequest) (domain.Attachment, bool, error) {
+	return r.attachment, true, nil
+}
+
+func (r *failedForwardUpload) ClaimUpload(_ context.Context, _, _, _, token string) (domain.Attachment, error) {
+	r.token = token
+	return r.attachment, nil
+}
+
+func (r *failedForwardUpload) CompleteUpload(context.Context, string, string, string, string, string) (domain.Attachment, error) {
+	return domain.Attachment{}, context.DeadlineExceeded
+}
+
+func (r *failedForwardUpload) AbortUpload(_ context.Context, id, token string) error {
+	r.abortedID, r.abortedToken = id, token
+	return nil
+}
+
+type forwardCopyStorage struct{ Storage }
+
+func (forwardCopyStorage) CopyAttachment(context.Context, string, string) error { return nil }
+
+func TestForwardReleasesClaimOnUploadCommitFailure(t *testing.T) {
+	dest := domain.Attachment{ID: uuid.NewString(), Status: "pending"}
+	repo := &failedForwardUpload{attachment: dest}
+	svc := &Service{repo: repo, storage: forwardCopyStorage{}}
+	source := domain.Attachment{ID: uuid.NewString(), Filename: "notes.txt", MimeType: "text/plain", Size: 5}
+	_, err := svc.copyForwardAttachment(context.Background(), "user", "target", uuid.NewString(), source)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("expected upload commit error", err)
+	}
+	if repo.abortedID != dest.ID || repo.token == "" || repo.abortedToken != repo.token {
+		t.Fatalf("failed to release original upload claim: got id=%q, want %q", repo.abortedID, dest.ID)
+	}
+}
+
 func TestLiveAttachmentPolicyMetadataBodyAndExistingDownload(t *testing.T) {
 	ctx := context.Background()
 	policy := &attachmentSettings{limit: 20 << 20}

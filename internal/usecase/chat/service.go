@@ -641,20 +641,7 @@ func (s *Service) InitAttachment(ctx context.Context, user, conference string, r
 	return s.repo.InitAttachment(ctx, user, conference, request)
 }
 
-// ValidateContent проверяет байты, размер, дайджест и фактический формат медиафайла во
-// вложении, не полагаясь на заявленные метаданные.
-//
-// @Parameters:
-//   - data: Входные байты или структурированная полезная информация о событии.
-//   - attachment: Идентификатор личного вложения или метаданные, в зависимости от его типа.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func ValidateContent(data []byte, attachment domain.Attachment) error {
-	return validateContentLimit(data, attachment, domain.MaxAttachmentBytes)
-}
-
+// validateContentLimit сверяет размер и содержимое файла с лимитом и метаданными вложения.
 func validateContentLimit(data []byte, attachment domain.Attachment, limit int64) error {
 	if int64(len(data)) != attachment.Size || len(data) == 0 || int64(len(data)) > limit {
 		return apperrors.New(apperrors.ErrInvalidInput, "uploaded size differs from the declared attachment size")

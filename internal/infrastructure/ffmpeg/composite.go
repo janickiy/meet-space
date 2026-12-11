@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -31,24 +32,42 @@ type OutputValidation struct {
 	Size          int64   `json:"size"`
 }
 
-// concatComposite объединяет проверенные составные фрагменты в итоговый медиаконтент.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - listPath: Путь к проверенному входному списку FFmpeg для объединения.
-//   - finalPath: Путь к итоговому сгенерированному медиаконтенту.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (p *PostProcessor) concatComposite(ctx context.Context, listPath, finalPath string) error {
-	runCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
-	output, err := runBounded(runCtx, p.ffmpegPath, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", listPath, "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-movflags", "+faststart", finalPath)
+// concat публикует объединённые сегменты после проверки ошибок FFmpeg и контейнера.
+func (p *PostProcessor) concat(ctx context.Context, listPath, finalPath string, includeVideo bool) (OutputValidation, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(finalPath), ".concat-*")
 	if err != nil {
-		return fmt.Errorf("concat composite: %w: %s", err, output)
+		return OutputValidation{}, err
 	}
-	return nil
+	defer os.RemoveAll(dir)
+	staged := filepath.Join(dir, "final.mp4")
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", listPath}
+	if includeVideo {
+		args = append(args, "-map", "0:v:0")
+	}
+	args = append(args, "-map", "0:a:0", "-c", "copy", "-movflags", "+faststart", staged)
+	runCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	var stderr logTail
+	err = RunCommand(runCtx, p.ffmpegPath, args, nil, &stderr)
+	cancel()
+	if err != nil {
+		return OutputValidation{}, fmt.Errorf("concat recording: %w: %s", err, stderr.String())
+	}
+	// FFmpeg может вернуть код 0 после ошибки чтения части сегмента. При
+	// loglevel=error вывод содержит ошибки, а предупреждения о DTS исключены.
+	if diagnostic := strings.TrimSpace(stderr.String()); diagnostic != "" {
+		return OutputValidation{}, fmt.Errorf("concat recording reported an error: %s", diagnostic)
+	}
+	validated, err := p.validateOutput(ctx, staged, true, includeVideo)
+	if err != nil {
+		return OutputValidation{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return OutputValidation{}, err
+	}
+	if err := os.Rename(staged, finalPath); err != nil {
+		return OutputValidation{}, fmt.Errorf("publish finalized recording: %w", err)
+	}
+	return validated, nil
 }
 
 // ValidateOutput проверяет, что сгенерированный медиаконтент не пуст и его можно

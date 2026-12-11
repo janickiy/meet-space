@@ -92,10 +92,12 @@ func (s *Service) copyForwardAttachment(ctx context.Context, user, target, batch
 		if err = storage.CopyAttachment(ctx, source.ObjectKey, a.ObjectKey); err != nil {
 			return result, apperrors.ErrUnavailable
 		}
-		a, err = s.repo.CompleteUpload(ctx, user, target, a.ID, token, source.Checksum)
+		// При ошибке репозиторий может вернуть пустое вложение. Сохраняем ID для AbortUpload.
+		completed, err := s.repo.CompleteUpload(ctx, user, target, a.ID, token, source.Checksum)
 		if err != nil {
 			return result, err
 		}
+		a = completed
 	}
 	if a.Checksum != source.Checksum {
 		return result, apperrors.ErrConflict

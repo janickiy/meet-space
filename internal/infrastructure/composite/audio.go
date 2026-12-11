@@ -35,9 +35,6 @@ func (c *Composer) audioArguments(dir string, chunk Chunk, output string) ([]str
 		if source.Track.Kind != media.KindAudio {
 			continue
 		}
-		if filepath.Base(source.File) != source.File || source.File == "." {
-			return nil, fmt.Errorf("invalid audio source")
-		}
 		args = append(args, "-threads", "1", "-i", filepath.Join(dir, "sources", source.File))
 		sources = append(sources, source)
 	}

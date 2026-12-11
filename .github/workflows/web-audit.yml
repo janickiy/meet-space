@@ -16,7 +16,7 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-24.04
-    container: golang:1.26.11-bookworm
+    container: golang:1.26.12-bookworm
     timeout-minutes: 20
     env:
       GOTOOLCHAIN: local
@@ -75,7 +75,7 @@ jobs:
           persist-credentials: false
       - name: Check service inventory and safe recorder migration
         run: python3 -I -m unittest discover -s scripts/install -p 'test_*.py' -v
+      - name: Check release build, update and packaging
+        run: python3 -I -m unittest discover -s scripts/release -p 'test_*.py' -v
       - name: Check installation and release shell syntax
-        run: |
-          bash -n install.sh scripts/ci-deploy.sh
-          for script in scripts/release/*.sh; do bash -n "$script"; done
+        run: for script in install.sh scripts/*.sh scripts/release/*.sh; do bash -n "$script" || exit 1; done

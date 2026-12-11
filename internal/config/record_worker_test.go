@@ -85,3 +85,19 @@ func TestProductionIgnoresRetiredRecorderSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordingDiskReserveBounds(t *testing.T) {
+	for _, raw := range []string{"-1", "102401", "18446744073709551616", "invalid"} {
+		t.Setenv("RECORDING_DISK_RESERVE_MIB", raw)
+		if _, err := loadOperations(true); err == nil {
+			t.Errorf("accepted invalid reserve %q", raw)
+		}
+	}
+	for raw, expected := range map[string]uint64{"": 256, "0": 0, "102400": 102400} {
+		t.Setenv("RECORDING_DISK_RESERVE_MIB", raw)
+		cfg, err := loadOperations(true)
+		if err != nil || cfg.DiskMinBytes != expected<<20 {
+			t.Errorf("reserve %q: bytes=%d error=%v", raw, cfg.DiskMinBytes, err)
+		}
+	}
+}

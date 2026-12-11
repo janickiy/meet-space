@@ -115,7 +115,7 @@ func (h *Handler) egress(w http.ResponseWriter, r *http.Request) {
 		//   доступа, передачи данных или сохранения.
 		SubscribeRecording(context.Context, string, string) (media.EgressSubscription, error)
 	})
-	if !ok || !h.ready.Load() {
+	if !ok || !h.Ready() {
 		h.fail(w, media.ErrUnavailable)
 		return
 	}
@@ -145,9 +145,10 @@ func (h *Handler) egress(w http.ResponseWriter, r *http.Request) {
 		_ = h.engine.CloseConference(setup, req.ConferenceID)
 	}
 	h.mu.Lock()
-	admitted := !h.fencing && !h.closing && h.workerDeadline.After(time.Now()) && renewedAt.Add(h.cfg.OwnershipTTL).After(time.Now())
+	admitted := !h.draining && !h.fencing && !h.closing && h.workerDeadline.After(time.Now()) && renewedAt.Add(h.cfg.OwnershipTTL).After(time.Now())
 	if admitted {
 		h.leases[req.ConferenceID] = roomLease{route: req.Route, deadline: renewedAt.Add(h.cfg.OwnershipTTL)}
+		h.recordingRooms[req.ConferenceID]++
 	}
 	h.mu.Unlock()
 	if !admitted {
@@ -155,6 +156,14 @@ func (h *Handler) egress(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, media.ErrUnavailable)
 		return
 	}
+	defer func() {
+		h.mu.Lock()
+		h.recordingRooms[req.ConferenceID]--
+		if h.recordingRooms[req.ConferenceID] == 0 {
+			delete(h.recordingRooms, req.ConferenceID)
+		}
+		h.mu.Unlock()
+	}()
 	sub, err := engine.SubscribeRecording(setup, req.ConferenceID, req.RecordingID)
 	unlock()
 	if err != nil {

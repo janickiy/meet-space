@@ -198,12 +198,6 @@ export function useMedia(
     if (options) void next.start(captureDevices, options);
     else void next.start(captureDevices);
   };
-  const diagnostics = useCallback(async () => {
-    const current = controller.current;
-    if (!current) return null;
-    const sample = await current.diagnostics();
-    return controller.current === current ? sample : null;
-  }, []);
   const configure = useCallback(
     (options: MediaStartOptions) => controller.current?.configure(options),
     [],
@@ -214,7 +208,6 @@ export function useMedia(
     running,
     start,
     stop,
-    diagnostics,
     /**
      * microphone меняет активность или устройство микрофона.
      *

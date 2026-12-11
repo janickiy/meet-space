@@ -20,7 +20,115 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/directory"
 	"github.com/janickiy/meet-space/internal/domain/jobs"
+	directoryusecase "github.com/janickiy/meet-space/internal/usecase/directory"
+	jobrunner "github.com/janickiy/meet-space/internal/usecase/jobs"
 )
+
+type auditDirectorySettings struct{}
+
+func (auditDirectorySettings) LDAP(context.Context) (directory.Config, error) {
+	return directory.Config{Enabled: true, Revision: 1}, nil
+}
+
+type auditDirectoryClient struct {
+	directory.Client
+	entry directory.Entry
+	scans int
+}
+
+func (s *auditDirectoryClient) Scan(context.Context, directory.Config) ([]directory.Entry, error) {
+	s.scans++
+	return []directory.Entry{s.entry}, nil
+}
+
+func TestLDAPSyncReplaysCommittedResult(t *testing.T) {
+	for _, scenario := range []struct {
+		name        string
+		maxAttempts int
+	}{
+		{name: "remaining attempts", maxAttempts: 3},
+		{name: "exhausted attempts", maxAttempts: 1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			db := ldapAuditDatabase(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			queue := NewDirectorySyncRepository(db)
+			repo := NewJobRepository(db)
+			client := &auditDirectoryClient{entry: ldapAuditEntry()}
+			service := directoryusecase.New(auditDirectorySettings{}, client, NewDirectoryRepository(db), queue)
+			if ok, err := queue.Enqueue(ctx, 1, time.Hour, false, admin.AuditInput{}); err != nil || !ok {
+				t.Fatalf("enqueue: claimed=%v, error=%v", ok, err)
+			}
+			job, ok, err := repo.Claim(ctx, directory.SyncJobKind, time.Minute)
+			if err != nil || !ok {
+				t.Fatalf("claim: claimed=%v, error=%v", ok, err)
+			}
+			if err := service.Handle(ctx, job); err != nil {
+				t.Fatal(err)
+			}
+			first, err := queue.Status(ctx)
+			if err != nil || first.Status != "succeeded" || first.Imported != 1 || first.LastCompletedAt == nil {
+				t.Fatalf("first result: %+v, error=%v", first, err)
+			}
+			// Имитируем остановку после сохранения результата, перед Finish очереди.
+			if err := db.Exec("UPDATE background_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", job.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			var state string
+			runner, err := jobrunner.New(repo, []jobrunner.Pool{{
+				Kind: directory.SyncJobKind, Concurrency: 1, MaxAttempts: scenario.maxAttempts, Timeout: time.Second,
+				Handler: jobrunner.Handler{Handle: service.Handle, Fail: service.Fail, RecoverExhausted: service.RecoverSync},
+			}}, 100*time.Millisecond, func(_, result string, _ time.Duration) {
+				state = result
+				cancel()
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner.Run(ctx)
+			after, err := queue.Status(t.Context())
+			if err != nil || state != "done" || after.Status != "succeeded" || after.Queued ||
+				after.Imported != 1 || after.Updated != 0 || after.LastCompletedAt == nil ||
+				!first.LastCompletedAt.Equal(*after.LastCompletedAt) || client.scans != 1 {
+				t.Fatalf("replayed job: state=%q, result=%+v, scans=%d, error=%v", state, after, client.scans, err)
+			}
+		})
+	}
+}
+
+func TestLDAPSnapshotAndResultAreAtomic(t *testing.T) {
+	db := ldapAuditDatabase(t)
+	ctx := t.Context()
+	queue := NewDirectorySyncRepository(db)
+	repo := NewJobRepository(db)
+	if ok, err := queue.Enqueue(ctx, 1, time.Hour, false, admin.AuditInput{}); err != nil || !ok {
+		t.Fatalf("enqueue: claimed=%v, error=%v", ok, err)
+	}
+	if err := db.Exec("ALTER TABLE ldap_sync_runs ADD CHECK (status <> 'succeeded')").Error; err != nil {
+		t.Fatal(err)
+	}
+	job, ok, err := repo.Claim(ctx, directory.SyncJobKind, time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim: claimed=%v, error=%v", ok, err)
+	}
+	client := &auditDirectoryClient{entry: ldapAuditEntry()}
+	service := directoryusecase.New(auditDirectorySettings{}, client, NewDirectoryRepository(db), queue)
+	if err := service.Handle(ctx, job); err == nil {
+		t.Fatal("accepted a failed completion")
+	}
+	var persisted int64
+	if err := db.Table("users").Where("email=?", client.entry.Email).Count(&persisted).Error; err != nil {
+		t.Fatal(err)
+	}
+	var advanced bool
+	if err := db.Raw("SELECT last_snapshot_at IS NOT NULL FROM ldap_directory_state").Scan(&advanced).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted != 0 || advanced {
+		t.Fatalf("rejected completion left %d users, snapshot advanced=%v", persisted, advanced)
+	}
+}
 
 // Параллельные ручные и периодические запросы создают одно задание с проверяемым состоянием и интервалом.
 func TestLDAPSyncQueueDeduplicationAndInterval(t *testing.T) {

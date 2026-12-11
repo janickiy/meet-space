@@ -285,19 +285,7 @@ func NormalizeSend(request SendRequest) (SendRequest, string, error) {
 	return request, hex.EncodeToString(sum[:]), nil
 }
 
-// NormalizeInit проверяет метаданные вложений перед попыткой их загрузки.
-//
-// @Parameters:
-//   - request: Валидированный запрос приложения или входящие параметры операции.
-//
-// @returns:
-//   - result1: Результирующий запрос на инициализацию.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func NormalizeInit(request InitRequest) (InitRequest, error) {
-	return NormalizeInitWithLimit(request, MaxAttachmentBytes)
-}
-
+// NormalizeInitWithLimit проверяет метаданные вложения и применяет текущий лимит загрузки.
 func NormalizeInitWithLimit(request InitRequest, limit int64) (InitRequest, error) {
 	var err error
 	request.ClientRequestID, err = UUID(request.ClientRequestID)

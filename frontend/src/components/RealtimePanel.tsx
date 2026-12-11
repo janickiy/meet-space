@@ -1,6 +1,8 @@
 import {
   memo,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type CSSProperties,
@@ -84,8 +86,16 @@ export const MediaTile = memo(function MediaTile({
   covered?: boolean;
 }) {
   const element = useRef<HTMLMediaElement | null>(null);
+  const playbackRequest = useRef(0);
+  const outputRequest = useRef<{
+    media: HTMLMediaElement;
+    task: Promise<void>;
+  } | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [sinkError, setSinkError] = useState(false);
+  const bindElement = useCallback((node: HTMLMediaElement | null) => {
+    element.current = node;
+  }, []);
   const level =
     microphoneEnabled && !screen && !reconnecting && Number.isFinite(audioLevel)
       ? Math.max(0, Math.min(1, audioLevel))
@@ -103,62 +113,53 @@ export const MediaTile = memo(function MediaTile({
    *
    * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
-  const play = async () => {
+  const play = useCallback(async () => {
+    const media = element.current;
+    if (!media) return;
+    const request = ++playbackRequest.current;
     try {
-      await element.current?.play();
-      setBlocked(false);
+      await media.play();
+      if (request === playbackRequest.current) setBlocked(false);
     } catch {
-      setBlocked(true);
+      if (request === playbackRequest.current) setBlocked(true);
     }
-  };
-  useEffect(
-    /**
-     * Обработчик useEffect связывает внешние ресурсы с временем жизни React-компонента и возвращает необходимую очистку.
-     *
-     *
-     * @returns функция освобождения созданных ресурсов, если эффект её объявляет; иначе значение не возвращается.
-     */ () => {
-      const media = element.current;
-      if (!media || !stream) return;
-      media.srcObject = stream;
-      let active = true;
-      void media.play().catch(
-        /**
-         * Обработчик catch выполняет переданный шаг вызова catch в интерфейсе Meet.
-         *
-         *
-         * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-         */ () => {
-          if (active) setBlocked(true);
-        },
-      );
-      /**
-       * Освобождение ресурсов завершает ресурсы предыдущего эффекта перед повторным выполнением либо удалением компонента.
-       *
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-       */
-      return () => {
-        active = false;
-        media.srcObject = null;
-      };
-    },
-    [stream, video],
-  );
+  }, []);
+  useEffect(() => {
+    const media = element.current;
+    if (!media || !stream) return;
+    media.srcObject = stream;
+    void play();
+    return () => {
+      playbackRequest.current++;
+      media.srcObject = null;
+    };
+  }, [play, stream, video]);
   useEffect(() => {
     const media = element.current as
       (HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-    if (local || !media?.setSinkId) return;
+    const selectOutput = media?.setSinkId?.bind(media);
+    if (local || !media || !selectOutput) return;
+    const previous = outputRequest.current;
     let active = true;
-    void media.setSinkId(sinkId).then(
-      () => {
+    const task = async () => {
+      // Браузер может завершать смену выхода в произвольном порядке.
+      // Последовательность нужна только для одного и того же DOM-элемента.
+      if (previous?.media === media) await previous.task;
+      if (!active) return;
+      try {
+        await selectOutput(sinkId);
         if (active) setSinkError(false);
-      },
-      () => {
-        if (active) setSinkError(true);
-        void media.setSinkId?.("").catch(() => {});
-      },
-    );
+      } catch {
+        if (!active) return;
+        setSinkError(true);
+        if (sinkId) await selectOutput("").catch(() => {});
+      }
+    };
+    const request = { media, task: task() };
+    outputRequest.current = request;
+    void request.task.finally(() => {
+      if (outputRequest.current === request) outputRequest.current = null;
+    });
     return () => {
       active = false;
     };
@@ -181,18 +182,7 @@ export const MediaTile = memo(function MediaTile({
       >
         {video && stream ? (
           <video
-            ref={
-              /**
-               * ref сохраняет DOM-ссылку для медиа или отслеживания видимости.
-               *
-               * @args
-               *   - node — DOM-элемент, к которому привязывается медиапоток.
-               *
-               * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-               */ (node) => {
-                element.current = node;
-              }
-            }
+            ref={bindElement}
             autoPlay
             playsInline
             muted={local}
@@ -216,18 +206,7 @@ export const MediaTile = memo(function MediaTile({
             </div>
             {stream && (
               <audio
-                ref={
-                  /**
-                   * ref сохраняет DOM-ссылку для медиа или отслеживания видимости.
-                   *
-                   * @args
-                   *   - node — DOM-элемент, к которому привязывается медиапоток.
-                   *
-                   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-                   */ (node) => {
-                    element.current = node;
-                  }
-                }
+                ref={bindElement}
                 autoPlay
                 muted={local}
                 aria-label={name}
@@ -281,7 +260,7 @@ export const MediaTile = memo(function MediaTile({
             Восстанавливаем связь
           </span>
         )}
-        {blocked && !covered && (
+        {stream && blocked && !covered && (
           <Button
             variant="secondary"
             onClick={
@@ -296,13 +275,13 @@ export const MediaTile = memo(function MediaTile({
             Включить воспроизведение
           </Button>
         )}
-        {sinkError && (
+        {stream && !local && sinkError && (
           <p className="field-hint" role="status">
             Выбранный динамик недоступен. Используется системный.
           </p>
         )}
       </div>
-      {covered && blocked && !local && (
+      {stream && covered && blocked && !local && (
         <Button
           variant="secondary"
           className="media-audio-unlock"
@@ -472,32 +451,22 @@ export function RealtimePanel({
     onlineRoster.has(membership.id)
       ? (speaking.get(membership.id) ?? 0)
       : 0;
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const key = meetingShortcut(event, ["m", "v"]);
+    if (key === "m" && !membership.microphoneBlocked) {
+      event.preventDefault();
+      void media.microphone(!media.view.microphoneEnabled);
+    } else if (key === "v" && !membership.cameraBlocked) {
+      event.preventDefault();
+      void media.camera(!media.view.cameraEnabled);
+    }
+  });
   useEffect(() => {
-    if (!shortcutsEnabled || connectionProblem || !media.running || busy)
-      return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const key = meetingShortcut(event, ["m", "v"]);
-      if (key === "m" && !membership.microphoneBlocked) {
-        event.preventDefault();
-        void media.microphone(!media.view.microphoneEnabled);
-      } else if (key === "v" && !membership.cameraBlocked) {
-        event.preventDefault();
-        void media.camera(!media.view.cameraEnabled);
-      }
-    };
+    if (!shortcutsEnabled || !media.running || busy) return;
+    const onKeyDown = (event: KeyboardEvent) => onShortcut(event);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    busy,
-    connectionProblem,
-    media,
-    media.running,
-    media.view.microphoneEnabled,
-    media.view.cameraEnabled,
-    membership.microphoneBlocked,
-    membership.cameraBlocked,
-    shortcutsEnabled,
-  ]);
+  }, [busy, media.running, shortcutsEnabled]);
   const reconnectButton = (
     <Button
       variant="secondary"

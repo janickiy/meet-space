@@ -78,6 +78,7 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 	}
 	filter := identityFilter(cfg, attribute, login, false)
 	request := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, filter, attributes(cfg), nil)
+	request.EnforceSizeLimit = true
 	result, err := conn.Search(request)
 	if err != nil {
 		return directory.Entry{}, unavailable(err)
@@ -96,16 +97,30 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 	if entry.Disabled {
 		return directory.Entry{}, directory.ErrNotAllowed
 	}
-	member := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, identityFilter(cfg, attribute, login, true), []string{"1.1"}, nil)
-	allowed, err := conn.Search(member)
-	if err != nil {
-		return directory.Entry{}, unavailable(err)
+	member := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, identityFilter(cfg, attribute, login, true), attributes(cfg), nil)
+	member.EnforceSizeLimit = true
+	checkMembership := func() (directory.Entry, error) {
+		allowed, err := conn.Search(member)
+		if err != nil {
+			return directory.Entry{}, unavailable(err)
+		}
+		if allowed == nil || allowed.ResultCode != 0 || len(allowed.Referrals) != 0 || len(allowed.Entries) > 1 {
+			return directory.Entry{}, directory.ErrIncompleteScan
+		}
+		if len(allowed.Entries) == 0 || allowed.Entries[0] == nil || !sameDN(allowed.Entries[0].DN, user.DN) {
+			return directory.Entry{}, directory.ErrNotAllowed
+		}
+		current, err := parseEntry(cfg, allowed.Entries[0])
+		if err != nil {
+			return directory.Entry{}, err
+		}
+		if current.Disabled || current.ExternalID != entry.ExternalID {
+			return directory.Entry{}, directory.ErrNotAllowed
+		}
+		return current, nil
 	}
-	if allowed == nil || allowed.ResultCode != 0 || len(allowed.Referrals) != 0 || len(allowed.Entries) > 1 {
-		return directory.Entry{}, directory.ErrIncompleteScan
-	}
-	if len(allowed.Entries) != 1 || !sameDN(allowed.Entries[0].DN, user.DN) {
-		return directory.Entry{}, directory.ErrNotAllowed
+	if _, err := checkMembership(); err != nil {
+		return directory.Entry{}, err
 	}
 	if err := conn.Bind(user.DN, password); err != nil {
 		var ldapErr *ldap.Error
@@ -114,7 +129,12 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 		}
 		return directory.Entry{}, unavailable(err)
 	}
-	return entry, nil
+	// DN может быть повторно назначен во время bind. Служебная запись
+	// читает текущее членство и тот же неизменяемый ID после проверки пароля.
+	if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
+		return directory.Entry{}, unavailable(err)
+	}
+	return checkMembership()
 }
 
 // Scan возвращает только полный проверенный снимок. Частичный ответ не применяется.
@@ -348,10 +368,6 @@ func memberFilter(cfg directory.Config) string {
 	return "(" + cfg.GroupMembershipAttribute + "=" + ldap.EscapeFilter(cfg.GroupDN) + ")"
 }
 
-func loginFilter(cfg directory.Config, login string) string {
-	return identityFilter(cfg, cfg.LoginAttribute, login, false)
-}
-
 func identityFilter(cfg directory.Config, attribute, identifier string, requireMembership bool) string {
 	membership := ""
 	if requireMembership {
@@ -373,15 +389,19 @@ func parseEntry(cfg directory.Config, raw *ldap.Entry) (directory.Entry, error) 
 	if raw == nil || raw.DN == "" {
 		return directory.Entry{}, directory.ErrIncompleteScan
 	}
+	values := raw.GetEqualFoldRawAttributeValues(cfg.IDAttribute)
+	if len(values) != 1 {
+		return directory.Entry{}, directory.ErrIncompleteScan
+	}
 	var id string
 	if cfg.Mode == directory.ModeAD && strings.EqualFold(cfg.IDAttribute, "objectGUID") {
-		value := raw.GetEqualFoldRawAttributeValue(cfg.IDAttribute)
+		value := values[0]
 		if len(value) != 16 {
 			return directory.Entry{}, directory.ErrIncompleteScan
 		}
 		id = fmt.Sprintf("%08x-%04x-%04x-%02x%02x-%x", binary.LittleEndian.Uint32(value[0:4]), binary.LittleEndian.Uint16(value[4:6]), binary.LittleEndian.Uint16(value[6:8]), value[8], value[9], value[10:16])
 	} else {
-		id = strings.TrimSpace(raw.GetEqualFoldAttributeValue(cfg.IDAttribute))
+		id = strings.TrimSpace(string(values[0]))
 		if strings.EqualFold(cfg.IDAttribute, "entryUUID") {
 			parsed, err := uuid.Parse(id)
 			if err != nil {

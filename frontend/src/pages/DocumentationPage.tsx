@@ -222,6 +222,8 @@ function DocumentationSearch() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const showResults = open && !!query.trim();
   const results = useMemo(() => {
     const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
@@ -286,11 +288,15 @@ function DocumentationSearch() {
       className="docs-search"
       ref={wrapper}
       onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
+        if (event.key === "Escape" && showResults) {
+          search.current?.focus();
+          setOpen(false);
+        }
       }}
     >
       <Search size={18} aria-hidden="true" />
       <input
+        ref={search}
         aria-label="Поиск по документации"
         placeholder="Поиск по документации…"
         type="search"
@@ -300,12 +306,17 @@ function DocumentationSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        aria-expanded={open && !!query.trim()}
-        aria-controls="docs-search-results"
+        aria-controls={showResults ? "docs-search-results" : undefined}
       />
-      {open && !!query.trim() && (
+      <span className="docs-sr" role="status">
+        {showResults &&
+          (results.length
+            ? `Найдено разделов: ${results.length}`
+            : "Разделы не найдены")}
+      </span>
+      {showResults && (
         <div className="docs-search-results" id="docs-search-results">
-          <p role="status">
+          <p>
             {results.length
               ? "Подходящие разделы"
               : "Нет подходящих разделов. Попробуйте ввести «запись», «Docker» или «чат»."}

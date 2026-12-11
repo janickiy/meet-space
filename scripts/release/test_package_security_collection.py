@@ -39,16 +39,26 @@ args=sys.argv[1:]
 with open(os.environ['TEST_DOCKER_LOG'],'a') as log: log.write(json.dumps(args)+'\n')
 if args[:2] == ['image','inspect']:
     ref=args[-1]
+    cached_wrong_platform = ref == 'postgres:16-alpine' and os.environ.get('TEST_WRONG_PLATFORM') == 'true'
+    if cached_wrong_platform and '--platform' in args and not Path(os.environ['TEST_PLATFORM_PULLED']).exists():
+        # A local multi-platform index may exist without the requested config/layers.
+        print(json.dumps([{'Id': 'sha256:' + 'd' * 64, 'Os': '', 'Architecture': ''}]))
+        raise SystemExit(0)
     image='sha256:'+hashlib.sha256(ref.encode()).hexdigest()
     if '--format' in args:
         print(image)
     else:
-        print(json.dumps([{'Id':image,'Config':{'Labels':{
+        arch = 'arm64' if cached_wrong_platform and not Path(os.environ['TEST_PLATFORM_PULLED']).exists() else 'amd64'
+        print(json.dumps([{'Id':image,'Os':'linux','Architecture':arch,'Config':{'Labels':{
             'org.opencontainers.image.version':os.environ['TEST_VERSION'],
             'org.opencontainers.image.revision':os.environ['TEST_COMMIT'],
             'io.go-recorder.source-sha256':os.environ['TEST_SOURCE']}}}]))
 elif args[:2] == ['image','save']:
+    if os.environ.get('TEST_EXPORT_FAILURE') == 'true':
+        raise SystemExit(9)
     Path(args[args.index('--output')+1]).write_bytes(b'fixture archive, not Docker images\n')
+elif args == ['pull', '--platform', 'linux/amd64', 'postgres:16-alpine']:
+    Path(os.environ['TEST_PLATFORM_PULLED']).touch()
 else:
     raise SystemExit('Unexpected Docker operation: '+repr(args))
 ''')
@@ -83,11 +93,12 @@ raise SystemExit(7 if failed else 0)
             TEST_COMMIT=COMMIT, TEST_SOURCE=SOURCE,
             TRIVY_IMAGE='fixture/trivy@sha256:' + 'c' * 64)
 
-    def run_package(self, name, *, collect=False, failed=(), mode='archive', extra=()):
+    def run_package(self, name, *, collect=False, failed=(), mode='archive', extra=(), **env_overrides):
         output = self.root / name
         docker_log, scan_log = self.root / (name + '-docker.log'), self.root / (name + '-scan.log')
         env = dict(self.environment, TEST_DOCKER_LOG=str(docker_log), TEST_SCAN_LOG=str(scan_log),
-                   TEST_FAILED_SERVICES=','.join(failed))
+                   TEST_FAILED_SERVICES=','.join(failed),
+                   TEST_PLATFORM_PULLED=str(self.root / (name + '-platform-pulled')), **env_overrides)
         command = ['bash', str(self.root / 'scripts/release/package.sh'), '--build', str(self.build),
                    '--output', str(output), '--mode', mode]
         if collect:
@@ -136,6 +147,19 @@ raise SystemExit(7 if failed else 0)
         self.assertEqual([], docker)
         self.assert_no_package(output, docker)
 
+    def test_requires_built_admin_proxy_before_inspecting_images(self):
+        manifest = json.loads(self.build.read_text())
+        for index, value in enumerate((None, '', '  ')):
+            with self.subTest(value=value):
+                manifest['images']['proxy'] = value
+                self.build.write_text(json.dumps(manifest))
+                process, output, scans, docker = self.run_package(f'missing-built-proxy-{index}')
+                self.assertNotEqual(0, process.returncode)
+                self.assertIn('Incompatible build inventory', process.stderr)
+                self.assertEqual([], scans)
+                self.assertEqual([], docker)
+                self.assert_no_package(output, docker)
+
     def test_success_produces_identical_artifacts_with_and_without_collection(self):
         packages = []
         for name, collect in [('normal-success', False), ('collect-success', True)]:
@@ -149,6 +173,31 @@ raise SystemExit(7 if failed else 0)
             self.assertEqual(hashlib.sha256((output / 'images.tar').read_bytes()).hexdigest(), manifest['archiveSHA256'])
             packages.append({name: (output / name).read_bytes() for name in ('release.json', 'images.tar', 'SHA256SUMS')})
         self.assertEqual(packages[0], packages[1])
+
+    def test_infrastructure_is_pulled_for_the_requested_architecture(self):
+        manifest = json.loads(self.build.read_text())
+        del manifest['images']['postgres']
+        self.build.write_text(json.dumps(manifest))
+        process, output, _, docker = self.run_package('cross-platform', TEST_WRONG_PLATFORM='true')
+        self.assertEqual(0, process.returncode, process.stderr)
+        self.assertIn(['pull', '--platform', 'linux/amd64', 'postgres:16-alpine'], docker)
+        self.assertTrue((output / 'release.json').is_file())
+
+    def test_export_failure_leaves_no_release_manifest(self):
+        process, output, _, docker = self.run_package('export-failure', TEST_EXPORT_FAILURE='true')
+        self.assertEqual(9, process.returncode)
+        self.assertTrue(any(args[:2] == ['image', 'save'] for args in docker))
+        self.assertFalse((output / 'release.json').exists())
+        self.assertFalse((output / 'SHA256SUMS').exists())
+
+    def test_native_build_without_explicit_platform_remains_packagable(self):
+        manifest = json.loads(self.build.read_text())
+        manifest['platform'] = ''
+        self.build.write_text(json.dumps(manifest))
+        process, output, _, docker = self.run_package('native', mode='local', extra=('--skip-security-local',))
+        self.assertEqual(0, process.returncode, process.stderr)
+        self.assertTrue((output / 'release.json').is_file())
+        self.assertTrue(all('--platform' not in args for args in docker))
 
 
 if __name__ == '__main__':

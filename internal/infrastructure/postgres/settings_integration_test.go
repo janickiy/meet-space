@@ -87,7 +87,10 @@ func TestAuditPlatformSettingsPersistEncryptedAndAuditKeysOnly(t *testing.T) {
 		t.Fatal("encrypted credential not usable", err)
 	}
 	ciphertext := state.SMTPPasswordCiphertext
-	if _, err := svc.Update(ctx, settingsPatch(t, `{"revision":2,"changes":{"smtpPassword":"","smtpPort":587,"smtpTLSMode":"starttls"}}`), actor); err != nil {
+	if _, err := svc.Update(ctx, settingsPatch(t, `{"revision":2,"changes":{"smtpPassword":"","smtpPort":587,"smtpTLSMode":"starttls"}}`), actor); !errors.Is(err, apperrors.ErrInvalidInput) {
+		t.Fatal("changing the SMTP endpoint without a fresh password must be rejected", err)
+	}
+	if _, err := svc.Update(ctx, settingsPatch(t, `{"revision":2,"changes":{"smtpPassword":"","smtpFrom":"updates@example.invalid"}}`), actor); err != nil {
 		t.Fatal(err)
 	}
 	state, err = NewSettingsRepository(db).Load(ctx)

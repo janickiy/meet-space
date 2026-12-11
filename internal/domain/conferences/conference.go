@@ -212,7 +212,7 @@ type JoinRequest struct {
 //     передачи данных или сохранения.
 func NormalizeTitle(value string) (string, error) {
 	value = strings.TrimSpace(value)
-	if !utf8.ValidString(value) || value == "" || utf8.RuneCountInString(value) > 200 {
+	if !utf8.ValidString(value) || value == "" || strings.ContainsRune(value, '\x00') || utf8.RuneCountInString(value) > 200 {
 		return "", apperrors.New(apperrors.ErrInvalidInput, "title must contain 1 to 200 characters")
 	}
 	return value, nil

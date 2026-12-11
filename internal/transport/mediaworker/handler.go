@@ -136,6 +136,8 @@ type Engine interface {
 	// @returns:
 	//   - result1: Собранные значения привязок.
 	Bindings() []media.Binding
+	// HasConference учитывает также комнаты с записью без участников.
+	HasConference(string) bool
 	// Tracks возвращает моментальный снимок видимых опубликованных треков запрашиваемой
 	// комнаты.
 	//
@@ -313,6 +315,7 @@ type Handler struct {
 	leases         map[string]roomLease
 	offers         map[string]*offerCache
 	roomGates      map[string]*roomGate
+	recordingRooms map[string]int
 	workerDeadline time.Time
 	fencing        bool
 	closing        bool
@@ -333,7 +336,7 @@ type Handler struct {
 // @returns:
 //   - result1: Сконструированный или загруженный обработчик.
 func NewHandler(cfg config.MediaConfig, registry Registry, sessions Sessions, tickets Tickets, engine Engine, metrics func() any, logger *slog.Logger) *Handler {
-	return &Handler{cfg: cfg, registry: registry, sessions: sessions, tickets: tickets, engine: engine, metrics: metrics, logger: logger, gate: make(chan struct{}, 128), leases: make(map[string]roomLease), offers: make(map[string]*offerCache), roomGates: make(map[string]*roomGate)}
+	return &Handler{cfg: cfg, registry: registry, sessions: sessions, tickets: tickets, engine: engine, metrics: metrics, logger: logger, gate: make(chan struct{}, 128), leases: make(map[string]roomLease), offers: make(map[string]*offerCache), roomGates: make(map[string]*roomGate), recordingRooms: make(map[string]int)}
 }
 
 // lockRoom сериализует управляющую операцию для одной медиакомнаты и возвращает обратный вызов
@@ -1191,28 +1194,7 @@ func (h *Handler) releaseEmpty(ctx context.Context) {
 		if err != nil {
 			return
 		}
-		active := false
-		if engine, ok := h.engine.(interface {
-			// HasConference сообщает, является ли данный менеджер владельцем запрашиваемого
-			// конференц-зала.
-			//
-			// @Parameters:
-			//   - arg1: Идентификатор ресурса, к которому обращается данная операция.
-			//
-			// @returns:
-			//   - result1: Указывает, выполняется ли задокументированное условие операции и
-			//   произошло ли успешное изменение ее условного состояния.
-			HasConference(string) bool
-		}); ok {
-			active = engine.HasConference(id)
-		}
-		for _, binding := range h.engine.Bindings() {
-			if binding.ConferenceID == id {
-				active = true
-				break
-			}
-		}
-		if !active {
+		if !h.engine.HasConference(id) {
 			h.mu.Lock()
 			if current, ok := h.leases[id]; ok && sameRoute(current.route, lease.route) {
 				delete(h.leases, id)
@@ -1262,8 +1244,7 @@ func (h *Handler) BeginDrain() {
 	h.heartbeat(context.Background())
 }
 
-// ActiveRooms подсчитывает комнаты с активными участниками, чтобы при развертывании можно было
-// обнаружить, что передача мультимедиа может быть прервана.
+// ActiveRooms считает комнаты с участниками или записью и выполняемые команды управления.
 //
 // @returns:
 //   - result1: Возвращает количество, размер или числовое значение.
@@ -1271,6 +1252,11 @@ func (h *Handler) ActiveRooms() int {
 	rooms := make(map[string]struct{})
 	for _, binding := range h.engine.Bindings() {
 		rooms[binding.ConferenceID] = struct{}{}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id := range h.recordingRooms {
+		rooms[id] = struct{}{}
 	}
 	return len(rooms) + len(h.gate)
 }

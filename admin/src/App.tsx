@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode, SubmitEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,7 +38,6 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { ErrorsPage } from "./ErrorsPage";
 import { api, APIError, configureSession } from "./api";
 import {
   clearAdministrativeCache,
@@ -70,6 +77,31 @@ import {
   validatePassword,
 } from "./format";
 import type { AdminSession, Administrator } from "./types";
+
+const ErrorsPage = lazy(() =>
+  import("./ErrorsPage").then(({ ErrorsPage }) => ({ default: ErrorsPage })),
+);
+
+class ErrorJournalBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <ErrorState
+        error={new Error("Не удалось открыть журнал ошибок. Обновите страницу.")}
+        retry={() => window.location.reload()}
+      />
+    );
+  }
+}
 
 const sections = [
   { path: "/", label: "Главная", Icon: LayoutDashboard },
@@ -327,7 +359,16 @@ export default function App() {
               <Route path="/system" element={<SystemPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/audit" element={<AuditPage />} />
-              <Route path="/errors" element={<ErrorsPage />} />
+              <Route
+                path="/errors"
+                element={
+                  <ErrorJournalBoundary>
+                    <Suspense fallback={<Skeleton />}>
+                      <ErrorsPage />
+                    </Suspense>
+                  </ErrorJournalBoundary>
+                }
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <footer className="app-footer">

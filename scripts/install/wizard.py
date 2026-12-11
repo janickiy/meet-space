@@ -20,6 +20,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -63,7 +64,7 @@ def yes(label, default=False):
     return value.lower() in ('да', 'yes', 'y')
 
 
-def configure_monitoring(root):
+def configure_monitoring(root, install_root=None):
     """Generate metrics configuration outside the checksum-verified bundle."""
     overlay_path = root / 'config/compose.json'
     overlay = json.loads(overlay_path.read_text())
@@ -80,7 +81,7 @@ def configure_monitoring(root):
                   'scrape_configs': [{'job_name': 'recorder', 'authorization': {
                       'type': 'Bearer', 'credentials_file': '/run/secrets/metrics_token'}, 'static_configs': targets}]}
     update_owned_configuration(root / 'config/prometheus.json', json.dumps(monitoring, indent=2) + '\n', 0o644)
-    mount = f'{root}/config/prometheus.json:/etc/prometheus/prometheus.yml:ro'
+    mount = f'{install_root or root}/config/prometheus.json:/etc/prometheus/prometheus.yml:ro'
     prometheus = services.setdefault('prometheus', {})
     # The generated overlay owns this one config mount; retain other operator mounts.
     mounts = [item for item in prometheus.get('volumes', []) if not (
@@ -90,7 +91,7 @@ def configure_monitoring(root):
     update_owned_configuration(overlay_path, json.dumps(overlay, indent=2) + '\n')
 
 
-def save_installer_runtime(root):
+def save_installer_runtime(root, install_root=None):
     """Retain this verified wizard outside the immutable bundle for resume/manage.
 
     Args:
@@ -101,10 +102,11 @@ def save_installer_runtime(root):
         raise RuntimeError('Сохранённый мастер не должен быть символической ссылкой.')
     if Path(__file__).resolve() != saved.resolve():
         update_owned_configuration(saved, Path(__file__).resolve().read_text(), 0o600)
+    install_root = install_root or root
     update_owned_configuration(root / 'manage.sh', f'''#!/usr/bin/env bash
 # Run the saved verified installer; never print its private configuration.
 set -euo pipefail
-exec python3 -I '{saved}' --manage '{root}' "$@"
+exec python3 -I '{install_root}/config/installer.py' --manage '{install_root}' "$@"
 ''', 0o700)
 
 
@@ -712,7 +714,10 @@ def validate_certificate(directory, domain):
     if not cert.is_file() or not key.is_file():
         raise RuntimeError('В каталоге сертификата нужны fullchain.pem и privkey.pem.')
     run('openssl', 'x509', '-in', str(cert), '-noout', '-checkend', '86400')
-    run('openssl', 'x509', '-in', str(cert), '-noout', '-checkhost', domain)
+    # OpenSSL 3.0 x509 -checkhost reports a mismatch on stdout with exit code 0.
+    # Check the leaf's identity here; verify_public later checks the public trust chain.
+    run('openssl', 'verify', '-partial_chain', '-trusted', str(cert), '-verify_hostname', domain,
+        '-purpose', 'sslserver', str(cert))
     cert_key = run('openssl', 'x509', '-in', str(cert), '-pubkey', '-noout', capture=True)
     private_key = run('openssl', 'pkey', '-in', str(key), '-passin', 'pass:', '-pubout', capture=True)
     if cert_key != private_key:
@@ -796,7 +801,27 @@ def configure(bundle, manifest):
     print(f'Откройте во внешнем firewall: TCP 80,443,{admin_port},3478,5349,50010; UDP 3478,50010,49160–49259.\n'
           'Мастер не меняет firewall и не открывает наружу базы данных.')
     ask('Нажмите Enter, чтобы начать установку (Ctrl+C — отмена)', validate=lambda s: s == '')
-    root.mkdir(mode=0o700, parents=True)
+    state = dict(schemaVersion=1, root=str(root), domain=domain, ip=address, project=project,
+                 subnet=subnet, token=secrets.token_hex(16), tls=tls, email=email,
+                 certificateDirectory=str(cert_dir) if cert_dir else '', complete=False,
+                 adminEnabled=True, adminHTTPSPort=admin_port)
+    if (bundle / 'source').is_dir():
+        state.update(sourceRepository='https://github.com/janickiy/meet-space.git', sourceCommit=manifest['commit'])
+    root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root.parent, prefix='.meetspace-prepare-') as scratch:
+        prepared = Path(scratch) / 'install'
+        prepare_installation(prepared, bundle, manifest, state, smtp)
+        # Publish on the same filesystem; GNU mv -Tn also preserves a concurrently created directory.
+        run('mv', '-Tn', '--', str(prepared), str(root))
+        if prepared.exists():
+            raise RuntimeError(f'Каталог {root} появился во время подготовки. Его содержимое сохранено.')
+    print(f'Конфигурация сохранена в {root}. Сервисные секреты созданы автоматически.')
+    return root, state
+
+
+def prepare_installation(root, bundle, manifest, state, smtp):
+    """Prepare a private configuration before publishing its directory at state['root']."""
+    root.mkdir(mode=0o700)
     shutil.copytree(bundle, root / 'bundle')
     # Configuration mounts must be readable by unprivileged container users.
     deployment = root / 'bundle/deployment'
@@ -810,16 +835,8 @@ def configure(bundle, manifest):
     # Container bind mounts resolve the leaf on the host; parent stays root-only.
     (root / 'certs').chmod(0o750)
     os.chown(root / 'certs', 0, 1000)
-    state = dict(schemaVersion=1, root=str(root), domain=domain, ip=address, project=project,
-                 subnet=subnet, token=secrets.token_hex(16), tls=tls, email=email,
-                 certificateDirectory=str(cert_dir) if cert_dir else '', complete=False,
-                 adminEnabled=True, adminHTTPSPort=admin_port)
-    if (root / 'bundle/source').is_dir():
-        state.update(sourceRepository='https://github.com/janickiy/meet-space.git', sourceCommit=manifest['commit'])
     make_configuration(root, manifest, state, smtp)
     write(root / 'installation.json', json.dumps(state, indent=2) + '\n')
-    print(f'Конфигурация сохранена в {root}. Сервисные секреты созданы автоматически.')
-    return root, state
 
 
 def valid_subnet(value):
@@ -845,6 +862,7 @@ def make_configuration(root, manifest, state, smtp=None):
     if not isinstance(cpu_count, int) or isinstance(cpu_count, bool) or cpu_count < 1:
         raise RuntimeError('Docker не сообщил допустимое количество CPU сервера.')
     domain, address = state['domain'], state['ip']
+    install_root = Path(state.get('root', root))
     values = {key: secrets.token_hex(32) for key in (
         'JWT_SECRET', 'MEDIA_TICKET_SECRET', 'MEDIA_INTERNAL_SECRET',
         'METRICS_SECRET', 'TURN_SHARED_SECRET', 'POSTGRES_PASSWORD', 'REDIS_PASSWORD',
@@ -854,8 +872,8 @@ def make_configuration(root, manifest, state, smtp=None):
     values.update(MEDIA_NAT_IPS=address, TURN_PUBLIC_IP=address, TURN_REALM=domain,
                   TURN_URLS=f'turn:{domain}:3478?transport=udp,turn:{domain}:3478?transport=tcp,turns:{domain}:5349?transport=tcp',
                   HTTP_TRUSTED_PROXIES=state['subnet'], BUILD_VERSION=manifest['version'],
-                  RECORDER_STORAGE_DIR=str(root / 'storage'), TLS_CERT_DIR=str(root / 'certs'),
-                  TURN_TLS_CERT_DIR=str(root / 'certs'),
+                  RECORDER_STORAGE_DIR=str(install_root / 'storage'), TLS_CERT_DIR=str(install_root / 'certs'),
+                  TURN_TLS_CERT_DIR=str(install_root / 'certs'),
                   PROVIDER_TOKEN_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode('ascii'),
                   DB_MAX_OPEN='10', DB_MAX_IDLE='2', REMINDER_OFFSETS='3h')
     values.update(ADMIN_ENABLED='true', ADMIN_HTTP_PORT='8082',
@@ -866,8 +884,9 @@ def make_configuration(root, manifest, state, smtp=None):
     for line in template.splitlines():
         key = line.split('=', 1)[0]
         lines.append(f'{key}={values[key]}' if key in values else line)
-    lines.extend([f'RELEASE_ENV_FILE={root}/config/meetspace.env', 'RELEASE_APP_ENV=production',
-                  f'METRICS_TOKEN_FILE={root}/secrets/metrics_token', f'GRAFANA_PASSWORD_FILE={root}/secrets/grafana_password'])
+    lines.extend([f'RELEASE_ENV_FILE={install_root}/config/meetspace.env', 'RELEASE_APP_ENV=production',
+                  f'METRICS_TOKEN_FILE={install_root}/secrets/metrics_token',
+                  f'GRAFANA_PASSWORD_FILE={install_root}/secrets/grafana_password'])
     for service, image in manifest['images'].items():
         if not re.fullmatch(r'[a-z][a-z-]*', service) or not re.fullmatch(r'sha256:[a-f0-9]{64}', image):
             raise RuntimeError('Некорректная ссылка на образ выпуска.')
@@ -884,12 +903,17 @@ def make_configuration(root, manifest, state, smtp=None):
         smtp_path = root / 'config/smtp.env'
         write(smtp_path, ''.join(f'{key}={dotenv_literal(value)}\n' for key, value in smtp.items()))
         for name in ('api', 'product-worker'):
-            services[name].update(env_file=[str(smtp_path)], environment={'EMAIL_PROVIDER_MODE': 'smtp'})
-    services['proxy'].update(volumes=[f'{root}/config/nginx.conf:/etc/nginx/conf.d/default.conf:ro'])
+            services[name].update(env_file=[str(install_root / 'config/smtp.env')], environment={'EMAIL_PROVIDER_MODE': 'smtp'})
+    services['proxy'].update(volumes=[f'{install_root}/config/nginx.conf:/etc/nginx/conf.d/default.conf:ro'])
     # Render the verified release with this installation's private environment.
     # Only CPU quotas above the host capacity are lowered; existing smaller limits remain.
-    release = json.loads(run(*compose_base_args(root, manifest, state), '--profile', '*',
-                             'config', '--format', 'json', capture=True))
+    # Base services reference RELEASE_ENV_FILE. It already contains the final path,
+    # so resolve it against the staging directory during this read-only render.
+    with tempfile.NamedTemporaryFile(mode='w', dir=root / 'config') as render_env:
+        render_env.write(f'RELEASE_ENV_FILE={root}/config/meetspace.env\n')
+        render_env.flush()
+        release = json.loads(run(*compose_base_args(root, manifest, state), '--env-file', render_env.name,
+                                 '--profile', '*', 'config', '--format', 'json', capture=True))
     for name, quota in bounded_cpu_limits(release['services'], cpu_count).items():
         services.setdefault(name, {'labels': labels})['cpus'] = quota
     # Use host-network TURN to avoid hairpin NAT while retaining private-peer denial.
@@ -927,8 +951,8 @@ server {
     include /etc/nginx/snippets/recorder-routes.conf;
 }
 ''', 0o644)
-    save_installer_runtime(root)
-    configure_monitoring(root)
+    save_installer_runtime(root, install_root)
+    configure_monitoring(root, install_root)
 
 
 def bounded_cpu_limits(services, cpu_count):
@@ -1058,10 +1082,18 @@ def install(root, state, manifest):
     verify_public(state, manifest)
     if state.get('adminEnabled'):
         verify_administrator_https(state)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=root,
+                                     prefix='.installation-', delete=False) as pending:
+        pending_path = Path(pending.name)
+        try:
+            json.dump(dict(state, complete=True), pending, indent=2)
+            pending.write('\n')
+            pending.flush()
+            os.fsync(pending.fileno())
+            pending_path.replace(root / 'installation.json')
+        finally:
+            pending_path.unlink(missing_ok=True)
     state['complete'] = True
-    pending = root / 'installation.json.next'
-    write(pending, json.dumps(state, indent=2) + '\n')
-    pending.replace(root / 'installation.json')
     print(f'\nMeetSpace установлен: https://{state["domain"]}\n'
           f'Состояние: sudo {root}/manage.sh status\nЛоги: sudo {root}/manage.sh logs api\n'
           f'Настройки и секреты: {root}/config/meetspace.env (доступ только root).\n'
@@ -1113,8 +1145,11 @@ def create_account(state):
 def manage(root, command, extra):
     """Expose a small set of explicit operational commands without automatic upgrades."""
     require_local_docker()
-    state = json.loads((root / 'installation.json').read_text())
-    manifest = metadata(root / 'bundle')
+    saved = inspect_existing_install(root)
+    if saved is None:
+        raise RuntimeError(f'В {root} нет сохранённой установки MeetSpace.')
+    state, manifest = saved
+    check_project(state['project'], state['token'])
     require_image_store(manifest)
     args = compose_args(root, manifest, state)
     if command == 'status':

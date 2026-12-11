@@ -11,6 +11,7 @@ package recorder
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ type compositeArtifactStorage interface {
 }
 
 type compositeArtifactRepository interface {
+	CompositeArtifactsCommitted(context.Context, string, string) (bool, error)
 	// SaveCompositeArtifacts коммитит составные артефакты только для той генерации записи,
 	// которой по-прежнему владеет работник.
 	//
@@ -111,8 +113,7 @@ func (p compositeArtifactPublisher) begin(command compositeArtifactCommand) *com
 }
 
 // Publish подготавливает неизменяемые артефакты и фиксирует их метаданные в рамках аренды.
-// Close отвечает за откат при каждой неудачной попытке коммита; повторных попыток не
-// предусмотрено.
+// При потере ответа COMMIT проверяется ключ сохранённого поколения.
 //
 // @Parameters:
 //   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
@@ -162,15 +163,27 @@ func (p *compositeArtifactPublication) Publish(ctx context.Context) error {
 		final.Related = []records.RecordFile{{FileType: records.FileTypeTracksArchive, Bucket: upload.Bucket, ObjectKey: upload.ObjectKey, FileName: "tracks.zip", MimeType: "application/zip", SizeBytes: &size, ChecksumSHA256: &sum}}
 	}
 	if err := p.publisher.repository.SaveCompositeArtifacts(ctx, record.UUID, p.command.token, final, preview, segmentMetadata(result.Segments)); err != nil {
-		return err
+		if errors.Is(err, records.ErrRecordStateChanged) {
+			return err
+		}
+		// Тайм-аут исходной операции не должен отменять проверку решения PostgreSQL.
+		verifyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		committed, verifyErr := p.publisher.repository.CompositeArtifactsCommitted(verifyCtx, record.UUID, final.ObjectKey)
+		cancel()
+		if verifyErr != nil {
+			// Не удаляем объект при неизвестном результате; retention очистит префикс записи.
+			p.armed = false
+			return fmt.Errorf("verify recording publication: %w", errors.Join(err, verifyErr))
+		}
+		if !committed {
+			return err
+		}
 	}
 	p.committed = true
 	return nil
 }
 
-// Close является идемпотентной и сохраняет прежний порядок отложенной очистки: сначала ZIP,
-// затем откат префикса этой попытки с максимальной эффективностью, и только после этого —
-// зафиксированный коммит.
+// Close освобождает временный ZIP и очищает префикс заведомо незавершённой публикации.
 func (p *compositeArtifactPublication) Close() {
 	if p.closed {
 		return

@@ -33,7 +33,7 @@ import (
 //     передачи данных или сохранения.
 func (r *AuthSessionRepository) AuthorizeLegacy(ctx context.Context, hash, userID string) error {
 	var enabled bool
-	if err := r.db.WithContext(ctx).Raw("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.auth_source='local' AND NOT u.is_blocked AND NOT u.ldap_disabled AND u.auth_invalid_before IS NULL AND "+localAuthenticationModeSQL+")", userID).Scan(&enabled).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.auth_source='local' AND NOT u.is_blocked AND NOT u.ldap_disabled AND u.auth_invalid_before IS NULL AND (u.guest_conference_id IS NOT NULL OR "+localAuthenticationModeSQL+"))", userID).Scan(&enabled).Error; err != nil {
 		return err
 	}
 	if !enabled {
@@ -74,6 +74,7 @@ type authLegacyToken struct {
 	UserID    string
 	SessionID *string
 	RevokedAt *time.Time
+	ExpiresAt *time.Time
 }
 
 // NewAuthSessionRepository создает репозиторий сессий аутентификации с зависимостями и
@@ -287,7 +288,7 @@ func lockSessionAccount(tx *gorm.DB, id string, created time.Time, legacy bool, 
 // @returns:
 //   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID string) error {
+func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID string, expiresAt time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Смена режима отзывает SID раньше legacy-токенов. Сначала блокируем настройки,
 		// чтобы выход не удерживал legacy-строку, ожидая уже заблокированный SID.
@@ -295,8 +296,18 @@ func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID s
 		if _, err := lockAuthenticationMode(tx); err != nil {
 			return err
 		}
+		// Блокировка аккаунта и сброс пароля захватывают пользователя до SID и
+		// legacy-токена. Не удерживаем legacy-строку, пока они отзывают SID.
+		var accountID string
+		result := tx.Raw("SELECT id FROM users WHERE id=? FOR SHARE", userID).Scan(&accountID)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return nil // Удаление пользователя уже отозвало все его сессии.
+		}
 		now := time.Now().UTC()
-		legacy := authLegacyToken{TokenHash: hash, UserID: userID, RevokedAt: &now}
+		legacy := authLegacyToken{TokenHash: hash, UserID: userID, RevokedAt: &now, ExpiresAt: &expiresAt}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&legacy).Error; err != nil {
 			return err
 		}
@@ -306,7 +317,7 @@ func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID s
 		if legacy.UserID != userID {
 			return apperrors.ErrUnauthorized
 		}
-		if err := tx.Model(&authLegacyToken{}).Where("token_hash = ?", hash).Update("revoked_at", now).Error; err != nil {
+		if err := tx.Model(&authLegacyToken{}).Where("token_hash = ?", hash).Updates(map[string]any{"revoked_at": now, "expires_at": expiresAt}).Error; err != nil {
 			return err
 		}
 		if legacy.SessionID != nil {
@@ -314,4 +325,12 @@ func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID s
 		}
 		return nil
 	})
+}
+
+// PruneExpiredRevocations очищает один пакет. Несколько реплик могут выполнять
+// запрос одновременно. Строки со сроком, неизвестным до миграции, сохраняются.
+func (r *AuthSessionRepository) PruneExpiredRevocations(ctx context.Context) error {
+	return r.db.WithContext(ctx).Exec(`DELETE FROM auth_legacy_tokens WHERE token_hash IN (
+		SELECT token_hash FROM auth_legacy_tokens WHERE revoked_at IS NOT NULL AND expires_at <= ?
+		ORDER BY expires_at, token_hash LIMIT 1000 FOR UPDATE SKIP LOCKED)`, time.Now().UTC()).Error
 }

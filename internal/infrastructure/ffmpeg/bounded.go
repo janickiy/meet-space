@@ -10,10 +10,11 @@ package ffmpeg
 
 import (
 	"context"
-	"github.com/janickiy/meet-space/internal/operations"
+	"io"
 	"os/exec"
-	"syscall"
 	"time"
+
+	"github.com/janickiy/meet-space/internal/operations"
 )
 
 // runBounded запускает внешний процесс с возможностью отмены и ограничением вывода
@@ -29,18 +30,25 @@ import (
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func runBounded(ctx context.Context, binary string, args ...string) ([]byte, error) {
+	output := &logTail{}
+	err := RunCommand(ctx, binary, args, output, output)
+	return []byte(output.String()), err
+}
+
+// RunCommand выполняет FFmpeg или ffprobe с общим учётом процессов и ограниченным ожиданием остановки.
+func RunCommand(ctx context.Context, binary string, args []string, stdout, stderr io.Writer) error {
 	started := time.Now()
 	operations.FFmpegActive(1)
 	defer func() { operations.FFmpegActive(-1); operations.Observe("ffmpeg", time.Since(started).Seconds()) }()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	output := &logTail{}
-	cmd.Stdout = output
-	cmd.Stderr = output
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	cmd.WaitDelay = 3 * time.Second
+	finish := configureProcessGroup(cmd)
 	err := cmd.Run()
+	finish()
 	if err != nil {
 		operations.Event("ffmpeg_failed")
 	}
-	return []byte(output.String()), err
+	return err
 }

@@ -18,21 +18,8 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id string, input use
 	}
 	var user users.User
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		ldapOnly, err := lockAuthenticationMode(tx)
-		if err != nil {
+		if err := lockEditableProfile(tx, id, expectedAuthVersion, &user); err != nil {
 			return err
-		}
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND deleted_at IS NULL", id).Take(&user).Error; err != nil {
-			return mapNotFound(err)
-		}
-		if user.GuestConferenceID != nil {
-			return apperrors.ErrForbidden
-		}
-		if user.AccessBlocked() {
-			return apperrors.ErrAccountBlocked
-		}
-		if user.IsLDAP() != ldapOnly || user.AuthVersion != expectedAuthVersion {
-			return apperrors.ErrUnauthorized
 		}
 		if user.IsLDAP() && patch.DisplayName != nil {
 			return apperrors.New(apperrors.ErrForbidden, "Корпоративное имя управляется в LDAP / Active Directory.")
@@ -53,4 +40,26 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id string, input use
 		return tx.Where("id=?", id).Take(&user).Error
 	})
 	return user, err
+}
+
+// Для текста и фотографии одинаков порядок блокировок и проверка прав.
+// За время проверки ввода пользователь мог потерять доступ к аккаунту.
+func lockEditableProfile(tx *gorm.DB, id string, expectedAuthVersion int64, user *users.User) error {
+	ldapOnly, err := lockAuthenticationMode(tx)
+	if err != nil {
+		return err
+	}
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=? AND deleted_at IS NULL", id).Take(user).Error; err != nil {
+		return mapNotFound(err)
+	}
+	if user.GuestConferenceID != nil {
+		return apperrors.ErrForbidden
+	}
+	if user.AccessBlocked() {
+		return apperrors.ErrAccountBlocked
+	}
+	if user.IsLDAP() != ldapOnly || user.AuthVersion != expectedAuthVersion {
+		return apperrors.ErrUnauthorized
+	}
+	return nil
 }

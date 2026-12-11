@@ -46,11 +46,14 @@ func NewJobRepository(db *gorm.DB) *JobRepository { return &JobRepository{db: db
 //     передачи данных или сохранения.
 func (r *JobRepository) Claim(ctx context.Context, kind string, lease time.Duration) (jobs.Job, bool, error) {
 	var job jobs.Job
+	// Единая граница выборки на начало оператора позволяет использовать индекс available_at.
 	result := r.db.WithContext(ctx).Raw(`UPDATE background_jobs SET state='processing',attempts=attempts+1,
         lease_token=?::uuid,lease_until=clock_timestamp()+(? * interval '1 millisecond'),updated_at=clock_timestamp()
-        WHERE id=(SELECT id FROM background_jobs WHERE kind=? AND available_at<=clock_timestamp()
-          AND (state='queued' OR (state='processing' AND lease_until<clock_timestamp()))
-          ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`, uuid.NewString(), lease.Milliseconds(), kind).Scan(&job)
+        WHERE id=(SELECT id FROM background_jobs WHERE kind=? AND available_at<=statement_timestamp()
+          AND (state='queued' OR (state='processing' AND lease_until<statement_timestamp()))
+          ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING id,kind,entity_id,conference_id,user_id,version,payload,dedup_key,attempts,max_attempts,
+            lease_token,lease_until,created_at`, uuid.NewString(), lease.Milliseconds(), kind).Scan(&job)
 	return job, result.RowsAffected != 0, result.Error
 }
 

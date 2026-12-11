@@ -1,5 +1,6 @@
 """Generated local certificates must work with strict TLS verification; no live files or sockets."""
 
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -10,11 +11,25 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location('certificate_wizard', Path(__file__).with_name('wizard.py'))
+wizard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wizard)
 
 
 @unittest.skipUnless(shutil.which('openssl') and hasattr(ssl, 'VERIFY_X509_STRICT'),
                      'OpenSSL CLI and strict Python TLS verification are required')
 class LocalCertificateTest(unittest.TestCase):
+    def test_installer_rejects_certificate_for_another_hostname(self):
+        with tempfile.TemporaryDirectory(prefix='meetspace-hostname-') as directory:
+            root = Path(directory)
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3',
+                            '-subj', '/CN=call.example.invalid', '-addext', 'subjectAltName=DNS:call.example.invalid',
+                            '-out', str(root / 'fullchain.pem'), '-keyout', str(root / 'privkey.pem')],
+                           check=True, capture_output=True, timeout=30)
+            wizard.validate_certificate(root, 'call.example.invalid')
+            with self.assertRaises(subprocess.CalledProcessError):
+                wizard.validate_certificate(root, 'other.example.invalid')
+
     def test_generated_ca_and_leaf_complete_strict_verified_tls_handshake(self):
         with tempfile.TemporaryDirectory(prefix='meetspace-local-cert-test-') as directory:
             certificates = Path(directory) / 'certs'

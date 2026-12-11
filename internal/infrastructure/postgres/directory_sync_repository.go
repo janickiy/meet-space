@@ -96,6 +96,22 @@ func checkDirectoryJobLease(tx *gorm.DB, job jobs.Job) error {
 	return nil
 }
 
+// Succeeded читает результат того же задания после повторного получения аренды.
+func (r *DirectorySyncRepository) Succeeded(ctx context.Context, job jobs.Job) (bool, error) {
+	var succeeded bool
+	result := r.db.WithContext(ctx).Raw(`SELECT s.status='succeeded' FROM ldap_sync_runs s
+		JOIN background_jobs j ON j.id=s.job_id WHERE s.singleton AND j.id=?::uuid AND j.kind=?
+		AND j.state='processing' AND j.lease_token=?::uuid AND j.lease_until>clock_timestamp()`,
+		job.ID, directory.SyncJobKind, job.LeaseToken).Scan(&succeeded)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return false, jobs.ErrLeaseLost
+	}
+	return succeeded, nil
+}
+
 func (r *DirectorySyncRepository) Begin(ctx context.Context, job jobs.Job) (time.Time, error) {
 	var started time.Time
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -103,12 +119,13 @@ func (r *DirectorySyncRepository) Begin(ctx context.Context, job jobs.Job) (time
 			return err
 		}
 		result := tx.Raw(`UPDATE ldap_sync_runs SET status='running',last_started_at=clock_timestamp(),
-			lease_token=?::uuid,error_code='' WHERE singleton=TRUE AND job_id=?::uuid RETURNING last_started_at`, job.LeaseToken, job.ID).Scan(&started)
+			lease_token=?::uuid,error_code='' WHERE singleton=TRUE AND job_id=?::uuid
+			AND status<>'succeeded' RETURNING last_started_at`, job.LeaseToken, job.ID).Scan(&started)
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
-			return jobs.ErrLeaseLost
+			return directorySyncTransitionError(tx, job)
 		}
 		return nil
 	})
@@ -120,22 +137,38 @@ func (r *DirectorySyncRepository) Complete(ctx context.Context, job jobs.Job, co
 		if err := checkDirectoryJobLease(tx, job); err != nil {
 			return err
 		}
-		status := "succeeded"
-		if code != "" {
-			status = "failed"
-		}
-		result := tx.Exec(`UPDATE ldap_sync_runs SET status=?,error_code=?,last_completed_at=clock_timestamp(),
-			last_succeeded_at=CASE WHEN ?='' THEN clock_timestamp() ELSE last_succeeded_at END,
-			imported=?,updated=?,disabled=?,total=? WHERE singleton=TRUE AND job_id=?::uuid`,
-			status, code, code, counts.Created, counts.Updated, counts.Disabled, total, job.ID)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected != 1 {
-			return jobs.ErrLeaseLost
-		}
-		return nil
+		return completeDirectorySync(tx, job, counts, total, code)
 	})
+}
+
+// completeDirectorySync применяется под блокировкой строки задания.
+func completeDirectorySync(tx *gorm.DB, job jobs.Job, counts directory.LDAPApplyResult, total int, code string) error {
+	status := "succeeded"
+	if code != "" {
+		status = "failed"
+	}
+	result := tx.Exec(`UPDATE ldap_sync_runs SET status=?,error_code=?,last_completed_at=clock_timestamp(),
+		last_succeeded_at=CASE WHEN ?='' THEN clock_timestamp() ELSE last_succeeded_at END,
+		imported=?,updated=?,disabled=?,total=? WHERE singleton=TRUE AND job_id=?::uuid AND status<>'succeeded'`,
+		status, code, code, counts.Created, counts.Updated, counts.Disabled, total, job.ID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 1 {
+		return nil
+	}
+	return directorySyncTransitionError(tx, job)
+}
+
+func directorySyncTransitionError(tx *gorm.DB, job jobs.Job) error {
+	var succeeded bool
+	if err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM ldap_sync_runs WHERE singleton AND job_id=?::uuid AND status='succeeded')`, job.ID).Scan(&succeeded).Error; err != nil {
+		return err
+	}
+	if succeeded {
+		return directory.ErrSyncAlreadySucceeded
+	}
+	return jobs.ErrLeaseLost
 }
 
 func (r *DirectorySyncRepository) Status(ctx context.Context) (directory.SyncStatus, error) {

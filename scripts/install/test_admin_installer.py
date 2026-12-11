@@ -122,8 +122,9 @@ class AdministratorInstallerTest(unittest.TestCase):
         fake_password = '13579024'
         output = io.StringIO()
         with mock.patch.object(wizard, 'require_local_docker'), \
-                mock.patch.object(Path, 'read_text', return_value='{}'), \
-                mock.patch.object(wizard, 'metadata', return_value={}), \
+                mock.patch.object(wizard, 'inspect_existing_install', return_value=(
+                    {'project': 'meetspace', 'token': 'fixture'}, {})), \
+                mock.patch.object(wizard, 'check_project'), \
                 mock.patch.object(wizard, 'require_image_store'), \
                 mock.patch.object(wizard, 'compose_args', return_value=['docker', 'compose']), \
                 mock.patch.object(wizard, 'ask', return_value='Admin'), \

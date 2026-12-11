@@ -95,26 +95,17 @@ func RunMediaWorker() error {
 	for _, server := range cfg.ICE.ICEServers {
 		ice = append(ice, webrtc.ICEServer{URLs: server.URLs, Username: server.Username, Credential: server.Credential})
 	}
-	var engine *sfu.Manager
-	failedPeers := make(chan string, 128)
-
-	emit := func(binding media.Binding, kind string, data any) {
+	emit := func(binding media.Binding, kind string, data any) error {
 		op, stop := context.WithTimeout(ctx, cfg.OperationTimeout)
 		event := realtime.Event(kind, binding.ConferenceID, data)
 		err := store.Publish(op, realtime.Bus{Kind: "event", ConferenceID: binding.ConferenceID, ConnectionID: binding.ConnectionID, Event: &event})
 		stop()
 		if err != nil {
 			logger.Warn("media signaling delivery failed", "conference_id", binding.ConferenceID, "participant_id", binding.ParticipantID, "session_id", binding.SessionID, "event_type", kind)
-			// Один ограниченный обработчик очистки не ожидает завершения очистки внутри
-			// обратного вызова события подключения, которое его инициировало.
-			select {
-			case failedPeers <- binding.ConnectionID:
-			default:
-				cancel()
-			}
 		}
+		return err
 	}
-	engine, err = sfu.NewManager(sfu.Options{WorkerID: cfg.WorkerID, ICE: ice, UDPPort: cfg.UDPPort, UDPMinPort: cfg.UDPMinPort, UDPMaxPort: cfg.UDPMaxPort, TCPPort: cfg.TCPPort, NATIPs: cfg.NATIPs,
+	engine, err := sfu.NewManager(sfu.Options{WorkerID: cfg.WorkerID, ICE: ice, UDPPort: cfg.UDPPort, UDPMinPort: cfg.UDPMinPort, UDPMaxPort: cfg.UDPMaxPort, TCPPort: cfg.TCPPort, NATIPs: cfg.NATIPs,
 		MaxPeers: cfg.MaxPeers, MaxRooms: cfg.MaxRooms, MaxPublishedTracks: cfg.MaxPublishedTracks, MaxAudioTracks: cfg.MaxAudioTracks, MaxVideoTracks: cfg.MaxVideoTracks, QueueSize: 128,
 		MaxScreenSharers: cfg.MaxScreenSharers, EgressQueueSize: cfg.EgressQueueSize,
 		ICEDisconnectedTimeout: cfg.ICEDisconnectedTimeout, ICEFailedTimeout: cfg.ICEFailedTimeout, ICEKeepaliveInterval: cfg.ICEKeepaliveInterval, NegotiationTimeout: cfg.NegotiationTimeout, Logger: logger, Emit: emit})
@@ -123,26 +114,11 @@ func RunMediaWorker() error {
 	}
 	settingsDone := startMediaSettings(ctx, runtimeSettings, engine)
 	defer func() { cancel(); <-settingsDone }()
-	cleanupDone := make(chan struct{})
-	go func() {
-		defer close(cleanupDone)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case id := <-failedPeers:
-				cleanup, stop := context.WithTimeout(context.Background(), cfg.OperationTimeout)
-				engine.LeaveConnection(cleanup, id)
-				stop()
-			}
-		}
-	}()
 	handler := mediaworker.NewHandler(cfg, registry, store, tickets, engine,
 
 		func() any { return engine.Snapshot() }, logger)
 	defer func() {
 		cancel()
-		<-cleanupDone
 		shutdown, done := context.WithTimeout(context.Background(), 10*time.Second)
 		defer done()
 		_ = handler.Stop(shutdown)

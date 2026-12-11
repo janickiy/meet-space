@@ -34,6 +34,7 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/ratelimit"
 	domain "github.com/janickiy/meet-space/internal/domain/realtime"
+	"github.com/janickiy/meet-space/internal/domain/users"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 	usecase "github.com/janickiy/meet-space/internal/usecase/realtime"
 )
@@ -91,6 +92,7 @@ type PersistentVerifier interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	AuthorizeSession(context.Context, string, string) error
+	AuthorizeLegacyToken(context.Context, string, string) error
 }
 
 // Долговременные привязки к носителю остаются стабильными, пока WebSocket проверяет сеанс
@@ -238,7 +240,11 @@ func (h *Handler) identity(r *http.Request) (domain.Identity, error) {
 		if !httpmiddleware.GuestRequestAllowed(r.Method, r.URL.Path, scope) {
 			return domain.Identity{}, apperrors.ErrForbidden
 		}
-		return domain.Identity{UserID: id, ExpiresAt: expiry, AuthSessionID: sessionID}, nil
+		identity := domain.Identity{UserID: id, ExpiresAt: expiry, AuthSessionID: sessionID}
+		if sessionID == "" {
+			identity.LegacyTokenHash = users.TokenDigest(parts[1])
+		}
+		return identity, nil
 	}
 	if scoped, ok := h.verifier.(httpmiddleware.SessionVerifier); ok {
 		id, conferenceID, expiry, err := scoped.VerifySession(parts[1])
@@ -439,10 +445,8 @@ func (h *Handler) Connect(c *gin.Context) {
 			httpresponse.Fail(c, err)
 			return
 		}
-	} else if verifier, ok := h.verifier.(interface {
-		AuthorizeLegacyAccount(context.Context, string) error
-	}); ok {
-		if err = verifier.AuthorizeLegacyAccount(ctx, identity.UserID); err != nil {
+	} else if verifier, ok := h.verifier.(PersistentVerifier); ok {
+		if err = verifier.AuthorizeLegacyToken(ctx, identity.UserID, identity.LegacyTokenHash); err != nil {
 			httpresponse.Fail(c, err)
 			return
 		}
@@ -465,10 +469,11 @@ func (h *Handler) Connect(c *gin.Context) {
 	}
 	client := newClient(conn, h, session, identity.ExpiresAt)
 	client.authSessionID = identity.AuthSessionID
+	client.legacyTokenHash = identity.LegacyTokenHash
 	if client.authSessionID != "" {
 		client.expiresAt = durableAuthorizationUntil
 	}
-	registration, cancelRegistration := context.WithTimeout(context.Background(), 5*time.Second)
+	registration, cancelRegistration := context.WithTimeout(client.ctx, 5*time.Second)
 	err = h.hub.Register(registration, session, client)
 	cancelRegistration()
 	if err != nil {
@@ -495,17 +500,19 @@ type control struct {
 // client — клиент владеет одним физическим WebSocket, его единственным записывающим устройством,
 // ограниченными очередями событий и лимитами входящих сообщений.
 type client struct {
-	conn          *ws.Conn
-	handler       *Handler
-	session       domain.Session
-	expiresAt     time.Time
-	authSessionID string
-	out           chan domain.Envelope
-	low           chan domain.Envelope
-	controls      chan control
-	done          chan struct{}
-	once          sync.Once
-	reason        string
+	conn            *ws.Conn
+	handler         *Handler
+	session         domain.Session
+	expiresAt       time.Time
+	authSessionID   string
+	legacyTokenHash string
+	out             chan domain.Envelope
+	low             chan domain.Envelope
+	controls        chan control
+	ctx             context.Context
+	cancel          context.CancelFunc
+	once            sync.Once
+	reason          string
 }
 
 // newClient создает клиентский сокет с ограниченными очередями и подтвержденным идентификатором
@@ -520,7 +527,8 @@ type client struct {
 // @returns:
 //   - result1: Созданный или загруженный клиент.
 func newClient(conn *ws.Conn, h *Handler, s domain.Session, expiry time.Time) *client {
-	return &client{conn: conn, handler: h, session: s, expiresAt: expiry, out: make(chan domain.Envelope, h.cfg.QueueSize), low: make(chan domain.Envelope, 8), controls: make(chan control, 8), done: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &client{ctx: ctx, cancel: cancel, conn: conn, handler: h, session: s, expiresAt: expiry, out: make(chan domain.Envelope, h.cfg.QueueSize), low: make(chan domain.Envelope, 8), controls: make(chan control, 8)}
 }
 
 // Offer помещает событие в ограниченную очередь сокета в соответствии с его приоритетом и
@@ -538,7 +546,7 @@ func (c *client) Offer(event domain.Envelope) bool {
 		return false
 	}
 	select {
-	case <-c.done:
+	case <-c.ctx.Done():
 		return false
 	default:
 	}
@@ -564,9 +572,10 @@ func (c *client) Offer(event domain.Envelope) bool {
 // @Parameters:
 //   - reason: Ограниченный жизненный цикл или причина сбоя.
 func (c *client) Stop(reason string) {
-	c.once.Do(
-
-		func() { c.reason = reason; close(c.done) })
+	c.once.Do(func() {
+		c.reason = reason
+		c.cancel()
+	})
 }
 
 // run — запускает веб-сокеты до тех пор, пока контекст не будет отменён или пока не произойдёт сбой
@@ -601,7 +610,7 @@ func (c *client) write() {
 	}
 	for {
 		select {
-		case <-c.done:
+		case <-c.ctx.Done():
 			code := ws.CloseNormalClosure
 			if c.reason == "server_shutdown" || c.reason == "presence_timeout" {
 				code = ws.CloseGoingAway
@@ -676,12 +685,10 @@ func (b *bucket) allow() bool {
 func (c *client) authorize() error {
 	if c.authSessionID == "" {
 		if c.expiresAt.After(time.Now()) {
-			if verifier, ok := c.handler.verifier.(interface {
-				AuthorizeLegacyAccount(context.Context, string) error
-			}); ok {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if verifier, ok := c.handler.verifier.(PersistentVerifier); ok {
+				ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 				defer cancel()
-				if err := verifier.AuthorizeLegacyAccount(ctx, c.session.UserID); err != nil {
+				if err := verifier.AuthorizeLegacyToken(ctx, c.session.UserID, c.legacyTokenHash); err != nil {
 					c.Stop("authentication_revoked")
 					return err
 				}
@@ -696,7 +703,7 @@ func (c *client) authorize() error {
 		c.Stop("authentication_revoked")
 		return apperrors.ErrUnauthorized
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 	defer cancel()
 	err := persistent.AuthorizeSession(ctx, c.session.UserID, c.authSessionID)
 	if err != nil {
@@ -742,7 +749,7 @@ func (c *client) read() {
 			if err := c.conn.SetReadDeadline(deadline); err != nil {
 				return err
 			}
-			ctx, cancel := context.WithDeadline(context.Background(), deadline)
+			ctx, cancel := context.WithDeadline(c.ctx, deadline)
 			defer cancel()
 			if err := c.handler.hub.Touch(ctx, c.session); err != nil {
 				return errors.New("presence lease lost")

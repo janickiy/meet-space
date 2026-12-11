@@ -83,7 +83,6 @@ func (m *Manager) SubscribeRecording(ctx context.Context, conferenceID, recordin
 	e.mu.Unlock()
 	for _, t := range r.tracks {
 		e.addTrack(t)
-		t.requestPLI()
 	}
 	r.egresses[recordingID] = e
 	return e, nil
@@ -147,6 +146,9 @@ func (e *egress) addTrack(t *publishedTrack) {
 	codec := t.remote.Codec()
 	descriptor := media.EgressTrack{Track: t.metadata, MimeType: codec.MimeType, ClockRate: codec.ClockRate, Channels: codec.Channels, PayloadType: uint8(t.remote.PayloadType()), SSRC: uint32(t.remote.SSRC())}
 	e.enqueueLocked(media.EgressFrame{Type: "track", Track: &descriptor, TrackID: t.metadata.ID})
+	if !e.closed {
+		t.requestPLI()
+	}
 }
 
 // endTrack помечает источник записи как завершенный и освобождает состояние активной дорожки.
@@ -163,19 +165,17 @@ func (e *egress) endTrack(t *publishedTrack) {
 	e.enqueueLocked(media.EgressFrame{Type: "track.end", TrackID: t.metadata.ID})
 }
 
-// packet копирует закодированный пакет в ограниченную очередь подписки на запись.
-//
-// @Parameters:
-//   - t: Test дескриптор, используемый для утверждений, очистки и сообщений об ошибках.
-//   - raw: Недоверенное сериализованное значение для декодирования или проверки.
-//   - at: Метка времени события или границы состояния.
-func (e *egress) packet(t *publishedTrack, raw []byte, at int64) {
+// packet сериализует RTP только для действующей записи. Очередь владеет полученной копией.
+func (e *egress) packet(t *publishedTrack, packet *rtp.Packet) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.tracks[t.metadata.ID] || !t.permitted.Load() {
+	if e.closed || !e.tracks[t.metadata.ID] || !t.permitted.Load() {
 		return
 	}
-	e.enqueueLocked(media.EgressFrame{Type: "rtp", TrackID: t.metadata.ID, RTP: raw, CapturedAt: at})
+	raw, err := packet.Marshal()
+	if err == nil {
+		e.enqueueLocked(media.EgressFrame{Type: "rtp", TrackID: t.metadata.ID, RTP: raw})
+	}
 }
 
 // fail регистрирует сбой безопасного медиа-соединения и запускает процесс очистки собственных
@@ -244,10 +244,5 @@ func (m *Manager) recordPacket(t *publishedTrack, packet *rtp.Packet) {
 	if recording == nil {
 		return
 	}
-	raw, err := packet.Marshal()
-	if err != nil {
-		return
-	}
-	at := time.Now().UnixNano()
-	recording.packet(t, raw, at)
+	recording.packet(t, packet)
 }

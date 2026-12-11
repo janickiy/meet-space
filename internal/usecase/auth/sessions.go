@@ -11,9 +11,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"time"
 
@@ -103,8 +101,7 @@ type SessionRepository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Bootstrap(context.Context, users.AuthSession, string, string) (users.AuthSession, error)
-	// RevokeLegacy регистрирует отзыв устаревшего токена доступа, чтобы не создавать новый
-	// сеанс при начальной загрузке.
+	// RevokeLegacy регистрирует отзыв токена без SID до истечения его подписанного срока.
 	//
 	// @Parameters:
 	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
@@ -113,11 +110,12 @@ type SessionRepository interface {
 	//   целостности.
 	//   - arg3: Идентификатор действующего аккаунта, используемый для ограничения
 	//   доступа.
+	//   - arg4: Проверенный срок действия токена.
 	//
 	// @returns:
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
-	RevokeLegacy(context.Context, string, string) error
+	RevokeLegacy(context.Context, string, string, time.Time) error
 	// AuthorizeLegacy отклоняет устаревшие учетные данные, которые были явно отозваны.
 	//
 	// @Parameters:
@@ -213,7 +211,7 @@ func (s *Service) signIn(ctx context.Context, user users.User) (users.LoginRespo
 		return users.LoginResponse{}, err
 	}
 	raw := base64.RawURLEncoding.EncodeToString(secret[:])
-	session := users.AuthSession{ID: uuid.NewString(), UserID: user.ID, TokenHash: sessionHash(raw), CreatedAt: time.Now().UTC(), ExpectedPasswordHash: user.PasswordHash, ExpectedAuthSource: user.AuthSource, ExpectedAuthVersion: user.AuthVersion, ExpectedLDAPRevision: user.LDAPRevision}
+	session := users.AuthSession{ID: uuid.NewString(), UserID: user.ID, TokenHash: users.TokenDigest(raw), CreatedAt: time.Now().UTC(), ExpectedPasswordHash: user.PasswordHash, ExpectedAuthSource: user.AuthSource, ExpectedAuthVersion: user.AuthVersion, ExpectedLDAPRevision: user.LDAPRevision}
 	response, err := s.sessionResponse(user, session, raw)
 	if err != nil {
 		return users.LoginResponse{}, err
@@ -266,19 +264,6 @@ func (s *Service) sessionResponse(user users.User, session users.AuthSession, ra
 	return loginResponse(user, token, raw), nil
 }
 
-// sessionHash хеширует исходный секретный ключ обновления, сохраняя только его дайджест
-// SHA-256.
-//
-// @Parameters:
-//   - raw: Исходный секретный ключ обновления, считанный из cookie-файла HttpOnly.
-//
-// @returns:
-//   - result1: Шестнадцатеричный код SHA-256 исходного секретного ключа обновления.
-func sessionHash(raw string) string {
-	digest := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(digest[:])
-}
-
 // validSessionSecret проверяет, что секретный ключ обновления имеет каноническую 32-байтовую
 // кодировку, безопасную для URL.
 //
@@ -311,7 +296,7 @@ func (s *Service) sessionForCookie(ctx context.Context, raw string) (users.AuthS
 	if s.sessions == nil || !validSessionSecret(raw) {
 		return users.AuthSession{}, apperrors.ErrUnauthorized
 	}
-	session, err := s.sessions.GetByHash(ctx, sessionHash(raw))
+	session, err := s.sessions.GetByHash(ctx, users.TokenDigest(raw))
 	if errors.Is(err, apperrors.ErrNotFound) || err == nil && session.RevokedAt != nil {
 		return users.AuthSession{}, apperrors.ErrUnauthorized
 	}
@@ -413,7 +398,7 @@ func (s *Service) Bootstrap(ctx context.Context, userID, raw, access string) (us
 	}
 	legacyHash := ""
 	if sessionID == "" {
-		legacyHash = sessionHash(access)
+		legacyHash = users.TokenDigest(access)
 	}
 	var preferredID string
 	var existingCookieID, existingCookie string
@@ -443,7 +428,7 @@ func (s *Service) Bootstrap(ctx context.Context, userID, raw, access string) (us
 		return users.LoginResponse{}, err
 	}
 	raw = base64.RawURLEncoding.EncodeToString(secret[:])
-	candidate := users.AuthSession{ID: uuid.NewString(), UserID: userID, TokenHash: sessionHash(raw), CreatedAt: time.Now().UTC()}
+	candidate := users.AuthSession{ID: uuid.NewString(), UserID: userID, TokenHash: users.TokenDigest(raw), CreatedAt: time.Now().UTC()}
 	session, err := s.sessions.Bootstrap(ctx, candidate, legacyHash, preferredID)
 	if errors.Is(err, apperrors.ErrNotFound) {
 		err = apperrors.ErrUnauthorized
@@ -474,17 +459,17 @@ func (s *Service) Logout(ctx context.Context, raw, access string) error {
 		return nil
 	}
 	if validSessionSecret(raw) {
-		if err := s.sessions.RevokeByHash(ctx, sessionHash(raw)); err != nil {
+		if err := s.sessions.RevokeByHash(ctx, users.TokenDigest(raw)); err != nil {
 			return err
 		}
 	}
 	if tokens, ok := s.tokens.(sessionTokens); ok && access != "" {
-		userID, scope, sessionID, _, err := tokens.VerifyAuthorization(access)
+		userID, _, sessionID, expiry, err := tokens.VerifyAuthorization(access)
 		if err == nil && sessionID != "" {
 			return s.sessions.RevokeByID(ctx, sessionID, userID)
 		}
-		if err == nil && scope == "" {
-			return s.sessions.RevokeLegacy(ctx, sessionHash(access), userID)
+		if err == nil {
+			return s.sessions.RevokeLegacy(ctx, users.TokenDigest(access), userID, expiry)
 		}
 	}
 	return nil
@@ -551,14 +536,12 @@ func (s *Service) VerifyAuthorization(ctx context.Context, raw string) (string, 
 		return "", "", "", time.Time{}, apperrors.ErrUnauthorized
 	}
 	userID, scope, sessionID, expiry, err := tokens.VerifyAuthorization(raw)
-	if err == nil && sessionID == "" {
-		err = s.AuthorizeLegacyAccount(ctx, userID)
-	}
-	if err == nil && sessionID != "" {
-		err = s.AuthorizeSession(ctx, userID, sessionID)
-	}
-	if err == nil && sessionID == "" && scope == "" && s.sessions != nil {
-		err = s.sessions.AuthorizeLegacy(ctx, sessionHash(raw), userID)
+	if err == nil {
+		if sessionID != "" {
+			err = s.AuthorizeSession(ctx, userID, sessionID)
+		} else {
+			err = s.AuthorizeLegacyToken(ctx, userID, users.TokenDigest(raw))
+		}
 	}
 	if err != nil {
 		return "", "", "", time.Time{}, err

@@ -8,7 +8,11 @@
 
 package users
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+)
 
 // AuthSession сохраняет данные для входа в учетную запись до тех пор, пока пользователь явно не
 // выйдет из системы в браузере.  Сохраняется только дайджест SHA-256 непрозрачного
@@ -23,4 +27,10 @@ type AuthSession struct {
 	ExpectedLDAPRevision int64     `gorm:"-" json:"-"`
 	CreatedAt            time.Time `gorm:"not null"`
 	RevokedAt            *time.Time
+}
+
+// TokenDigest вычисляет идентификатор секрета сессии для проверки отзыва.
+func TokenDigest(raw string) string {
+	digest := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(digest[:])
 }

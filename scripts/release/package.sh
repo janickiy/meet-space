@@ -22,12 +22,19 @@ layout="$(jq -r '.deploymentLayout // "classic"' "$build")"
 [[ "$layout" == classic || "$layout" == hardened-shared-host ]] || fail "Unsupported release layout"
 select_release_services "$layout"
 # Reject historical build manifests before scanning, exporting or publishing any image.
-jq -e --arg services "${RELEASE_SERVICES[*]}" '
-  (.images | type == "object")
-  and ((["api", "media-worker", "record-worker", "product-worker", "frontend", "minio", "proxy"] - (.images | keys)) | length == 0)
-  and (((.images | keys) - ($services | split(" "))) | length == 0)' "$build" >/dev/null \
+jq -e --arg services "${RELEASE_SERVICES[*]}" --arg built "${RELEASE_BUILD_SERVICES[*]}" '
+  .images as $images
+  | ($images | type == "object")
+  and all(($built | split(" "))[]; $images[.] | type == "string" and test("[^[:space:]]"))
+  and ((($images | keys) - ($services | split(" "))) | length == 0)' "$build" >/dev/null \
   || fail "Incompatible build inventory: rebuild this source with record-worker and the admin proxy; old images cannot be relabelled"
-export IMAGE_PLATFORM="$(jq -r '.platform // ""' "$build")"
+IMAGE_PLATFORM="$(jq -r '.platform // ""' "$build")"
+export IMAGE_PLATFORM
+platform_options=()
+if [[ -n "$IMAGE_PLATFORM" ]]; then
+  [[ "$IMAGE_PLATFORM" == linux/amd64 || "$IMAGE_PLATFORM" == linux/arm64 ]] || fail "Invalid package platform"
+  platform_options=(--platform "$IMAGE_PLATFORM")
+fi
 if [[ -n "$infrastructure_manifest" ]]; then
   [[ "$infrastructure_manifest" == /* && -f "$infrastructure_manifest" ]] || fail "--infrastructure-manifest must name an existing absolute path"
   jq -e --arg mode "$mode" '.schemaVersion == 1 and .artifactMode == $mode and (.images | type == "object")' "$infrastructure_manifest" >/dev/null || fail "Infrastructure manifest mode must match the package mode"
@@ -60,33 +67,39 @@ for service in "${RELEASE_SERVICES[@]}"; do
   if [[ "$reuse_infrastructure" == true ]]; then
     ref="$(jq -er --arg service "$service" '.images[$service]' "$infrastructure_manifest")"
   else
-  built_ref="$(jq -r --arg service "$service" '.images[$service] // ""' "$build")"
-  if [[ -n "$built_ref" ]]; then ref="$built_ref";
-  else
-  case "$service" in
-    postgres) ref=postgres:16-alpine;; redis) ref=redis:7-alpine;;
-    rabbitmq) ref=rabbitmq:4.2.9-management;; coturn) ref=coturn/coturn:4.18.0-r0;;
-    proxy) ref=nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3;; prometheus) ref=prom/prometheus:v3.5.0;; grafana) ref=grafana/grafana:12.2.0;;
-    *) ref="$(jq -er --arg service "$service" '.images[$service]' "$build")";;
-  esac
-  fi
-  if [[ "$layout" == hardened-shared-host && -z "$built_ref" ]]; then
-    case "$service" in prometheus) ref=prom/prometheus:v3.15.0;; grafana) ref=grafana/grafana:13.2.3;; esac
-  fi
-  fi
-  if ! docker image inspect "$ref" >/dev/null 2>&1; then
-    if [[ "$reuse_infrastructure" == true ]]; then
-      [[ "$mode" == registry ]] || fail "Infrastructure image missing for $service; load its archived release first"
-      docker pull "$ref"
+    built_ref="$(jq -r --arg service "$service" '.images[$service] // ""' "$build")"
+    if [[ -n "$built_ref" ]]; then
+      ref="$built_ref"
     else
-      case "$service" in postgres|redis|rabbitmq|coturn|proxy|prometheus|grafana) docker pull "$ref";; *) fail "Built image missing: $service";; esac
+      case "$service" in
+        postgres) ref=postgres:16-alpine;; redis) ref=redis:7-alpine;;
+        rabbitmq) ref=rabbitmq:4.2.9-management;; coturn) ref=coturn/coturn:4.18.0-r0;;
+        prometheus)
+          if [[ "$layout" == hardened-shared-host ]]; then ref=prom/prometheus:v3.15.0;
+          else ref=prom/prometheus:v3.5.0; fi;;
+        grafana) ref=grafana/grafana:12.2.0;;
+      esac
     fi
   fi
+  if ! inspected="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref" 2>/dev/null)" ||
+    [[ -n "$IMAGE_PLATFORM" && "$(jq -r '.[0].Os + "/" + .[0].Architecture' <<<"$inspected")" != "$IMAGE_PLATFORM" ]]; then
+    if [[ "$reuse_infrastructure" == true ]]; then
+      [[ "$mode" == registry ]] || fail "Infrastructure image missing for $service; load its archived release first"
+      docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref"
+    else
+      case "$service" in postgres|redis|rabbitmq|coturn|proxy|prometheus|grafana) docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref";; *) fail "Built image missing: $service";; esac
+    fi
+    inspected="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref")"
+  fi
+  if [[ -n "$IMAGE_PLATFORM" ]]; then
+    jq -e --arg platform "$IMAGE_PLATFORM" 'length == 1 and (.[0].Os + "/" + .[0].Architecture == $platform)' \
+      <<<"$inspected" >/dev/null || fail "Image architecture mismatch for $service"
+  fi
   if [[ "$reuse_infrastructure" == false && -n "$built_ref" ]]; then
-      docker image inspect "$ref" | jq -e --arg version "$(jq -r .version "$build")" --arg commit "$(jq -r .commit "$build")" --arg source "$(jq -r .sourceSHA256 "$build")" '
+    jq -e --arg version "$(jq -r .version "$build")" --arg commit "$(jq -r .commit "$build")" '
         .[0].Config.Labels | .["org.opencontainers.image.version"] == $version
-        and .["org.opencontainers.image.revision"] == $commit' >/dev/null || fail "Built image provenance mismatch for $service"
-      if ! docker image inspect "$ref" | jq -e --arg source "$(jq -r .sourceSHA256 "$build")" '.[0].Config.Labels["io.go-recorder.source-sha256"] == $source and $source != "null"' >/dev/null; then
+        and .["org.opencontainers.image.revision"] == $commit' <<<"$inspected" >/dev/null || fail "Built image provenance mismatch for $service"
+      if ! jq -e --arg source "$(jq -r .sourceSHA256 "$build")" '.[0].Config.Labels["io.go-recorder.source-sha256"] == $source and $source != "null"' <<<"$inspected" >/dev/null; then
         [[ "$mode" == local ]] || fail "Source fingerprint mismatch for $service"
         manifest="$(jq '.sourceFingerprintVerified=false' <<<"$manifest")"
       fi
@@ -116,9 +129,9 @@ for service in "${RELEASE_SERVICES[@]}"; do
       docker push "$ref"
     fi
     repo="${ref%:*}"
-    immutable="$(docker image inspect "$ref" | jq -er --arg repo "$repo" '.[0].RepoDigests[] | select(startswith($repo+"@"))' | head -1)"
+    immutable="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref" | jq -er --arg repo "$repo" '.[0].RepoDigests[] | select(startswith($repo+"@"))' | head -1)"
     [[ -n "$immutable" ]] || fail "Registry digest missing for $service"
-  else immutable="$(docker image inspect --format '{{.Id}}' "$ref")"; fi
+  else immutable="$(jq -er '.[0].Id' <<<"$inspected")"; fi
   references+=("$ref")
   manifest="$(jq --arg service "$service" --arg ref "$immutable" '.images[$service]=$ref' <<<"$manifest")"
 done
@@ -126,16 +139,14 @@ if ((${#security_failures[@]})); then
   fail "Image security gates failed for: ${security_failures[*]}. No release manifest or image archive was produced."
 fi
 manifest="$(jq --arg mode "$mode" --argjson security "$security" '.artifactMode=$mode | .securityScanned=$security' <<<"$manifest")"
-printf '%s\n' "$manifest" > "$output/release.json"
+# Записываем манифест только после успешного экспорта всех образов.
 if [[ "$mode" == local || "$mode" == archive ]]; then
-  save_options=()
-  if [[ -n "$IMAGE_PLATFORM" ]]; then save_options=(--platform "$IMAGE_PLATFORM"); fi
-  docker image save "${save_options[@]}" --output "$output/images.tar" "${references[@]}"
+  docker image save ${platform_options[@]+"${platform_options[@]}"} --output "$output/images.tar" "${references[@]}"
   if [[ "$mode" == archive ]]; then
     manifest="$(jq --arg sha "$(file_sha256 "$output/images.tar")" '.archiveSHA256=$sha' <<<"$manifest")"
-    printf '%s\n' "$manifest" > "$output/release.json"
   fi
 fi
+printf '%s\n' "$manifest" > "$output/release.json"
 for file in "$output/release.json" "$output/images.tar"; do
   [[ -f "$file" ]] || continue
   printf '%s  %s\n' "$(file_sha256 "$file")" "$(basename "$file")" >> "$output/SHA256SUMS"

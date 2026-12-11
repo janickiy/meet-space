@@ -10,6 +10,7 @@ package security
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -130,6 +131,13 @@ func (s *TokenService) issue(userID, conferenceID, sessionID string) (string, er
 	claims := sessionClaims{GuestConferenceID: conferenceID, SessionID: sessionID, RegisteredClaims: jwt.RegisteredClaims{Subject: id.String(), Issuer: tokenIssuer,
 		Audience: jwt.ClaimStrings{tokenAudience}, IssuedAt: jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(ttl))}}
+	if sessionID == "" {
+		tokenID, err := uuid.NewRandom()
+		if err != nil {
+			return "", err
+		}
+		claims.ID = tokenID.String()
+	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
 
@@ -204,14 +212,15 @@ func (s *TokenService) VerifySession(raw string) (string, string, time.Time, err
 //   - result5: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *TokenService) VerifyAuthorization(raw string) (string, string, string, time.Time, error) {
-	if len(raw) == 0 || len(raw) > 4096 {
+	// Реестр отзыва привязан к точной текстовой форме JWT.
+	if len(raw) == 0 || len(raw) > 4096 || strings.ContainsAny(raw, "\r\n") {
 		return "", "", "", time.Time{}, apperrors.ErrUnauthorized
 	}
 	claims := &sessionClaims{}
 	token, err := jwt.ParseWithClaims(raw, claims,
 
 		func(_ *jwt.Token) (any, error) { return s.secret, nil },
-		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(),
+		jwt.WithStrictDecoding(), jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(),
 		jwt.WithIssuedAt(), jwt.WithIssuer(tokenIssuer), jwt.WithAudience(tokenAudience), jwt.WithTimeFunc(s.now))
 	if err != nil || !token.Valid || claims.IssuedAt == nil {
 		return "", "", "", time.Time{}, apperrors.ErrUnauthorized

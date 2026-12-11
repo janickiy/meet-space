@@ -110,7 +110,6 @@
 }
 .waiting-room,
 .waiting-room-management,
-.reactions-panel,
 .chat-panel,
 .history-summary {
   margin: 24px 0;
@@ -139,50 +138,6 @@
 }
 .waiting-person .meeting-actions {
   margin: 0;
-}
-.collaboration-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-.reaction-buttons {
-  display: flex;
-  gap: 8px;
-}
-.reaction-buttons button {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-soft);
-  width: 44px;
-  height: 42px;
-  font-size: 23px;
-}
-.reaction-buttons button:hover:not(:disabled) {
-  background: var(--primary-soft);
-}
-.reaction-buttons button:disabled {
-  opacity: 0.45;
-}
-.reaction-bubbles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  min-height: 0;
-}
-.reaction-bubble {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 15px;
-  padding: 8px 12px;
-  border-radius: 20px;
-  background: var(--soft);
-  font-size: calc(12px * var(--text-scale));
-}
-.reaction-bubble > span {
-  font-size: 23px;
 }
 .chat-panel .section-heading {
   margin-bottom: 14px;
@@ -1401,11 +1356,6 @@ textarea:disabled {
   background: #d8e2f0;
   color: #6681a6;
 }
-.avatar-owner {
-  background: #eaf2ff;
-  color: var(--blue);
-  border-color: #dce8ff;
-}
 .logout-button {
   margin-top: 17px;
   display: flex;
@@ -2002,12 +1952,6 @@ textarea:disabled {
   padding: 11px;
   border-radius: 6px;
 }
-.participants-card .section-heading {
-  margin-bottom: 13px;
-}
-.participants-card h2 {
-  font-size: calc(17px * var(--text-scale));
-}
 .count-badge {
   font-size: calc(10px * var(--text-scale));
   border-radius: 15px;
@@ -2018,29 +1962,6 @@ textarea:disabled {
   display: grid;
   place-items: center;
   padding: 0 7px;
-}
-.participant-row {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 17px 0;
-  border-top: 1px solid #f0f3f9;
-}
-.participant-name {
-  flex: 1;
-  min-width: 0;
-}
-.participant-name strong {
-  font-size: calc(12px * var(--text-scale));
-  display: block;
-  overflow-wrap: anywhere;
-  font-weight: 500;
-}
-.participant-name > span {
-  font-size: calc(10px * var(--text-scale));
-  color: var(--muted);
-  display: block;
-  margin-top: 5px;
 }
 .participant-status {
   display: flex;
@@ -2054,15 +1975,6 @@ textarea:disabled {
   height: 6px;
   border-radius: 50%;
   background: #b8c3d5;
-}
-.participant-joined {
-  color: #27a570;
-}
-.participant-joined .presence-dot {
-  background: #33c584;
-}
-.participants-card > .field-hint {
-  margin-top: 10px;
 }
 .invite-preview {
   max-width: 590px;
@@ -2461,20 +2373,9 @@ textarea:disabled {
   .conference-grid {
     gap: 16px;
   }
-  .participants-card .section-heading {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .participant-row {
-    gap: 10px;
-    flex-wrap: wrap;
-  }
   .participant-status {
     font-size: calc(9px * var(--text-scale));
     max-width: 110px;
-  }
-  .participant-name strong {
-    font-size: calc(11px * var(--text-scale));
   }
   .desktop-only {
     display: none;
@@ -2536,13 +2437,6 @@ textarea:disabled {
   padding: 16px 0;
   border-top: 1px solid #e7ecf5;
 }
-.media-diagnostics summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: var(--primary);
-}
 .media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
@@ -2577,17 +2471,6 @@ textarea:disabled {
   min-height: 120px;
   display: grid;
   place-items: center;
-}
-.media-diagnostics dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 16px;
-  font-size: calc(12px * var(--text-scale));
-}
-.media-diagnostics dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted);
 }
 .dev-badge {
   border-radius: 7px;
@@ -2631,26 +2514,6 @@ textarea:disabled {
   border-radius: 8px;
   background: var(--surface);
   color: inherit;
-}
-.participant-row {
-  flex-wrap: wrap;
-}
-.participant-controls {
-  order: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex-basis: 100%;
-  padding: 8px 0;
-}
-.participant-media-status {
-  font-size: calc(11px * var(--text-scale));
-  line-height: 1.5;
-}
-.participant-controls .button {
-  font-size: calc(12px * var(--text-scale));
-  padding: 8px 10px;
-  min-height: 34px;
 }
 .recording-panel {
   margin: 24px 0;

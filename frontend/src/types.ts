@@ -308,24 +308,6 @@ export interface RealtimeEvent {
   replyTo?: string;
 }
 /**
- * Signal описывает адресацию и нагрузку WebRTC-сигнализации.
- *
- * @params:
- *   - targetConnectionId — адресат физического подключения.
- *   - senderConnectionId — подтверждённое сервером подключение отправителя.
- *   - senderParticipantId — подтверждённое членство отправителя.
- *   - sdp — описание согласуемого WebRTC-сеанса.
- *   - candidate — кандидат ICE или null после завершения сбора.
- */
-export interface Signal {
-  targetConnectionId: string;
-  senderConnectionId?: string;
-  senderParticipantId?: string;
-  sdp?: string;
-  candidate?: RTCIceCandidateInit;
-}
-
-/**
  * CursorItems добавляет курсор следующей страницы к списку API.
  *
  * @params:
@@ -541,11 +523,6 @@ export interface ChatReadState {
   lastReadMessageId: string | null;
   unreadCount: number;
 }
-/**
- * ReactionEmoji ограничивает допустимые временные реакции четырьмя разрешёнными эмодзи.
- *
- */
-export type ReactionEmoji = "👍" | "👏" | "❤️" | "😂";
 /**
  * Notification описывает личное уведомление с ссылочной нагрузкой и отметкой прочтения.
  *

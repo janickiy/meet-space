@@ -1,21 +1,22 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import type {
   FolderPage,
-  GroupConversation,
   Item,
+  PersonalConversation,
   PersonalPage,
 } from "./types";
 
-/** Применяет подтвержденные персональные настройки, не заменяя более новые сообщения или данные о членстве в группах. */
-export function observeGroupConversationNotifications(
+/** Применяет настройку уведомлений, сохраняя актуальные данные о диалоге. */
+export function observeConversationNotifications(
   client: QueryClient,
   id: string,
   userId: string,
+  type: PersonalConversation["type"],
   enabled: boolean,
-  cancelPendingReads = true,
+  cancelPendingReads = false,
 ) {
-  // Подтвержденные изменения настроек отменяют более ранние чтения; обычная доставка сообщений
-  // позволяет их продолжать.
+  // Подтверждённое изменение настроек группы отменяет более ранние чтения.
+  // Кадры обычной доставки сообщений позволяют их продолжать.
   if (cancelPendingReads) {
     for (const key of [
       "personal-list",
@@ -26,20 +27,14 @@ export function observeGroupConversationNotifications(
       void client.cancelQueries({ queryKey: [key, userId] });
     void client.cancelQueries({ queryKey: ["personal-detail", id, userId] });
   }
-  client.setQueryData<Item<GroupConversation>>(
-    ["personal-detail", id, userId],
-    (current) =>
-      current?.item.type === "group" && current.item.id === id
-        ? {
-            ...current,
-            item: { ...current.item, notificationsEnabled: enabled },
-          }
-        : current,
-  );
-  const update = (item: PersonalPage["items"][number]) =>
-    item.id === id && item.type === "group"
+  const update = (item: PersonalConversation) =>
+    item.id === id && item.type === type
       ? { ...item, notificationsEnabled: enabled }
       : item;
+  client.setQueryData<Item<PersonalConversation>>(
+    ["personal-detail", id, userId],
+    (current) => current && { ...current, item: update(current.item) },
+  );
   client.setQueriesData<InfiniteData<PersonalPage>>(
     { queryKey: ["personal-list", userId] },
     (current) =>
@@ -67,7 +62,7 @@ export function observeGroupConversationNotifications(
                 ...page,
                 items: page.items.map((entry) =>
                   entry.type === "conversation" &&
-                  entry.item.type === "group" &&
+                  entry.item.type === type &&
                   entry.item.id === id
                     ? { ...entry, item: update(entry.item) }
                     : entry,
