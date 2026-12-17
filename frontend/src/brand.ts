@@ -14,4 +14,8 @@ export const PRODUCT_TAGLINE =
 export const PRODUCT_DESCRIPTION = `${PRODUCT_NAME} — единое пространство для встреч и общения.`;
 
 /** Версия предоставленного набора SVG обновляет адреса изображений и сбрасывает старый кэш. */
-export const BRAND_ASSET_VERSION = "20261016-1";
+const BRAND_ASSET_VERSION = "20261215-1";
+
+export const BRAND_SYMBOL_URL = `/branding/meetspace-symbol-color.svg?v=${BRAND_ASSET_VERSION}`;
+export const BRAND_LOGO_LIGHT_URL = `/branding/meetspace-horizontal-light-no-tagline.svg?v=${BRAND_ASSET_VERSION}`;
+export const BRAND_LOGO_DARK_URL = `/branding/meetspace-horizontal-dark-no-tagline.svg?v=${BRAND_ASSET_VERSION}`;

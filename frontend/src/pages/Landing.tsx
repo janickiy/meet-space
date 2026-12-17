@@ -30,6 +30,7 @@ import {
   CirclePlay,
 } from "lucide-react";
 import { LandingScene } from "./LandingScene";
+import { BRAND_LOGO_LIGHT_URL, BRAND_SYMBOL_URL } from "../brand";
 import { PlatformLogo } from "../landing/PlatformLogo";
 import { applicationPath, MARKETING_ONLY } from "../landing/application";
 import {
@@ -68,12 +69,7 @@ export function LandingBrand({ onNavigate }: { onNavigate?: () => void }) {
         onNavigate?.();
       }}
     >
-      <img
-        src="/branding/meetspace-horizontal-light-no-tagline.svg"
-        width="180"
-        height="46"
-        alt="MeetSpace"
-      />
+      <img src={BRAND_LOGO_LIGHT_URL} width="180" height="46" alt="MeetSpace" />
     </Link>
   );
 }
@@ -701,12 +697,7 @@ export function SelfHostedSection({
             <ArrowDown size={17} />
           </div>
           <div className="lp-server-box">
-            <img
-              src="/branding/meetspace-symbol-color.svg"
-              width="38"
-              height="40"
-              alt=""
-            />
+            <img src={BRAND_SYMBOL_URL} width="38" height="40" alt="" />
             <div>
               <strong>MeetSpace</strong>
               <span>meet.your-company.com</span>
@@ -989,12 +980,7 @@ function FinalCta() {
     <section className="lp-cta-wrap">
       <div className="lp-container lp-final-cta">
         <div className="lp-cta-symbol" aria-hidden="true">
-          <img
-            src="/branding/meetspace-symbol-color.svg"
-            width="52"
-            height="56"
-            alt=""
-          />
+          <img src={BRAND_SYMBOL_URL} width="52" height="56" alt="" />
         </div>
         <h2>{HOME.ctaTitle}</h2>
         <p>{HOME.ctaDescription}</p>

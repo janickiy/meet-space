@@ -20,7 +20,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { BRAND_ASSET_VERSION } from "../brand";
+import { BRAND_SYMBOL_URL } from "../brand";
 import { applicationPath, MARKETING_ONLY } from "../landing/application";
 import {
   documentationArticles,
@@ -408,12 +408,7 @@ export function DocumentationPage({ slug = "overview" }: { slug?: string }) {
             to={MARKETING_ONLY ? "/" : "/welcome"}
             aria-label="Главная страница MeetSpace"
           >
-            <img
-              src={`/branding/meetspace-symbol-color.svg?v=${BRAND_ASSET_VERSION}`}
-              alt=""
-              width="32"
-              height="32"
-            />
+            <img src={BRAND_SYMBOL_URL} alt="" width="32" height="32" />
             <span>
               Meet<span>Space</span>
             </span>

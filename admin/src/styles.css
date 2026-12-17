@@ -185,6 +185,9 @@ h3 {
   font-weight: 700;
   letter-spacing: -0.8px;
 }
+.brand img {
+  flex-shrink: 0;
+}
 .logo {
   width: 34px;
   height: 34px;
@@ -200,9 +203,6 @@ h3 {
   width: 22px;
   height: 22px;
   stroke-width: 2;
-}
-.brand-dot {
-  color: var(--accent);
 }
 .brand-caption {
   display: block;
@@ -1443,15 +1443,6 @@ select {
   inset: 30px;
   border: 1px solid var(--line);
   border-radius: 50%;
-}
-.orbit .logo {
-  width: 68px;
-  height: 68px;
-  border-radius: 20px;
-}
-.orbit .logo svg {
-  width: 32px;
-  height: 32px;
 }
 .orbit-label {
   position: absolute;

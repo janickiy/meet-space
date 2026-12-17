@@ -77,6 +77,7 @@ import {
   validatePassword,
 } from "./format";
 import type { AdminSession, Administrator } from "./types";
+import meetSpaceIcon from "./meetspace-app-dark.svg";
 
 const ErrorsPage = lazy(() =>
   import("./ErrorsPage").then(({ ErrorsPage }) => ({ default: ErrorsPage })),
@@ -403,12 +404,8 @@ export default function App() {
 function Brand() {
   return (
     <Link className="brand" to="/" aria-label="MeetSpace, главная">
-      <span className="logo">
-        <Video />
-      </span>
-      <span>
-        meetspace<span className="brand-dot">.</span>
-      </span>
+      <img src={meetSpaceIcon} width="34" height="34" alt="" />
+      <span>MeetSpace</span>
     </Link>
   );
 }
@@ -481,9 +478,7 @@ function Login({
           </h1>
           <p>Люди, встречи и инфраструктура — в едином центре управления.</p>
           <div className="orbit" aria-hidden="true">
-            <span className="logo">
-              <Video />
-            </span>
+            <img src={meetSpaceIcon} width="68" height="68" alt="" />
             <div className="orbit-label">
               <ShieldCheck />
               Защищённый доступ

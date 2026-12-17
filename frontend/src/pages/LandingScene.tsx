@@ -14,6 +14,7 @@ import {
   Users,
   Video,
 } from "lucide-react";
+import { BRAND_SYMBOL_URL } from "../brand";
 import { LandingConferencePreview } from "./LandingConferencePreview";
 
 const tabs = [
@@ -89,24 +90,14 @@ export function LandingScene() {
                 <i />
               </div>
               <span>
-                <img
-                  src="/branding/meetspace-symbol-color.svg"
-                  width="12"
-                  height="13"
-                  alt=""
-                />{" "}
+                <img src={BRAND_SYMBOL_URL} width="12" height="13" alt="" />{" "}
                 meetspace
               </span>
               <Maximize2 size={11} />
             </div>
             <div className="lp-window-content">
               <div className="lp-window-sidebar">
-                <img
-                  src="/branding/meetspace-symbol-color.svg"
-                  width="24"
-                  height="25"
-                  alt=""
-                />
+                <img src={BRAND_SYMBOL_URL} width="24" height="25" alt="" />
                 <span>
                   <Video size={18} />
                 </span>

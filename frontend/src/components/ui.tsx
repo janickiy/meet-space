@@ -17,7 +17,12 @@ import {
 } from "lucide-react";
 import { errorMessage, statusLabels } from "../api";
 import type { ConferenceStatus } from "../types";
-import { BRAND_ASSET_VERSION, PRODUCT_NAME } from "../brand";
+import {
+  BRAND_LOGO_DARK_URL,
+  BRAND_LOGO_LIGHT_URL,
+  BRAND_SYMBOL_URL,
+  PRODUCT_NAME,
+} from "../brand";
 
 export { Loading } from "./Loading";
 
@@ -36,26 +41,21 @@ export function Brand({ to = "/" }: { to?: string }) {
       aria-label={`${PRODUCT_NAME} — главная`}
     >
       <span className="brand-mark">
-        <img
-          src={`/branding/meetspace-symbol-color.svg?v=${BRAND_ASSET_VERSION}`}
-          width="32"
-          height="36"
-          alt=""
-        />
+        <img src={BRAND_SYMBOL_URL} width="32" height="36" alt="" />
       </span>
       <span className={meetspace ? "brand-lockup" : undefined}>
         {meetspace ? (
           <>
             <img
               className="brand-logo-light"
-              src={`/branding/meetspace-horizontal-light-no-tagline.svg?v=${BRAND_ASSET_VERSION}`}
+              src={BRAND_LOGO_LIGHT_URL}
               width="900"
               height="230"
               alt=""
             />
             <img
               className="brand-logo-dark"
-              src={`/branding/meetspace-horizontal-dark-no-tagline.svg?v=${BRAND_ASSET_VERSION}`}
+              src={BRAND_LOGO_DARK_URL}
               width="900"
               height="230"
               alt=""
