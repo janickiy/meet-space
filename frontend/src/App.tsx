@@ -213,7 +213,7 @@ export function App() {
       <Route element={<Protected />}>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
-          <Route path="/folders" element={<FoldersPage />} />
+          <Route path="/folders" element={<Navigate to="/" replace />} />
           <Route path="/folders/:id" element={<FoldersPage />} />
           <Route path="/personal" element={<PersonalPage />} />
           <Route path="/personal/:id" element={<PersonalPage />} />

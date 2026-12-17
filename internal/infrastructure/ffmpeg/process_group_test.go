@@ -11,9 +11,11 @@
 package ffmpeg
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -64,7 +66,7 @@ func TestCancelStopsEncoderDescendant(t *testing.T) {
 				t.Fatalf("unexpected wrapper result: %v (want success %t)", err, tc.wantSuccess)
 			}
 			for until := time.Now().Add(time.Second); time.Now().Before(until); {
-				if syscall.Kill(pid, 0) == syscall.ESRCH {
+				if encoderChildExited(pid) {
 					return
 				}
 				time.Sleep(10 * time.Millisecond)
@@ -72,4 +74,17 @@ func TestCancelStopsEncoderDescendant(t *testing.T) {
 			t.Fatal("encoder child survived the finished command")
 		})
 	}
+}
+
+func encoderChildExited(pid int) bool {
+	if syscall.Kill(pid, 0) == syscall.ESRCH {
+		return true
+	}
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	// Linux leaves an exited orphan visible as a zombie until PID 1 reaps it.
+	// A container's PID 1 may never reap it even though it has stopped running.
+	status, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "status"))
+	return err == nil && bytes.Contains(status, []byte("\nState:\tZ"))
 }

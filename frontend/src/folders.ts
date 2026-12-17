@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import { ApiError } from "./api";
+import { api, ApiError } from "./api";
 import type { FolderPage, FolderTarget, PersonalFolder } from "./types";
+
+export function usePersonalFolders(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["folders", userId],
+    queryFn: ({ signal }) => api.folders(undefined, signal),
+    enabled: !!userId,
+    refetchInterval: 15000,
+  });
+}
 
 /** Обновляет количество, сохраняя состояние флажков для всех остальных целей. */
 export function updateFolder(

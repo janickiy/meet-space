@@ -172,9 +172,6 @@
   justify-content: space-between;
   flex-wrap: wrap;
 }
-.folder-back {
-  margin-bottom: 20px;
-}
 .folder-candidate-filter {
   display: flex;
   gap: 8px;
@@ -239,11 +236,4 @@
 }
 .folder-candidate-modal .field {
   margin-top: 18px;
-}
-.folder-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary);
-  text-decoration: none;
 }

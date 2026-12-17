@@ -2,7 +2,6 @@ import { MessageCircle } from "lucide-react";
 import { usePersonalRealtime } from "../personalRealtime";
 import "../pages/personal.css";
 import {
-  lazy,
   startTransition,
   Suspense,
   useCallback,
@@ -22,13 +21,11 @@ import {
 import {
   CalendarDays,
   Home,
-  Folder,
   LogOut,
   LayoutGrid,
   Ellipsis,
   Menu,
   CirclePlay,
-  Plus,
   Settings,
   ShieldCheck,
   Video,
@@ -45,38 +42,7 @@ import { AccountSettingsModal } from "./AccountSettingsModal";
 import { AccountSettingsContext } from "./AccountSettingsContext";
 import { Copyright } from "./Copyright";
 import { DirectCallsProvider } from "./DirectCalls";
-
-const CreateConference = lazy(() =>
-  import("./ConferenceModals").then(({ CreateConference }) => ({
-    default: CreateConference,
-  })),
-);
-
-function ChromeCreateMeeting() {
-  const [creating, setCreating] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        className="chrome-create"
-        aria-label="Создать встречу"
-        aria-haspopup="dialog"
-        title="Создать встречу"
-        onClick={(event) => {
-          event.currentTarget.focus();
-          setCreating(true);
-        }}
-      >
-        <Plus size={20} aria-hidden="true" />
-      </button>
-      {creating && (
-        <Suspense fallback={null}>
-          <CreateConference onClose={() => setCreating(false)} />
-        </Suspense>
-      )}
-    </>
-  );
-}
+import { FolderNavigation } from "./FolderNavigation";
 
 /**
  * Layout объединяет навигацию, поиск и личный профиль, не управляя соединениями комнаты.
@@ -231,26 +197,22 @@ export function Layout() {
       : []),
   ];
   const sectionTitle =
-    [...items, { to: "/folders", label: "Папки" }, ...serviceItems].find(
-      (item) =>
-        item.to === "/"
-          ? location.pathname === "/"
-          : location.pathname.startsWith(item.to),
+    [...items, ...serviceItems].find((item) =>
+      item.to === "/"
+        ? location.pathname === "/"
+        : location.pathname.startsWith(item.to),
     )?.label ||
     (location.pathname.startsWith("/notifications")
       ? "Уведомления"
       : "Встречи");
   const sectionContext = location.pathname.startsWith("/personal")
     ? "Общение"
-    : location.pathname.startsWith("/folders")
-      ? "Организация"
+    : matchPath("/folders/:id", location.pathname)
+      ? "Личное пространство"
       : sectionTitle;
-  const underlineHeadingOnFocus = [
-    "/",
-    "/folders",
-    "/folders/:id",
-    "/calendar",
-  ].some((pattern) => matchPath(pattern, location.pathname));
+  const underlineHeadingOnFocus = ["/", "/folders/:id", "/calendar"].some(
+    (pattern) => matchPath(pattern, location.pathname),
+  );
   return (
     <AccountSettingsContext.Provider value={showAccountSettings}>
       <DirectCallsProvider>
@@ -285,7 +247,6 @@ export function Layout() {
               </span>
               <strong>{sectionContext}</strong>
             </div>
-            <ChromeCreateMeeting key={location.key} />
           </div>
           <aside
             id="app-sidebar"
@@ -333,21 +294,20 @@ export function Layout() {
                 </NavLink>
               ))}
             </nav>
-            <p className="sidebar-caption sidebar-personal-caption">
-              Личное пространство
-            </p>
-            <nav className="sidebar-nav" aria-label="Личное пространство">
-              <NavLink
-                to="/folders"
-                onClick={() => setOpen(false)}
-                className={({ isActive }) =>
-                  isActive ? "nav-item nav-active" : "nav-item"
-                }
-              >
-                <Folder size={22} aria-hidden="true" />
-                <span className="nav-label-text">Папки</span>
-              </NavLink>
-            </nav>
+            {user && (
+              <FolderNavigation
+                key={user.id}
+                userId={user.id}
+                onNavigate={() => setOpen(false)}
+                onBeginCreate={(trigger) => {
+                  const target = open
+                    ? (opener.current ?? menuButton.current ?? trigger)
+                    : trigger;
+                  setOpen(false);
+                  return target;
+                }}
+              />
+            )}
             <nav
               className="sidebar-nav sidebar-service-nav"
               aria-label="Настройки приложения"

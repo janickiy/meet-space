@@ -322,7 +322,7 @@ export function usePersonalRealtime(userId?: string) {
             if (folderEvent.type === "folder.deleted") {
               const folderId = folderEvent.data.folderId!;
               purgeFolder(client, userId, folderId);
-              redirectIfCurrent(`/folders/${folderId}`, "/folders");
+              redirectIfCurrent(`/folders/${folderId}`, "/");
             }
             void invalidateFolders(client, userId);
             return;

@@ -41,9 +41,6 @@
   border-radius: 10px;
   background: var(--surface);
 }
-.folder-list:empty {
-  display: none;
-}
 .folder-row {
   display: flex;
   align-items: center;
@@ -83,7 +80,6 @@
 .folder-link:hover {
   background: var(--surface-soft);
 }
-.folder-symbol,
 .folder-meeting-icon {
   display: grid;
   place-items: center;
@@ -113,18 +109,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(12px * var(--text-scale));
-}
-.folder-count {
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 4px;
-  border-radius: 7px;
-  background: var(--surface-soft);
-  color: var(--muted);
-  flex-shrink: 0;
   font-size: calc(12px * var(--text-scale));
 }
 .folder-toolbar {
@@ -220,7 +204,6 @@
   .folder-link .status-badge {
     margin-left: 52px;
   }
-  .folder-symbol,
   .folder-meeting-icon {
     width: 42px;
     height: 42px;
@@ -246,15 +229,6 @@
 }
 .folder-row {
   min-height: 88px;
-}
-.folder-private-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 20px;
-  color: var(--muted);
-  font-size: calc(12px * var(--text-scale));
 }
 .folder-toolbar .folder-candidate-filters {
   width: max-content;
@@ -297,7 +271,4 @@
   margin-left: 8px;
   color: var(--muted);
   font-size: calc(12px * var(--text-scale));
-}
-.folder-empty .button {
-  margin-top: 24px;
 }

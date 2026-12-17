@@ -8,11 +8,9 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Folder,
   FolderPlus,
-  LockKeyhole,
   Pencil,
   Plus,
   Search,
@@ -28,6 +26,7 @@ import {
   updateFolderMapping,
   useFolderRequest,
   useFolderVisibility,
+  usePersonalFolders,
 } from "../folders";
 import type { FolderItem, FolderItemFilters, PersonalFolder } from "../types";
 import { Button, ErrorNotice } from "../components/ui";
@@ -45,153 +44,50 @@ import {
 import "./folders-page.css";
 
 type Management = {
-  mode: "create" | "rename" | "delete";
-  folder?: PersonalFolder;
+  mode: "rename" | "delete";
+  folder: PersonalFolder;
 };
 export function FoldersPage() {
   const { id } = useParams();
   const { user } = useAuth();
-  return id ? (
-    <FolderDetail key={`${user?.id}:${id}`} id={id} />
-  ) : (
-    <FolderList key={user?.id} />
-  );
-}
-function FolderList() {
-  const { user } = useAuth();
-  const client = useQueryClient();
-  const request = useFolderRequest();
-  const visible = useFolderVisibility();
-  const gate = useRef(false);
-  const [manage, setManage] = useState<Management | null>(null);
-  const list = useQuery({
-    queryKey: ["folders", user?.id],
-    queryFn: ({ signal }) => api.folders(undefined, signal),
-    refetchInterval: visible ? 15000 : false,
-  });
-  const items = list.data?.items || [];
-  const order = useMutation({
-    mutationFn: (ids: string[]) => api.orderFolders(ids, request.signal()),
-    onSuccess: ({ items }) => {
-      if (!request.mounted.current || !user) return;
-      client.setQueryData(["folders", user.id], { status: "success", items });
-      void invalidateFolders(client, user.id);
-    },
-    onSettled: () => {
-      gate.current = false;
-    },
-  });
-  function move(index: number, step: number) {
-    if (gate.current) return;
-    const next = items.map((folder) => folder.id);
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    gate.current = true;
-    order.mutate(next);
-  }
-  return (
-    <section className="folders-page" aria-label="Папки">
-      <header className="folders-heading">
-        <div>
-          <h1>Папки</h1>
-          <p className="muted">Соберите нужные чаты и встречи в одном месте.</p>
-        </div>
-        <Button
-          disabled={items.length >= 100}
-          onClick={() => setManage({ mode: "create" })}
-        >
-          <Plus size={18} aria-hidden="true" />
-          Новая папка
-        </Button>
-      </header>
-      <ErrorNotice error={list.error || order.error} />
-      {list.isError && (
-        <Button variant="outline" onClick={() => void list.refetch()}>
-          Повторить загрузку
-        </Button>
-      )}
-      {list.isPending && <MessagingSkeleton />}
-      <div className="folder-list" aria-busy={order.isPending || undefined}>
-        {items.map((folder, index) => (
-          <div className="folder-row" key={folder.id}>
-            <Link to={`/folders/${folder.id}`} className="folder-link">
-              <span className="folder-symbol">
-                <Folder size={27} aria-hidden="true" />
-              </span>
-              <span className="folder-item-copy">
-                <strong>{folder.name}</strong>
-                <small>
-                  {folder.conversationCount} чатов · {folder.conferenceCount}{" "}
-                  встреч
-                </small>
-              </span>
-              <span
-                className="folder-count"
-                aria-label={`${folder.itemCount} элементов`}
-              >
-                {folder.itemCount}
-              </span>
-            </Link>
-            <ItemActions
-              label={`Действия с папкой: ${folder.name}`}
-              actions={[
-                {
-                  label: "Переименовать",
-                  icon: <Pencil size={18} aria-hidden="true" />,
-                  run: () => setManage({ mode: "rename", folder }),
-                  disabled: order.isPending,
-                },
-                {
-                  label: "Переместить выше",
-                  icon: <ArrowUp size={18} aria-hidden="true" />,
-                  run: () => move(index, -1),
-                  disabled: index === 0 || order.isPending,
-                },
-                {
-                  label: "Переместить ниже",
-                  icon: <ArrowDown size={18} aria-hidden="true" />,
-                  run: () => move(index, 1),
-                  disabled: index === items.length - 1 || order.isPending,
-                },
-                {
-                  label: "Удалить папку",
-                  icon: <Trash2 size={18} aria-hidden="true" />,
-                  run: () => setManage({ mode: "delete", folder }),
-                  danger: true,
-                  disabled: order.isPending,
-                },
-              ]}
-            />
-          </div>
-        ))}
-      </div>
-      {!list.isPending && !list.isError && !items.length && (
-        <div className="folder-empty">
-          <FolderPlus size={48} aria-hidden="true" />
-          <h2>У вас пока нет папок</h2>
-          <p>Создайте папку и добавьте в неё чаты или встречи.</p>
-          <Button onClick={() => setManage({ mode: "create" })}>
-            <Plus size={18} />
-            Создать папку
-          </Button>
-        </div>
-      )}
-      <p className="folder-private-note">
-        <LockKeyhole size={16} aria-hidden="true" />
-        Ваши папки видны только вам
-      </p>
-      {manage && (
-        <FolderManageModal {...manage} onClose={() => setManage(null)} />
-      )}
-    </section>
-  );
+  return id ? <FolderDetail key={`${user?.id}:${id}`} id={id} /> : null;
 }
 function FolderDetail({ id }: { id: string }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
   const request = useFolderRequest();
+  const orderRequest = useFolderRequest();
   const visible = useFolderVisibility();
   const gate = useRef(false);
+  const orderGate = useRef(false);
+  const folders = usePersonalFolders(user?.id).data?.items || [];
+  const folderIndex = folders.findIndex((folder) => folder.id === id);
+  const order = useMutation({
+    mutationFn: (ids: string[]) => api.orderFolders(ids, orderRequest.signal()),
+    onSuccess: ({ items }) => {
+      if (!orderRequest.mounted.current || !user) return;
+      client.setQueryData(["folders", user.id], { status: "success", items });
+      void invalidateFolders(client, user.id);
+    },
+    onSettled: () => {
+      orderGate.current = false;
+    },
+  });
+  function moveFolder(step: -1 | 1) {
+    const target = folderIndex + step;
+    if (
+      orderGate.current ||
+      folderIndex < 0 ||
+      target < 0 ||
+      target >= folders.length
+    )
+      return;
+    const ids = folders.map((folder) => folder.id);
+    [ids[folderIndex], ids[target]] = [ids[target], ids[folderIndex]];
+    orderGate.current = true;
+    order.mutate(ids);
+  }
   const [params, setParams] = useSearchParams();
   const type = (
     ["conversation", "conference"].includes(params.get("type") || "")
@@ -219,7 +115,7 @@ function FolderDetail({ id }: { id: string }) {
     setManage(null);
     setAdding(false);
     setMapping(null);
-    navigate("/folders", { replace: true });
+    navigate("/", { replace: true });
   }, [user, client, id, navigate]);
   const meta = useQuery({
     queryKey: ["folder", user?.id, id],
@@ -284,10 +180,6 @@ function FolderDetail({ id }: { id: string }) {
       className="folders-page folder-detail"
       aria-label="Содержимое папки"
     >
-      <Link to="/folders" className="folder-back">
-        <ArrowLeft size={18} aria-hidden="true" />
-        Все папки
-      </Link>
       <header className="folders-heading">
         <div>
           <h1>{folder?.name || "Папка"}</h1>
@@ -310,19 +202,36 @@ function FolderDetail({ id }: { id: string }) {
                   label: "Переименовать",
                   icon: <Pencil size={18} aria-hidden="true" />,
                   run: () => setManage({ mode: "rename", folder }),
+                  disabled: order.isPending,
+                },
+                {
+                  label: "Переместить выше",
+                  icon: <ArrowUp size={18} aria-hidden="true" />,
+                  run: () => moveFolder(-1),
+                  disabled: folderIndex <= 0 || order.isPending,
+                },
+                {
+                  label: "Переместить ниже",
+                  icon: <ArrowDown size={18} aria-hidden="true" />,
+                  run: () => moveFolder(1),
+                  disabled:
+                    folderIndex < 0 ||
+                    folderIndex === folders.length - 1 ||
+                    order.isPending,
                 },
                 {
                   label: "Удалить папку",
                   icon: <Trash2 size={18} aria-hidden="true" />,
                   run: () => setManage({ mode: "delete", folder }),
                   danger: true,
+                  disabled: order.isPending,
                 },
               ]}
             />
           </div>
         )}
       </header>
-      <ErrorNotice error={meta.error} />
+      <ErrorNotice error={meta.error || order.error} />
       {meta.isError && !denied && (
         <Button variant="outline" onClick={() => void meta.refetch()}>
           Повторить загрузку

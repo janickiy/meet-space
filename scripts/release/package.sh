@@ -35,6 +35,27 @@ if [[ -n "$IMAGE_PLATFORM" ]]; then
   [[ "$IMAGE_PLATFORM" == linux/amd64 || "$IMAGE_PLATFORM" == linux/arm64 ]] || fail "Invalid package platform"
   platform_options=(--platform "$IMAGE_PLATFORM")
 fi
+
+matches_package_platform() {
+  jq -e --arg platform "$IMAGE_PLATFORM" 'length == 1 and (.[0].Os + "/" + .[0].Architecture == $platform)' >/dev/null
+}
+
+# Docker 28.0 can export a selected platform but cannot inspect one explicitly.
+# Use its default inspection when it already identifies the requested platform.
+inspect_package_image() {
+  local ref="$1" inspected
+  if [[ -z "$IMAGE_PLATFORM" ]]; then
+    docker image inspect "$ref"
+    return
+  fi
+  if ! inspected="$(docker image inspect "$ref" 2>/dev/null)" ||
+    ! matches_package_platform <<<"$inspected"; then
+    inspected="$(docker image inspect --platform "$IMAGE_PLATFORM" "$ref")" || return
+    matches_package_platform <<<"$inspected" || return
+  fi
+  printf '%s\n' "$inspected"
+}
+
 if [[ -n "$infrastructure_manifest" ]]; then
   [[ "$infrastructure_manifest" == /* && -f "$infrastructure_manifest" ]] || fail "--infrastructure-manifest must name an existing absolute path"
   jq -e --arg mode "$mode" '.schemaVersion == 1 and .artifactMode == $mode and (.images | type == "object")' "$infrastructure_manifest" >/dev/null || fail "Infrastructure manifest mode must match the package mode"
@@ -81,19 +102,14 @@ for service in "${RELEASE_SERVICES[@]}"; do
       esac
     fi
   fi
-  if ! inspected="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref" 2>/dev/null)" ||
-    [[ -n "$IMAGE_PLATFORM" && "$(jq -r '.[0].Os + "/" + .[0].Architecture' <<<"$inspected")" != "$IMAGE_PLATFORM" ]]; then
+  if ! inspected="$(inspect_package_image "$ref" 2>/dev/null)"; then
     if [[ "$reuse_infrastructure" == true ]]; then
       [[ "$mode" == registry ]] || fail "Infrastructure image missing for $service; load its archived release first"
       docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref"
     else
-      case "$service" in postgres|redis|rabbitmq|coturn|proxy|prometheus|grafana) docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref";; *) fail "Built image missing: $service";; esac
+      case "$service" in postgres|redis|rabbitmq|coturn|proxy|prometheus|grafana) docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref";; *) fail "Built image missing or has the wrong platform: $service ($ref)";; esac
     fi
-    inspected="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref")"
-  fi
-  if [[ -n "$IMAGE_PLATFORM" ]]; then
-    jq -e --arg platform "$IMAGE_PLATFORM" 'length == 1 and (.[0].Os + "/" + .[0].Architecture == $platform)' \
-      <<<"$inspected" >/dev/null || fail "Image architecture mismatch for $service"
+    inspected="$(inspect_package_image "$ref")" || fail "Could not inspect image for $service ($ref) on the package platform"
   fi
   if [[ "$reuse_infrastructure" == false && -n "$built_ref" ]]; then
     jq -e --arg version "$(jq -r .version "$build")" --arg commit "$(jq -r .commit "$build")" '
@@ -129,7 +145,7 @@ for service in "${RELEASE_SERVICES[@]}"; do
       docker push "$ref"
     fi
     repo="${ref%:*}"
-    immutable="$(docker image inspect ${platform_options[@]+"${platform_options[@]}"} "$ref" | jq -er --arg repo "$repo" '.[0].RepoDigests[] | select(startswith($repo+"@"))' | head -1)"
+    immutable="$(inspect_package_image "$ref" | jq -er --arg repo "$repo" '.[0].RepoDigests[] | select(startswith($repo+"@"))' | head -1)"
     [[ -n "$immutable" ]] || fail "Registry digest missing for $service"
   else immutable="$(jq -er '.[0].Id' <<<"$inspected")"; fi
   references+=("$ref")

@@ -39,6 +39,8 @@ args=sys.argv[1:]
 with open(os.environ['TEST_DOCKER_LOG'],'a') as log: log.write(json.dumps(args)+'\n')
 if args[:2] == ['image','inspect']:
     ref=args[-1]
+    if '--platform' in args and os.environ.get('TEST_LEGACY_INSPECT') == 'true':
+        raise SystemExit('unknown flag: --platform')
     cached_wrong_platform = ref == 'postgres:16-alpine' and os.environ.get('TEST_WRONG_PLATFORM') == 'true'
     if cached_wrong_platform and '--platform' in args and not Path(os.environ['TEST_PLATFORM_PULLED']).exists():
         # A local multi-platform index may exist without the requested config/layers.
@@ -48,7 +50,9 @@ if args[:2] == ['image','inspect']:
     if '--format' in args:
         print(image)
     else:
-        arch = 'arm64' if cached_wrong_platform and not Path(os.environ['TEST_PLATFORM_PULLED']).exists() else 'amd64'
+        wrong_default = ref.startswith('fixture/api:') and os.environ.get('TEST_WRONG_DEFAULT') == 'true'
+        wrong_platform = cached_wrong_platform and not Path(os.environ['TEST_PLATFORM_PULLED']).exists()
+        arch = 'arm64' if wrong_platform or (wrong_default and '--platform' not in args) else 'amd64'
         print(json.dumps([{'Id':image,'Os':'linux','Architecture':arch,'Config':{'Labels':{
             'org.opencontainers.image.version':os.environ['TEST_VERSION'],
             'org.opencontainers.image.revision':os.environ['TEST_COMMIT'],
@@ -182,6 +186,21 @@ raise SystemExit(7 if failed else 0)
         self.assertEqual(0, process.returncode, process.stderr)
         self.assertIn(['pull', '--platform', 'linux/amd64', 'postgres:16-alpine'], docker)
         self.assertTrue((output / 'release.json').is_file())
+
+    def test_explicit_platform_packages_on_docker_without_platform_inspect(self):
+        process, output, scans, docker = self.run_package('legacy-inspect', TEST_LEGACY_INSPECT='true')
+        self.assertEqual(0, process.returncode, process.stderr)
+        self.assertEqual(SERVICES, scans)
+        self.assertIn(['image', 'inspect', 'fixture/api:' + VERSION], docker)
+        export, = [args for args in docker if args[:2] == ['image', 'save']]
+        self.assertEqual(['--platform', 'linux/amd64'], export[2:4])
+        self.assertTrue((output / 'release.json').is_file())
+
+    def test_uses_platform_inspect_if_default_platform_differs(self):
+        process, _, scans, docker = self.run_package('wrong-default', TEST_WRONG_DEFAULT='true')
+        self.assertEqual(0, process.returncode, process.stderr)
+        self.assertEqual(SERVICES, scans)
+        self.assertIn(['image', 'inspect', '--platform', 'linux/amd64', 'fixture/api:' + VERSION], docker)
 
     def test_export_failure_leaves_no_release_manifest(self):
         process, output, _, docker = self.run_package('export-failure', TEST_EXPORT_FAILURE='true')
