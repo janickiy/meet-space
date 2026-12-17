@@ -24,10 +24,13 @@ RUN --mount=type=cache,id=meetspace-go126-modules-${TARGETARCH},target=/go/pkg/m
     -o /bin/record-worker ./cmd/record-worker
 
 FROM alpine:3.22 AS runtime
+ARG TARGETARCH
 
 # Refresh runtime libraries before adding FFmpeg; cached base packages may have security fixes.
-RUN apk upgrade --no-cache \
-	&& apk add --no-cache ca-certificates ffmpeg su-exec \
+RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v322-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh
+RUN apk add --no-cache ca-certificates ffmpeg su-exec \
 	&& addgroup -S app \
 	&& adduser -S app -G app
 

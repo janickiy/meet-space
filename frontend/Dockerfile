@@ -19,9 +19,12 @@ ENV VITE_BUILD_VERSION=$BUILD_VERSION VITE_BUILD_COMMIT=$BUILD_COMMIT VITE_BUILD
 RUN npm run build
 
 FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
+ARG TARGETARCH
 # Исправления системных библиотек устанавливаются до фиксации digest готового образа.
 # Enforce the security floor even when an older package-upgrade layer was cached.
-RUN apk upgrade --no-cache \
+RUN --mount=type=bind,source=docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v324-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh \
     && apk add --no-cache 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0'
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY 15-csp-origins.envsh /docker-entrypoint.d/15-csp-origins.envsh

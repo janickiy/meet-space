@@ -9,9 +9,12 @@ ENV VITE_BUILD_VERSION=$BUILD_VERSION
 RUN npm run build
 
 FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS runtime
+ARG TARGETARCH
 # Nginx остаётся в поддерживаемой ветке; обновляются уязвимые expat/pcre2.
 # Keep the proxy on the same fixed curl floor as the frontend runtime image.
-RUN apk upgrade --no-cache \
+RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v324-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh \
     && apk add --no-cache 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0'
 COPY --from=admin-build /admin/dist /usr/share/nginx/admin
 COPY dockers/production/admin.conf.template /etc/meetspace/admin.conf.template

@@ -20,7 +20,11 @@ RUN TURN_NO_SQLITE=-DTURN_NO_SQLITE TURN_NO_PQ=-DTURN_NO_PQ \
     && strip bin/turnserver bin/turnutils_uclient bin/turnutils_peer bin/turnutils_stunclient
 
 FROM alpine:3.24.2 AS runtime
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates openssl libevent \
+ARG TARGETARCH
+RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v324-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh
+RUN apk add --no-cache ca-certificates openssl libevent \
     && addgroup -g 1000 -S turn && adduser -u 1000 -S turn -G turn
 COPY --from=build /src/bin/turnserver /src/bin/turnutils_uclient /src/bin/turnutils_peer /src/bin/turnutils_stunclient /usr/bin/
 USER 1000:1000

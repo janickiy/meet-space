@@ -1,6 +1,10 @@
 FROM postgres:16-alpine AS patched
+ARG TARGETARCH
 # Сохраняем major PostgreSQL 16 и формат данных, устанавливаем исправления ОС.
-RUN apk upgrade --no-cache && apk add --no-cache su-exec \
+RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v325-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh
+RUN apk add --no-cache su-exec \
     && rm -f /usr/local/bin/gosu /usr/local/bin/su-exec
 # Убираем старую Go-утилиту gosu; её единственная используемая операция
 # смены UID/GID выполняется поддерживаемым su-exec без Go runtime.

@@ -21,8 +21,12 @@ RUN --mount=type=cache,id=meetspace-go126-modules-${TARGETARCH},target=/go/pkg/m
     -o /bin/product-worker ./cmd/product-worker
 
 FROM alpine:3.22 AS runtime
+ARG TARGETARCH
 # Refresh runtime libraries before packaging the background scheduler.
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates && addgroup -S app && adduser -S app -G app
+RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
+    --mount=type=cache,id=meetspace-busybox-v322-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh
+RUN apk add --no-cache ca-certificates && addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /bin/product-worker /app/product-worker
 COPY database/migrations /app/database/migrations
