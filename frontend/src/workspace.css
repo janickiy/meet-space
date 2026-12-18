@@ -461,6 +461,15 @@ body {
   min-width: 0;
   color: var(--muted);
 }
+@media (min-width: 768px) {
+  .workspace-top .notification-bell {
+    /* Край пиктограммы совпадает с отступом шапки при кнопке 44 × 44. */
+    margin-inline-end: -12px;
+  }
+  .workspace-top .notification-bell > :is(svg, .notification-dot) {
+    translate: 0 1.5px;
+  }
+}
 .workspace-main {
   width: 100%;
   min-width: 0;
