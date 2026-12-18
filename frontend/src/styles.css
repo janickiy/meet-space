@@ -66,7 +66,6 @@
 }
 .notification-bell {
   position: relative;
-  margin-right: 12px;
 }
 .notification-dot {
   position: absolute;
@@ -611,9 +610,6 @@ button.text-link {
   }
   .history-summary dl {
     grid-template-columns: 1fr 1fr;
-  }
-  .notification-bell {
-    margin-right: 3px;
   }
 }
 * {
@@ -1305,10 +1301,6 @@ textarea:disabled {
   color: #1458ed;
   font-weight: 500;
 }
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 60px 10px 0;
-}
 .profile {
   display: flex;
   align-items: center;
@@ -1355,20 +1347,6 @@ textarea:disabled {
   font-size: calc(12px * var(--text-scale));
   background: #d8e2f0;
   color: #6681a6;
-}
-.logout-button {
-  margin-top: 17px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  border: 0;
-  background: none;
-  color: #8797af;
-  font-size: calc(11px * var(--text-scale));
-  padding: 8px 0;
-}
-.logout-button:hover {
-  color: #d24052;
 }
 .workspace {
   flex: 1;

@@ -117,7 +117,7 @@ export function NotificationBell() {
            */ () => setOpen(true)
         }
       >
-        <Bell size={21} aria-hidden="true" />
+        <Bell size={20} aria-hidden="true" />
         {unread > 0 && (
           <>
             <span className="notification-dot" aria-hidden="true" />

@@ -190,45 +190,44 @@ function FolderDetail({ id }: { id: string }) {
           )}
         </div>
         {folder && (
-          <div className="folders-heading-actions">
-            <Button onClick={() => setAdding(true)}>
-              <Plus size={18} aria-hidden="true" />
-              Добавить
-            </Button>
-            <ItemActions
-              label={`Действия с папкой: ${folder.name}`}
-              actions={[
-                {
-                  label: "Переименовать",
-                  icon: <Pencil size={18} aria-hidden="true" />,
-                  run: () => setManage({ mode: "rename", folder }),
-                  disabled: order.isPending,
-                },
-                {
-                  label: "Переместить выше",
-                  icon: <ArrowUp size={18} aria-hidden="true" />,
-                  run: () => moveFolder(-1),
-                  disabled: folderIndex <= 0 || order.isPending,
-                },
-                {
-                  label: "Переместить ниже",
-                  icon: <ArrowDown size={18} aria-hidden="true" />,
-                  run: () => moveFolder(1),
-                  disabled:
-                    folderIndex < 0 ||
-                    folderIndex === folders.length - 1 ||
-                    order.isPending,
-                },
-                {
-                  label: "Удалить папку",
-                  icon: <Trash2 size={18} aria-hidden="true" />,
-                  run: () => setManage({ mode: "delete", folder }),
-                  danger: true,
-                  disabled: order.isPending,
-                },
-              ]}
-            />
-          </div>
+          <ItemActions
+            label={`Действия с папкой: ${folder.name}`}
+            actions={[
+              {
+                label: "Добавить чаты и встречи",
+                icon: <Plus size={18} aria-hidden="true" />,
+                run: () => setAdding(true),
+              },
+              {
+                label: "Переименовать",
+                icon: <Pencil size={18} aria-hidden="true" />,
+                run: () => setManage({ mode: "rename", folder }),
+                disabled: order.isPending,
+              },
+              {
+                label: "Переместить выше",
+                icon: <ArrowUp size={18} aria-hidden="true" />,
+                run: () => moveFolder(-1),
+                disabled: folderIndex <= 0 || order.isPending,
+              },
+              {
+                label: "Переместить ниже",
+                icon: <ArrowDown size={18} aria-hidden="true" />,
+                run: () => moveFolder(1),
+                disabled:
+                  folderIndex < 0 ||
+                  folderIndex === folders.length - 1 ||
+                  order.isPending,
+              },
+              {
+                label: "Удалить папку",
+                icon: <Trash2 size={18} aria-hidden="true" />,
+                run: () => setManage({ mode: "delete", folder }),
+                danger: true,
+                disabled: order.isPending,
+              },
+            ]}
+          />
         )}
       </header>
       <ErrorNotice error={meta.error || order.error} />
@@ -352,7 +351,7 @@ function FolderDetail({ id }: { id: string }) {
               <p>
                 {params.get("search")
                   ? "Попробуйте другое название."
-                  : "Добавьте чаты или встречи с помощью кнопки выше."}
+                  : "Добавьте чаты или встречи через меню папки."}
               </p>
             </div>
           )}

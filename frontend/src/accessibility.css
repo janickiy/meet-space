@@ -35,7 +35,6 @@ select:focus-visible {
   outline-offset: 3px;
 }
 .nav-item,
-.logout-button,
 .tab {
   min-height: 44px;
   font-size: calc(14px * var(--text-scale));

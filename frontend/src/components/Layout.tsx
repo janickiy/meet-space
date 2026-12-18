@@ -356,11 +356,12 @@ export function Layout() {
                 </div>
               </button>
               <button
-                className="logout-button"
+                type="button"
+                className="nav-item logout-button"
                 disabled={leaving}
                 onClick={leaveAccount}
               >
-                <LogOut size={22} />
+                <LogOut size={22} aria-hidden="true" />
                 <span className="nav-label-text">
                   {leaving ? "Выходим…" : "Выйти из аккаунта"}
                 </span>

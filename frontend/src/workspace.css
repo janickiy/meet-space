@@ -386,6 +386,7 @@ body {
 .profile-button {
   width: 100%;
   min-height: 44px;
+  padding-inline: 20px;
   color: inherit;
   background: transparent;
   border: 0;
@@ -411,10 +412,15 @@ body {
   color: var(--sidebar-muted);
 }
 .logout-button {
-  padding: 10px 12px;
-  font-size: var(--text-base);
-  font-weight: 500;
-  color: var(--sidebar-text);
+  width: 100%;
+  margin-top: 17px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+.logout-button:hover {
+  background: transparent;
+  color: #d24052;
 }
 .sidebar :focus-visible {
   outline-color: #f6ccff;
@@ -454,10 +460,6 @@ body {
   align-items: center;
   min-width: 0;
   color: var(--muted);
-}
-.notification-bell {
-  margin-right: 0;
-  min-height: 40px;
 }
 .workspace-main {
   width: 100%;
@@ -855,8 +857,7 @@ body {
     overflow-wrap: anywhere;
   }
   .nav-item,
-  .sidebar .profile,
-  .logout-button {
+  .sidebar .profile {
     justify-content: center;
     padding: 12px;
   }
