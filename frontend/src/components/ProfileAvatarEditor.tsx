@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { api } from "../api";
@@ -77,11 +78,11 @@ export function ProfileAvatarEditor() {
         <div className="profile-avatar-actions">
           <Button
             type="button"
-            variant="outline"
+            variant="danger"
             busy={busy}
             onClick={() => void remove()}
           >
-            Удалить фото
+            <Trash2 size={18} aria-hidden="true" /> Удалить фото
           </Button>
         </div>
       )}
