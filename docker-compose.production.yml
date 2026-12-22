@@ -26,7 +26,6 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
-      rabbitmq: {condition: service_healthy}
       minio: {condition: service_healthy}
       media-worker: {condition: service_healthy}
   media-worker:
@@ -64,7 +63,6 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
-      rabbitmq: {condition: service_healthy}
       minio: {condition: service_healthy}
   product-worker:
     <<: *process
@@ -145,18 +143,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-  rabbitmq:
-    image: ${RABBITMQ_IMAGE:?set immutable RABBITMQ_IMAGE}
-    environment: {RABBITMQ_DEFAULT_USER: "${RABBIT_MQ_USER:?set broker user}", RABBITMQ_DEFAULT_PASS: "${RABBIT_MQ_PASSWORD:?set broker password}", RABBITMQ_DEFAULT_VHOST: "${RABBIT_MQ_VHOST:-/}"}
-    logging: {driver: local}
-    restart: unless-stopped
-    volumes: ["rabbitmq:/var/lib/rabbitmq"]
-    networks: [private]
-    healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, ping]
-      interval: 5s
-      timeout: 3s
-      retries: 12
   minio:
     image: ${MINIO_IMAGE:?set immutable MINIO_IMAGE}
     environment:
@@ -197,7 +183,6 @@ networks:
   private:
 volumes:
   postgres:
-  rabbitmq:
   minio:
   prometheus:
   grafana:

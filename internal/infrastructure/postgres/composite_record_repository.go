@@ -34,6 +34,8 @@ func (r *RecordRepository) ListActiveComposite(ctx context.Context) ([]records.R
 		Where("source_type = ? AND transport_type = ? AND platform_conference_id = conference_id", "conference", "sfu").
 		Where("mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", []string{records.StatusStarting, records.StatusRecording, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}).
 		Where("recorder_token IS NULL OR recorder_lease_until <= clock_timestamp()").
+		// Восстановление не должно обходить аренду или отложенный повтор команды.
+		Where("NOT EXISTS (SELECT 1 FROM recording_outbox o WHERE o.record_id = record.uuid AND o.published_at IS NULL AND o.failed_at IS NULL)").
 		Order("created_at ASC, id ASC").Limit(100).Find(&result).Error
 	return result, err
 }

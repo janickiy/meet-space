@@ -1,4 +1,5 @@
 import { DOC_SLUGS, documentationTitles } from "./docs-catalog";
+import { LEGAL_PATHS, legalPageCopy } from "./legal";
 
 const configuredSite =
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://meeting.janickiy.com";
@@ -20,6 +21,7 @@ export const PUBLIC_PATHS = [
   "/welcome",
   "/download",
   "/self-hosted",
+  ...LEGAL_PATHS,
   "/docs",
   "/docs/self-hosted",
   ...DOC_SLUGS.map((slug) => `/docs/${slug}` as const),
@@ -52,6 +54,12 @@ const publicCopy = {
       "Разверните MeetSpace на собственной инфраструктуре. Используйте свой домен, управляйте хранением данных и настройками сервера. Установка с Docker и подробное руководство.",
     schemaType: "WebPage",
   },
+  "/privacy": { ...legalPageCopy["/privacy"], schemaType: "WebPage" },
+  "/delete-account": {
+    ...legalPageCopy["/delete-account"],
+    schemaType: "WebPage",
+  },
+  "/terms": { ...legalPageCopy["/terms"], schemaType: "WebPage" },
 } as const;
 
 export const documentationSeo: Record<
@@ -262,8 +270,10 @@ export function pageMetadata(
       };
     }
     const home = path === "/" || path === "/welcome";
+    const key = home ? "home" : path;
+    if (!(key in publicCopy)) throw new Error(`No public copy for ${path}`);
     const { title, description, schemaType } =
-      publicCopy[home ? "home" : (path as "/download" | "/self-hosted")];
+      publicCopy[key as keyof typeof publicCopy];
     const canonical = `${PUBLIC_SITE_ORIGIN}${home ? "/" : path}`;
     return {
       language: "ru",

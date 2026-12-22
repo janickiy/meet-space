@@ -33,6 +33,9 @@ const routes = [
   "/welcome",
   "/download",
   "/self-hosted",
+  "/privacy",
+  "/delete-account",
+  "/terms",
   "/docs",
   "/docs/self-hosted",
   ...documentationSlugs.map((slug) => `/docs/${slug}`),
@@ -209,6 +212,19 @@ for (const [route, html] of documents) {
         `${route}: published ${repository} installer link`,
       );
     }
+    for (const legal of ["/privacy", "/delete-account", "/terms"]) {
+      assert.ok(html.includes(`href="${legal}"`), `${route}: link to ${legal}`);
+    }
+  }
+  if (route === "/delete-account") {
+    assert.match(html, /mailto:janickiy@icloud\.com\?subject=/);
+    assert.match(html, /Запросить удаление по email/);
+    assert.match(html, /Удалить текущий аккаунт/);
+  }
+  if (route === "/privacy" || route === "/terms") {
+    assert.match(html, /Alexandr Yanitskiy/);
+    assert.match(html, /janickiy@icloud\.com/);
+    assert.match(html, /datetime="2026-12-22"/i);
   }
   checks++;
 }

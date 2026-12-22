@@ -121,6 +121,10 @@ server {
     location = /download/ { try_files /download/index.html =404; expires -1; }
     location = /self-hosted { try_files /self-hosted/index.html =404; expires -1; }
     location = /self-hosted/ { try_files /self-hosted/index.html =404; expires -1; }
+    location ~ ^/(?<legal_slug>privacy|delete-account|terms)/?$ {
+        try_files /$legal_slug/index.html =404;
+        expires -1;
+    }
     location = /docs { try_files /docs/index.html =404; expires -1; }
     location = /docs/ { try_files /docs/index.html =404; expires -1; }
     location ~ ^/docs/(?<documentation_slug>[a-z0-9-]+)/?$ {

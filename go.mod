@@ -20,7 +20,6 @@ require (
 	github.com/pion/stun/v3 v3.1.5
 	github.com/pion/webrtc/v4 v4.2.12
 	github.com/prometheus/client_golang v1.23.2
-	github.com/rabbitmq/amqp091-go v1.14.0
 	github.com/redis/go-redis/v9 v9.19.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
@@ -95,3 +94,5 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gorm.io/driver/mysql v1.5.6 // indirect
 )
+
+ignore ./tmp

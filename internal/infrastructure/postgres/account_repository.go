@@ -79,6 +79,12 @@ func (r *UserRepository) DeleteAccount(ctx context.Context, id, verifiedHash str
 				return err
 			}
 		}
+		if err := tx.Exec("DELETE FROM safety_user_blocks WHERE blocker_user_id=? OR blocked_user_id=?", id, id).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("DELETE FROM safety_reports WHERE reporter_user_id=?", id).Error; err != nil {
+			return err
+		}
 		if err := tx.Exec("DELETE FROM background_jobs WHERE user_id=?", id).Error; err != nil {
 			return err
 		}

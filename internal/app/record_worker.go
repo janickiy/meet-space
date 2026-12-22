@@ -26,11 +26,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/realtime"
 	"github.com/janickiy/meet-space/internal/domain/records"
 	postgresinfra "github.com/janickiy/meet-space/internal/infrastructure/postgres"
-	rabbitmqinfra "github.com/janickiy/meet-space/internal/infrastructure/rabbitmq"
 	redisinfra "github.com/janickiy/meet-space/internal/infrastructure/redis"
 	s3storage "github.com/janickiy/meet-space/internal/infrastructure/storage/s3"
 	"github.com/janickiy/meet-space/internal/operations"
 	"github.com/janickiy/meet-space/internal/usecase/recorder"
+	"github.com/janickiy/meet-space/internal/usecase/recordings"
 )
 
 // RunRecordWorker запускает воркер с настроенными зависимостями и сообщает о сбоях при запуске или завершении работы.
@@ -109,57 +109,31 @@ func RunRecordWorker() error {
 		},
 	})
 	service := recorder.NewWorkerService(repository, composites)
-	consumer, err := rabbitmqinfra.NewConsumer(ctx, rabbitmqinfra.Options{
-		URL:         cfg.RabbitMQURL,
-		Exchange:    cfg.RabbitMQExchange,
-		Queue:       cfg.RabbitMQQueue,
-		RoutingKey:  cfg.RabbitMQRoutingKey,
-		ConsumerTag: cfg.WorkerID,
-		Logger:      logger,
-	})
-	if err != nil {
-		return err
-	}
-	defer consumer.Close()
+	queue := postgresinfra.NewConferenceRecordingRepository(db)
+	dispatcher := recordings.NewCommandDispatcher(queue, service.HandleCommand, composites.CanStart)
 	composites.Start(ctx)
-	ops := operations.New("record-worker", cfg.WorkerID, cfg.Operations, map[string]operations.Check{"postgres": sqlDB.PingContext, "redis": func(ctx context.Context) error { return redisClient.Ping(ctx).Err() }, "minio": s3Client.Check, "rabbitmq": consumer.Check, "disk": operations.DiskCheck(cfg.StoragePath, cfg.Operations.DiskMinBytes)})
+	ops := operations.New("record-worker", cfg.WorkerID, cfg.Operations, map[string]operations.Check{
+		"postgres":        sqlDB.PingContext,
+		"recording_queue": queue.CheckQueue,
+		"redis":           func(ctx context.Context) error { return redisClient.Ping(ctx).Err() },
+		"minio":           s3Client.Check,
+		"disk":            operations.DiskCheck(cfg.StoragePath, cfg.Operations.DiskMinBytes),
+	})
 	registerErrorLoggingMetrics(ops, errorRecorder)
-	ops.ConfigureDrain(func() { consumer.BeginDrain(); composites.BeginDrain() }, func() int { return composites.Active() + consumer.Active() })
-	ops.StartMaintenance(ctx, func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) })
+	ops.ConfigureDrain(composites.BeginDrain, composites.Active)
+	ops.StartMaintenance(ctx, dispatcher.Run, func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) })
 	ops.Run(ctx)
 	go runProfiling(ctx, ops)
 	go sampleDatabase(ctx, sqlDB)
 	go sampleRecorder(ctx, composites)
 
-	errCh := make(chan error, 2)
-	go func() {
-		errCh <- consumer.Consume(ctx, service.HandleCommand)
-	}()
-	go func() { errCh <- serveWorkerHTTP(ctx, cfg.WorkerPort, ops) }()
-	logger.Printf("record-worker is ready; http=:%d storage=%s minio=%s/%s rabbitmq_queue=%s", cfg.WorkerPort, cfg.StoragePath, cfg.MinIOEndpoint, cfg.MinIOBucket, cfg.RabbitMQQueue)
-
-	// Оба отправителя завершают работу до закрытия брокера и пула БД.
-	remaining := 2
-	var runErr error
-	select {
-	case <-ctx.Done():
-	case runErr = <-errCh:
-		remaining--
-	}
+	logger.Printf("record-worker is ready; http=:%d storage=%s minio=%s/%s", cfg.WorkerPort, cfg.StoragePath, cfg.MinIOEndpoint, cfg.MinIOBucket)
+	runErr := serveWorkerHTTP(ctx, cfg.WorkerPort, ops)
 	ops.Drain()
-	consumer.BeginDrain()
 	composites.BeginDrain()
 	stop()
 	shutdown, cancel := context.WithTimeout(context.Background(), cfg.Operations.ShutdownTimeout+time.Second)
 	defer cancel()
-	for range remaining {
-		select {
-		case err := <-errCh:
-			runErr = errors.Join(runErr, err)
-		case <-shutdown.Done():
-			return errors.Join(runErr, shutdown.Err())
-		}
-	}
 	return errors.Join(runErr, ops.WaitMaintenance(shutdown), composites.WaitContext(shutdown))
 }
 
@@ -216,7 +190,7 @@ func sampleRecorder(ctx context.Context, service *recorder.CompositeService) {
 }
 
 // newRecordWorkerHandler creates the operational HTTP surface for ops.
-// Recording commands are consumed from RabbitMQ; removed /records routes return 404.
+// Recording commands are consumed from PostgreSQL; removed /records routes return 404.
 func newRecordWorkerHandler(ops *operations.Runtime) http.Handler {
 	mux := http.NewServeMux()
 	ops.Register(mux)

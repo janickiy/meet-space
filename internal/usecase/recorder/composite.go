@@ -204,14 +204,14 @@ type CompositeOptions struct {
 	WorkerID       string
 	InternalSecret string
 	Config         config.CompositeConfig
-	ConferenceLock conferenceReleaser
+	ConferenceLock conferenceLock
 	// Вызовите метод Publish после завершения перехода жизненного цикла. Он должен ограничивать
 	// ввод-вывод и не должен повторно обращаться к этому сервису.
 	Publish func(context.Context, records.Record, string) error
 	Logger  *log.Logger
 }
 
-// CompositeService управляет записью независимо от времени доставки AMQP. Аренда базы данных
+// CompositeService управляет записью независимо от аренды команды. Аренда базы данных
 // защищает процессы приема данных, обработки FFmpeg и публикации артефактов.
 type CompositeService struct {
 	o         CompositeOptions
@@ -290,6 +290,18 @@ func (s *CompositeService) Wait() { s.wg.Wait(); s.client.CloseIdleConnections()
 //   - result1: Возвращает количество, размер или числовое значение.
 func (s *CompositeService) Active() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.running) }
 
+// CanStart позволяет занятому воркеру оставить команды запуска свободным
+// репликам. Команды остановки текущих записей обрабатываются и при полной загрузке.
+func (s *CompositeService) CanStart() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.canStartLocked()
+}
+
+func (s *CompositeService) canStartLocked() bool {
+	return !s.draining && len(s.running) < s.o.Config.MaxActive && s.ctx.Err() == nil
+}
+
 // BeginDrain прекращает принимать новые задачи, пока не завершатся текущие операции.
 func (s *CompositeService) BeginDrain() { s.mu.Lock(); s.draining = true; s.mu.Unlock() }
 
@@ -337,6 +349,9 @@ func (s *CompositeService) HandleCommand(ctx context.Context, command records.Co
 		if records.IsTerminalStatus(record.Status) {
 			return nil
 		}
+		// Завершение конференции ставит stop прямо в БД, минуя уведомление
+		// ручной остановки в API. Отправляем его только при принятии команды.
+		notify := record.Status == records.StatusStopping && command.Reason == "conference_finished"
 		if record.Status == records.StatusStarting || record.Status == records.StatusRecording {
 			if err := s.o.Repository.MarkStopping(ctx, record.UUID, command.Reason); err != nil {
 				if errors.Is(err, records.ErrRecordStateChanged) {
@@ -350,7 +365,13 @@ func (s *CompositeService) HandleCommand(ctx context.Context, command records.Co
 		// Команда может быть доставлена на другую реплику. Владелец отслеживает остановку,
 		// опрашивая базу данных; запуск разрешен только в том случае, если текущий владелец
 		// отсутствует.
-		return s.launch(ctx, record)
+		if err := s.launch(ctx, record); err != nil {
+			return err
+		}
+		if notify {
+			s.publish(ctx, record, "recording.stopping")
+		}
+		return nil
 	default:
 		return fmt.Errorf("unknown composite command")
 	}
@@ -364,12 +385,14 @@ func (s *CompositeService) HandleCommand(ctx context.Context, command records.Co
 func (s *CompositeService) reconcile(ctx context.Context) {
 	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	records, err := s.o.Repository.ListActiveComposite(queryCtx)
+	active, err := s.o.Repository.ListActiveComposite(queryCtx)
 	if err != nil {
 		return
 	}
-	for _, record := range records {
-		if err := s.launch(queryCtx, record); err != nil {
+	for _, record := range active {
+		if err := s.launch(queryCtx, record); errors.Is(err, records.ErrRecorderBusy) {
+			return
+		} else if err != nil {
 			s.o.Logger.Printf("composite reconciliation record=%s failed", record.UUID)
 		}
 	}
@@ -389,9 +412,13 @@ func (s *CompositeService) launch(ctx context.Context, record records.Record) er
 		return records.ErrUnsupportedRecording
 	}
 	s.mu.Lock()
-	if _, ok := s.running[record.UUID]; ok || s.draining || len(s.running) >= s.o.Config.MaxActive || s.ctx.Err() != nil {
+	if _, ok := s.running[record.UUID]; ok {
 		s.mu.Unlock()
 		return nil
+	}
+	if !s.canStartLocked() {
+		s.mu.Unlock()
+		return records.ErrRecorderBusy
 	}
 	s.running[record.UUID] = struct{}{}
 	workParent := s.ctx
@@ -399,6 +426,20 @@ func (s *CompositeService) launch(ctx context.Context, record records.Record) er
 	s.mu.Unlock()
 	token := uuid.NewString()
 	claimed, err := s.o.Repository.ClaimComposite(ctx, record, token, s.o.WorkerID, s.o.Config.LeaseTTL)
+	// Сначала резервируем запись в БД, чтобы не занимать блокировку конференции
+	// для отложенных команд и не продлевать её после завершения записи.
+	if err == nil && claimed && record.Status == records.StatusStarting && s.o.ConferenceLock != nil {
+		var acquired bool
+		acquired, err = s.o.ConferenceLock.Acquire(ctx, record.ConferenceID, record.UUID)
+		if err != nil || !acquired {
+			if err == nil {
+				err = records.ErrConferenceAlreadyRecording
+			}
+			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			err = errors.Join(err, s.o.Repository.ReleaseComposite(releaseCtx, record.UUID, token))
+			cancel()
+		}
+	}
 	if err != nil || !claimed {
 		s.mu.Lock()
 		delete(s.running, record.UUID)

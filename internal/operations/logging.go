@@ -34,7 +34,7 @@ var legacyFailurePattern = regexp.MustCompile(`(?i)\b(error|failed|failure|panic
 //     передачи данных или сохранения.
 func (LogWriter) Write(p []byte) (int, error) {
 	message := string(p)
-	for _, key := range []string{"JWT_SECRET", "MEDIA_TICKET_SECRET", "MEDIA_INTERNAL_SECRET", "WORKER_INTERNAL_SECRET", "METRICS_SECRET", "TURN_SHARED_SECRET", "POSTGRES_PASSWORD", "SMTP_PASSWORD", "REDIS_PASSWORD", "RABBIT_MQ_PASSWORD", "MINIO_ROOT_PASSWORD", "PROVIDER_TOKEN_ENCRYPTION_KEY", "EMAIL_PROVIDER_TOKEN", "PUSH_PROVIDER_TOKEN", "CALENDAR_PROVIDER_TOKEN", "CALENDAR_OAUTH_CLIENT_SECRET"} {
+	for _, key := range []string{"JWT_SECRET", "MEDIA_TICKET_SECRET", "MEDIA_INTERNAL_SECRET", "WORKER_INTERNAL_SECRET", "METRICS_SECRET", "TURN_SHARED_SECRET", "POSTGRES_PASSWORD", "SMTP_PASSWORD", "REDIS_PASSWORD", "MINIO_ROOT_PASSWORD", "PROVIDER_TOKEN_ENCRYPTION_KEY", "EMAIL_PROVIDER_TOKEN", "PUSH_PROVIDER_TOKEN", "CALENDAR_PROVIDER_TOKEN", "CALENDAR_OAUTH_CLIENT_SECRET"} {
 		if secret := os.Getenv(key); len(secret) >= 8 {
 			message = strings.ReplaceAll(message, secret, "[redacted]")
 		}

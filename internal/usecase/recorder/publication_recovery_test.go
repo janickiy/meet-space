@@ -146,3 +146,68 @@ func TestRepeatedStopDoesNotPublishAnOldTransition(t *testing.T) {
 		t.Fatalf("announced unapplied transition %v", f.events)
 	}
 }
+
+type unavailableConferenceLock struct{}
+
+func (unavailableConferenceLock) Acquire(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (unavailableConferenceLock) Release(context.Context, string, string) error {
+	panic("cannot release another recording's conference lock")
+}
+
+func TestRecordingCommandWaitsForWorkerAndConference(t *testing.T) {
+	record := sfuTestRecord(records.ModeComposite)
+	f := &recordingLifecycleFixture{}
+	s := NewCompositeService(CompositeOptions{
+		Repository: f, ConferenceLock: unavailableConferenceLock{},
+		Config: config.CompositeConfig{MaxActive: 1, LeaseTTL: time.Minute},
+	})
+	cmd := records.Command{Type: "record.start", RecordID: record.UUID}
+	s.running["other-record"] = struct{}{}
+	if err := s.HandleCommand(t.Context(), cmd, record); !errors.Is(err, records.ErrRecorderBusy) {
+		t.Fatalf("full worker acknowledged a new command: %v", err)
+	}
+	delete(s.running, "other-record")
+	if err := s.HandleCommand(t.Context(), cmd, record); !errors.Is(err, records.ErrConferenceAlreadyRecording) {
+		t.Fatalf("conflicting conference lock: %v", err)
+	}
+	if f.releases != 1 || s.Active() != 0 {
+		t.Fatalf("conflicting lock retained resources: releases=%d active=%d", f.releases, s.Active())
+	}
+	s.BeginDrain()
+	if err := s.HandleCommand(t.Context(), cmd, record); !errors.Is(err, records.ErrRecorderBusy) {
+		t.Fatalf("draining worker acknowledged a new command: %v", err)
+	}
+	s.Wait()
+}
+
+func TestFullWorkerAnnouncesAutomaticStopOnly(t *testing.T) {
+	record := sfuTestRecord(records.ModeComposite)
+	record.Status = records.StatusStopping
+	var events []string
+	s := NewCompositeService(CompositeOptions{
+		Config: config.CompositeConfig{MaxActive: 1},
+		Publish: func(_ context.Context, _ records.Record, kind string) error {
+			events = append(events, kind)
+			return nil
+		},
+	})
+	if !s.CanStart() {
+		t.Fatal("empty worker rejected a start")
+	}
+	s.running[record.UUID] = struct{}{}
+	if s.CanStart() {
+		t.Fatal("full worker still accepts starts")
+	}
+	for _, reason := range []string{"owner_requested", "conference_finished"} {
+		command := records.Command{Type: "record.stop", RecordID: record.UUID, Reason: reason}
+		if err := s.HandleCommand(t.Context(), command, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(events) != 1 || events[0] != "recording.stopping" {
+		t.Fatalf("stop events: %v", events)
+	}
+}

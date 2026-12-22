@@ -37,7 +37,6 @@ import (
 	"github.com/janickiy/meet-space/internal/config"
 	healthinfra "github.com/janickiy/meet-space/internal/infrastructure/health"
 	postgresinfra "github.com/janickiy/meet-space/internal/infrastructure/postgres"
-	rabbitmqinfra "github.com/janickiy/meet-space/internal/infrastructure/rabbitmq"
 	redisinfra "github.com/janickiy/meet-space/internal/infrastructure/redis"
 	"github.com/janickiy/meet-space/internal/infrastructure/security"
 	s3storage "github.com/janickiy/meet-space/internal/infrastructure/storage/s3"
@@ -121,20 +120,9 @@ func RunAPI() error {
 		return err
 	}
 	defer redisClient.Close()
-	conferenceLock := redisinfra.NewConferenceLock(redisClient, cfg.RecordLockTTL)
 	rateLimiter := redisinfra.NewRateLimiter(redisClient)
 
 	repository := postgresinfra.NewRecordRepository(db).WithSettings(settings)
-	commandPublisher, err := rabbitmqinfra.NewPublisher(context.Background(), rabbitmqinfra.Options{
-		URL:        cfg.RabbitMQURL,
-		Exchange:   cfg.RabbitMQExchange,
-		Queue:      cfg.RabbitMQQueue,
-		RoutingKey: cfg.RabbitMQRoutingKey,
-	})
-	if err != nil {
-		return err
-	}
-	defer commandPublisher.Close()
 	service := recorder.NewService(repository, s3Client)
 	sqlDB.SetMaxOpenConns(cfg.Operations.DBMaxOpen)
 	sqlDB.SetMaxIdleConns(cfg.Operations.DBMaxIdle)
@@ -143,7 +131,6 @@ func RunAPI() error {
 		"postgres": sqlDB.PingContext,
 		"redis":    func(ctx context.Context) error { return redisClient.Ping(ctx).Err() },
 		"minio":    s3Client.Check,
-		"rabbitmq": commandPublisher.Check,
 	})
 	registerErrorLoggingMetrics(ops, errorRecorder)
 	router := httptransport.NewRouter(ops.Middleware(), httpmiddleware.RateLimit(rateLimiter, rateLimitConfig(cfg)))
@@ -215,6 +202,7 @@ func RunAPI() error {
 	httptransport.RegisterProfileAvatarRoutes(router, &profileapp.AvatarHandler{Service: profileusecase.NewAvatarService(users)}, httpmiddleware.Authenticate(authService), personalHandler.AccountOnly, rateLimiter)
 	callService := &callsusecase.Service{Repo: postgresinfra.NewCallRepository(db), Bus: notificationBus, Observer: hub}
 	httptransport.RegisterCallRoutes(router, &callsapp.Handler{Service: callService}, httpmiddleware.Authenticate(authService), personalHandler.AccountOnly, rateLimiter)
+	httptransport.RegisterChatSafetyRoutes(router, &chatapp.SafetyHandler{Repo: postgresinfra.NewChatSafetyRepository(db)}, httpmiddleware.Authenticate(authService), personalHandler.AccountOnly, rateLimiter)
 	httptransport.RegisterPersonalRoutes(router, personalHandler, chatapp.NewHandler(personalChat).ForConversations().WithGroupDownloads(personalAssets), httpmiddleware.Authenticate(authService), rateLimiter)
 	httptransport.RegisterPersonalSearchRoutes(router, &chatapp.SearchHandler{Service: &chatusecase.SearchService{Repo: personalChatRepository}}, httpmiddleware.Authenticate(authService), personalHandler.AccountOnly, rateLimiter)
 	httptransport.RegisterPersonalAssetRoutes(router, personalapp.NewAssetHandler(personalAssets), httpmiddleware.Authenticate(authService), personalHandler.AccountOnly, rateLimiter)
@@ -231,7 +219,6 @@ func RunAPI() error {
 	controlService := conferenceusecase.NewControlService(conferenceRepository, mediaController, hub)
 	recordingRepository := postgresinfra.NewConferenceRecordingRepository(db).WithSettings(settings)
 	recordingService := recordingsusecase.NewConferenceService(recordingRepository, service, hub, s3Client)
-	recordingCommands := recordingsusecase.NewCommandDispatcher(recordingRepository, commandPublisher, conferenceLock, hub)
 	hub.SetDisconnectObserver(realtimeusecase.DisconnectObservers{controlService, mediaController})
 	conferenceService.SetObserver(hub)
 	guestService := &conferenceusecase.GuestService{Repository: postgresinfra.NewGuestRepository(db), Tokens: tokens, Observer: hub}
@@ -294,7 +281,7 @@ func RunAPI() error {
 		defer adminServer.Close()
 	}
 	starting = false
-	ops.StartMaintenance(ctx, controlService.Run, recordingCommands.Run,
+	ops.StartMaintenance(ctx, controlService.Run,
 		func(ctx context.Context) { runTokenRevocationCleanup(ctx, sessions) },
 		func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) },
 		chatService.Run, personalChat.Run, personalAssets.Run, callService.Run, notificationService.Run)

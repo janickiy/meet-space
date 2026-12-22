@@ -10,8 +10,6 @@ package config
 
 import (
 	"fmt"
-	"net"
-	neturl "net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -23,34 +21,30 @@ import (
 // Config содержит параметры, управляемые через среду, которые используются для запуска API и
 // воркеров.
 type Config struct {
-	AppEnv             string
-	APIPort            int
-	WorkerPort         int
-	WorkerID           string
-	StoragePath        string
-	FFmpegPath         string
-	PostgresDSN        string
-	RedisAddr          string
-	RedisPassword      string
-	RedisDB            int
-	RabbitMQURL        string
-	RabbitMQExchange   string
-	RabbitMQQueue      string
-	RabbitMQRoutingKey string
-	RecordLockTTL      time.Duration
-	RateLimitEnabled   bool
-	RateLimitWindow    time.Duration
-	RateLimit          RateLimitConfig
-	MinIOEndpoint      string
-	MinIOAccessKey     string
-	MinIOSecretKey     string
-	MinIOBucket        string
-	MinIOUseSSL        bool
-	MinIOPublicOrigin  string
-	JWTSecret          string
-	TrustedProxies     []string
-	Operations         OperationsConfig
-	StageSeven         StageSevenConfig
+	AppEnv            string
+	APIPort           int
+	WorkerPort        int
+	WorkerID          string
+	StoragePath       string
+	FFmpegPath        string
+	PostgresDSN       string
+	RedisAddr         string
+	RedisPassword     string
+	RedisDB           int
+	RecordLockTTL     time.Duration
+	RateLimitEnabled  bool
+	RateLimitWindow   time.Duration
+	RateLimit         RateLimitConfig
+	MinIOEndpoint     string
+	MinIOAccessKey    string
+	MinIOSecretKey    string
+	MinIOBucket       string
+	MinIOUseSSL       bool
+	MinIOPublicOrigin string
+	JWTSecret         string
+	TrustedProxies    []string
+	Operations        OperationsConfig
+	StageSeven        StageSevenConfig
 }
 
 // Load загружает параметры приложения из среды и поддерживаемого локального файла конфигурации.
@@ -65,24 +59,20 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{
-		AppEnv:             env("APP_ENV", "local"),
-		JWTSecret:          os.Getenv("JWT_SECRET"),
-		TrustedProxies:     envList("HTTP_TRUSTED_PROXIES"),
-		APIPort:            envInt("APP_PORT", 8085),
-		WorkerPort:         envInt("WORKER_PORT", 8090),
-		WorkerID:           env("WORKER_ID", "record-worker-local"),
-		StoragePath:        env("STORAGE_PATH", "/storage"),
-		FFmpegPath:         env("FFMPEG_PATH", "ffmpeg"),
-		RedisAddr:          redisAddr(),
-		RedisPassword:      env("REDIS_PASSWORD", ""),
-		RedisDB:            envInt("REDIS_DB", 0),
-		RabbitMQURL:        rabbitMQURL(),
-		RabbitMQExchange:   env("RABBIT_MQ_EXCHANGE", "go-recorder.commands"),
-		RabbitMQQueue:      env("RABBIT_MQ_QUEUE", "go-recorder.recording.commands"),
-		RabbitMQRoutingKey: env("RABBIT_MQ_ROUTING_KEY", "record.commands"),
-		RecordLockTTL:      envDuration("RECORD_LOCK_TTL", 6*time.Hour),
-		RateLimitEnabled:   envBool("RATE_LIMIT_ENABLED", true),
-		RateLimitWindow:    envDuration("RATE_LIMIT_WINDOW", time.Minute),
+		AppEnv:           env("APP_ENV", "local"),
+		JWTSecret:        os.Getenv("JWT_SECRET"),
+		TrustedProxies:   envList("HTTP_TRUSTED_PROXIES"),
+		APIPort:          envInt("APP_PORT", 8085),
+		WorkerPort:       envInt("WORKER_PORT", 8090),
+		WorkerID:         env("WORKER_ID", "record-worker-local"),
+		StoragePath:      env("STORAGE_PATH", "/storage"),
+		FFmpegPath:       env("FFMPEG_PATH", "ffmpeg"),
+		RedisAddr:        redisAddr(),
+		RedisPassword:    env("REDIS_PASSWORD", ""),
+		RedisDB:          envInt("REDIS_DB", 0),
+		RecordLockTTL:    envDuration("RECORD_LOCK_TTL", 6*time.Hour),
+		RateLimitEnabled: envBool("RATE_LIMIT_ENABLED", true),
+		RateLimitWindow:  envDuration("RATE_LIMIT_WINDOW", time.Minute),
 		RateLimit: RateLimitConfig{
 			DefaultRPM:        envInt("RATE_LIMIT_DEFAULT_RPM", 240),
 			AuthLoginIPRPM:    envInt("RATE_LIMIT_AUTH_LOGIN_IP_RPM", 10),
@@ -158,30 +148,6 @@ func redisAddr() string {
 	port := env("REDIS_PORT", "6379")
 
 	return fmt.Sprintf("%s:%s", host, port)
-}
-
-// rabbitMQURL формирует соединение AMQP с URL на основе настроенных параметров брокера.
-//
-// @returns:
-//   - result1: Настроенное соединение AMQP с URL.
-func rabbitMQURL() string {
-	if dsn := env("RABBIT_MQ_DSN", ""); dsn != "" {
-		return dsn
-	}
-	user := env("RABBIT_MQ_USER", "go_recorder")
-	password := env("RABBIT_MQ_PASSWORD", "go_recorder_pass")
-	host := env("RABBIT_MQ_HOST", "rabbitmq")
-	port := env("RABBIT_MQ_PORT", "5672")
-	vhost := env("RABBIT_MQ_VHOST", "/")
-	dsn := neturl.URL{
-		Scheme:  "amqp",
-		User:    neturl.UserPassword(user, password),
-		Host:    net.JoinHostPort(host, port),
-		Path:    "/" + vhost,
-		RawPath: "/" + neturl.PathEscape(vhost),
-	}
-
-	return dsn.String()
 }
 
 // env считывает переменную окружения и использует резервное значение, если она пуста.

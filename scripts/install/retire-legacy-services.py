@@ -24,28 +24,46 @@ def run(*args):
                           text=True).stdout.strip()
 
 
-def retire(project, timeout=300):
-    """Retire exact legacy containers in project after authenticated zero-active drain."""
+def legacy_containers(project, service):
+    """Match only the requested project and service, including stopped containers."""
     if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
         raise RuntimeError('Invalid Compose project name')
+    containers = run('docker', 'ps', '--all', '--quiet', '--no-trunc',
+                     '--filter', 'label=com.docker.compose.project=' + project,
+                     '--filter', 'label=com.docker.compose.service=' + service).splitlines()
+    for container in containers:
+        if not re.fullmatch(r'[a-f0-9]{64}', container):
+            raise RuntimeError('Cannot identify a legacy container safely')
+        details = json.loads(run('docker', 'inspect', container))
+        if len(details) != 1 or details[0].get('Id') != container:
+            raise RuntimeError('Ambiguous legacy container identity')
+        labels = details[0].get('Config', {}).get('Labels', {}) or {}
+        if (labels.get('com.docker.compose.project') != project
+                or labels.get('com.docker.compose.service') != service):
+            raise RuntimeError('Legacy container labels changed; deployment aborted')
+        state = details[0].get('State', {})
+        if state.get('Paused') or state.get('Restarting') or state.get('Dead'):
+            raise RuntimeError(service + ' requires operator inspection before replacement')
+        if type(state.get('Running')) is not bool:
+            raise RuntimeError('Unknown legacy container state')
+        yield container, state['Running']
+
+
+def stop_legacy_container(service, container, running):
+    """Leave the container and its volumes intact, including after daemon restart."""
+    run('docker', 'update', '--restart=no', container)
+    if running:
+        run('docker', 'stop', '--time', '45', container)
+    if run('docker', 'inspect', '--format', '{{.State.Running}}', container) != 'false':
+        raise RuntimeError(service + ' did not stop; replacement was not started')
+    print(service + ': stopped; container retained with restart disabled')
+
+
+def retire(project, timeout=300):
+    """Retire exact legacy containers in project after authenticated zero-active drain."""
     for service, port in LEGACY_SERVICES.items():
-        containers = run('docker', 'ps', '--all', '--quiet', '--no-trunc',
-                         '--filter', 'label=com.docker.compose.project=' + project,
-                         '--filter', 'label=com.docker.compose.service=' + service).splitlines()
-        for container in containers:
-            if not re.fullmatch(r'[a-f0-9]{64}', container):
-                raise RuntimeError('Cannot identify a legacy container safely')
-            details = json.loads(run('docker', 'inspect', container))
-            if len(details) != 1 or details[0].get('Id') != container:
-                raise RuntimeError('Ambiguous legacy container identity')
-            labels = details[0].get('Config', {}).get('Labels', {}) or {}
-            if (labels.get('com.docker.compose.project') != project
-                    or labels.get('com.docker.compose.service') != service):
-                raise RuntimeError('Legacy container labels changed; deployment aborted')
-            state = details[0].get('State', {})
-            if state.get('Paused') or state.get('Restarting') or state.get('Dead'):
-                raise RuntimeError(service + ' requires operator inspection before replacement')
-            if state.get('Running') is True:
+        for container, running in legacy_containers(project, service):
+            if running:
                 request = ('test -n "$METRICS_SECRET" && wget -qO- '
                            '--header="Authorization: Bearer $METRICS_SECRET" '
                            f'http://127.0.0.1:{port}/operations/drain')
@@ -60,16 +78,40 @@ def retire(project, timeout=300):
                     if time.monotonic() >= deadline:
                         raise RuntimeError(service + ' still has active work; replacement was not started')
                     time.sleep(2)
-                # Prevent an old recorder from returning after a Docker daemon restart.
-                run('docker', 'update', '--restart=no', container)
-                run('docker', 'stop', '--time', '45', container)
-            elif state.get('Running') is False:
-                run('docker', 'update', '--restart=no', container)
-            else:
-                raise RuntimeError('Unknown legacy container state')
-            if run('docker', 'inspect', '--format', '{{.State.Running}}', container) != 'false':
-                raise RuntimeError(service + ' did not stop; replacement was not started')
-            print(service + ': drained/stopped; container retained with restart disabled')
+            stop_legacy_container(service, container, running)
+
+
+def check_legacy_queue(project, *, retire=False):
+    """Check all virtual hosts before switching an existing project to PostgreSQL."""
+    containers = list(legacy_containers(project, 'rabbitmq'))
+    for container, running in containers:
+        if not running:
+            continue
+        command = ('docker', 'exec', container, 'rabbitmqctl', '-q')
+        vhosts = json.loads(run(*command, 'list_vhosts', 'name', '--formatter', 'json'))
+        if not isinstance(vhosts, list) or not vhosts:
+            raise RuntimeError('Cannot verify legacy queue virtual hosts')
+        for vhost in vhosts:
+            if not isinstance(vhost, dict) or not isinstance(vhost.get('name'), str):
+                raise RuntimeError('Cannot identify legacy queue virtual host')
+            queues = json.loads(run(*command, 'list_queues', '-p', vhost['name'], 'name',
+                                    'messages_ready', 'messages_unacknowledged', '--formatter', 'json'))
+            if not isinstance(queues, list):
+                raise RuntimeError('Cannot verify legacy queues')
+            for queue in queues:
+                if (not isinstance(queue, dict) or not isinstance(queue.get('name'), str)
+                        or any(type(queue.get(key)) is not int or queue[key] < 0
+                               for key in ('messages_ready', 'messages_unacknowledged'))):
+                    raise RuntimeError('Cannot verify legacy queue message counts')
+                if queue['messages_unacknowledged'] or (queue['messages_ready'] and not queue['name'].endswith('.failed')):
+                    raise RuntimeError('Legacy queues still have pending work. Freeze new recordings, '
+                                       'let the previous workers finish processing and retry.')
+                if queue['messages_ready']:
+                    print('Warning: review quarantined .failed messages manually; legacy data is retained.',
+                          file=sys.stderr)
+    if retire:
+        for container, running in containers:
+            stop_legacy_container('rabbitmq', container, running)
 
 
 def require_migration_quiescence(project):
@@ -123,6 +165,8 @@ def main():
     selection.add_argument('--project')
     selection.add_argument('--compose', nargs=argparse.REMAINDER)
     parser.add_argument('--check-migration', action='store_true')
+    parser.add_argument('--retire-queue', action='store_true',
+                        help='Stop the empty legacy broker after freezing new recordings')
     args = parser.parse_args()
     project = args.project
     if args.compose is not None:
@@ -132,6 +176,8 @@ def main():
     retire(project)
     if args.check_migration:
         require_migration_quiescence(project)
+    if args.check_migration or args.retire_queue:
+        check_legacy_queue(project, retire=args.retire_queue)
 
 
 if __name__ == '__main__':

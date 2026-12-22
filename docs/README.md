@@ -1,14 +1,24 @@
 # Документация MeetSpace
 
-Архитектура, API и установка актуализированы **29 октября 2026 года** по коммиту `b967739`.
-Руководства описывают реализацию в репозитории. Состояние конкретной установки
-проверяется по [инструкциям выпуска](RELEASE_PROCESS.md).
+22 декабря 2026 года обновлены разделы о записи конференций, установке и
+обслуживании. API ставит команды в очередь PostgreSQL, а `record-worker`
+обрабатывает их напрямую. Версию конкретной установки сверяйте по
+[инструкции выпуска](RELEASE_PROCESS.md).
+
+| Задача | С чего начать |
+| --- | --- |
+| Обновить установку с RabbitMQ | [Подготовка, переключение и проверка записи](DEPLOYMENT.md#recording-queue-upgrade) |
+| Понять порядок запуска и остановки | [Команды, подтверждения и повторы](conference-recording.md#recording-queue) |
+| Найти причину задержки | [Запросы к PostgreSQL и метрики воркера](operations/README.md#recording-queue-check) |
+| Проверить восстановление после сбоя | [Сценарий на отдельном стенде](operations/FAILURE_TESTS.md#recording-queue-recovery) |
 
 ## Установка и эксплуатация
 
 Полное [техническое руководство в PDF](MEETSPACE_TECHNICAL_GUIDE_RU.pdf) объединяет
 архитектуру, API, словарь базы данных и инструкции администратора.
-Доступны [редактируемый текст](MEETSPACE_TECHNICAL_GUIDE_RU.md) и
+Для быстрого знакомства есть [краткое руководство в PDF](technical-documentation/MEETSPACE_TECHNICAL_GUIDE_RU.pdf).
+Доступны [полный текст](MEETSPACE_TECHNICAL_GUIDE_RU.md),
+[краткая версия](technical-documentation/MEETSPACE_TECHNICAL_GUIDE_RU.md) и
 [порядок сборки PDF](MEETSPACE_TECHNICAL_GUIDE_BUILD_RU.md).
 
 | Документ | Что описывает |
@@ -42,8 +52,8 @@
 | [DATA_FLOWS](DATA_FLOWS.md) | Авторизация, встречи, сообщения, медиа и фоновые задания |
 | [План ближайшего релиза](NEXT_RELEASE_PLAN_RU.md) | Планируемые управление пользователями, восстановление, LDAP, регулярные встречи и единый поиск; зависимости и критерии готовности |
 | [API](API.md) | Обзор HTTP API, доступ, форматы и ссылки на функции |
-| [Полный справочник API](API_REFERENCE.md) | 167 серверных регистраций и общих контрактов: запросы, ответы, права, ошибки и источники |
-| [Postman](postman/meetspace/MeetSpace.postman_collection.json) | 168 запросов, включая статический frontend `/version.json` |
+| [Полный справочник API](API_REFERENCE.md) | Запросы, ответы, права доступа, ошибки и ссылки на реализацию |
+| [Postman](postman/meetspace/MeetSpace.postman_collection.json) | Примеры запросов, включая статический frontend `/version.json` |
 | [Аккаунты и встречи: API](auth-conferences-api.md) | Контракты авторизации, конференций, допуска и истории |
 | [SFU](media-sfu.md) | WebRTC, ICE/TURN, медиадорожки и внутренний протокол |
 | [Запись конференций](conference-recording.md) | SFU → recorder → FFmpeg → S3, режимы и жизненный цикл записи |

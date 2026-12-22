@@ -59,7 +59,7 @@ inspect_package_image() {
 if [[ -n "$infrastructure_manifest" ]]; then
   [[ "$infrastructure_manifest" == /* && -f "$infrastructure_manifest" ]] || fail "--infrastructure-manifest must name an existing absolute path"
   jq -e --arg mode "$mode" '.schemaVersion == 1 and .artifactMode == $mode and (.images | type == "object")' "$infrastructure_manifest" >/dev/null || fail "Infrastructure manifest mode must match the package mode"
-  dependencies=(minio postgres redis rabbitmq coturn prometheus)
+  dependencies=(minio postgres redis coturn prometheus)
   if [[ "$layout" == classic ]]; then dependencies+=(grafana); fi
   for dependency in "${dependencies[@]}"; do
     dependency_ref="$(jq -er --arg service "$dependency" '.images[$service]' "$infrastructure_manifest")" || fail "Infrastructure manifest misses $dependency"
@@ -82,7 +82,7 @@ for service in "${RELEASE_SERVICES[@]}"; do
   reuse_infrastructure=false
   built_ref=
   case "$service" in
-    minio|postgres|redis|rabbitmq|coturn|prometheus|grafana)
+    minio|postgres|redis|coturn|prometheus|grafana)
       if [[ -n "$infrastructure_manifest" ]]; then reuse_infrastructure=true; fi;;
   esac
   if [[ "$reuse_infrastructure" == true ]]; then
@@ -94,7 +94,7 @@ for service in "${RELEASE_SERVICES[@]}"; do
     else
       case "$service" in
         postgres) ref=postgres:16-alpine;; redis) ref=redis:7-alpine;;
-        rabbitmq) ref=rabbitmq:4.2.9-management;; coturn) ref=coturn/coturn:4.18.0-r0;;
+        coturn) ref=coturn/coturn:4.18.0-r0;;
         prometheus)
           if [[ "$layout" == hardened-shared-host ]]; then ref=prom/prometheus:v3.15.0;
           else ref=prom/prometheus:v3.5.0; fi;;
@@ -107,7 +107,7 @@ for service in "${RELEASE_SERVICES[@]}"; do
       [[ "$mode" == registry ]] || fail "Infrastructure image missing for $service; load its archived release first"
       docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref"
     else
-      case "$service" in postgres|redis|rabbitmq|coturn|proxy|prometheus|grafana) docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref";; *) fail "Built image missing or has the wrong platform: $service ($ref)";; esac
+      case "$service" in postgres|redis|coturn|proxy|prometheus|grafana) docker pull ${platform_options[@]+"${platform_options[@]}"} "$ref";; *) fail "Built image missing or has the wrong platform: $service ($ref)";; esac
     fi
     inspected="$(inspect_package_image "$ref")" || fail "Could not inspect image for $service ($ref) on the package platform"
   fi

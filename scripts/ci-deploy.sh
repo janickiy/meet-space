@@ -70,11 +70,7 @@ rsync -az --delete \
   --exclude 'release-artifacts/' \
   --exclude '.DS_Store' \
   --exclude 'dockers/https/certs/' \
-  --exclude 'dockers/postgres/data/' \
-  --exclude 'dockers/redis/data/' \
-  --exclude 'dockers/rabbitmq/data/' \
-  --exclude 'dockers/minio/data/' \
-  --exclude 'dockers/storage/data/' \
+  --exclude 'dockers/*/data/' \
   -e "${rsync_ssh}" \
   ./ "${remote}:${DEPLOY_PATH}/"
 
@@ -93,6 +89,6 @@ fi
 "${ssh_command[@]}" "${remote}" "cd '${DEPLOY_PATH}' && \
   if [ ! -f .env ]; then cp .env.example .env; fi && \
   COMPOSE_PROFILES= BUILD_VERSION='${BUILD_VERSION}' docker compose build && \
-  python3 -I scripts/install/retire-legacy-services.py --check-migration --compose docker compose && \
+  python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose docker compose && \
   COMPOSE_PROFILES= docker compose up -d --no-build && \
   docker compose ps"

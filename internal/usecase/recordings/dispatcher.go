@@ -16,209 +16,91 @@ import (
 
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/records"
+	"github.com/janickiy/meet-space/internal/operations"
 )
 
-// CommandRepository резервирует команды, уже зафиксированные в состоянии записи.
+// CommandRepository выдаёт команды и проверяет аренду при фиксации результата.
 type CommandRepository interface {
-	// ClaimCommand запрашивает одну команду исходящего пакета транзакций для записи вместе с
-	// текущим состоянием записи.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//
-	// @returns:
-	//   - result1: Результирующая команда из исходящего буфера.
-	//   - result2: Результирующая запись.
-	//   - result3: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	ClaimCommand(context.Context) (records.OutboxCommand, records.Record, error)
-	// CompleteCommand подтверждает команду исходящего пакета транзакций для записи только в том
-	// случае, если запрос на запись актуален.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Значение команды из исходящего буфера, требуемое по контракту.
-	//
-	// @returns:
-	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
+	ClaimCommand(ctx context.Context, allowStart bool) (records.OutboxCommand, error)
 	CompleteCommand(context.Context, records.OutboxCommand) error
-	// RetryCommand повторно отправляет запрос на запись с использованием политики ограниченных
-	// повторных попыток.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Значение команды из исходящего буфера, требуемое по контракту.
-	//
-	// @returns:
-	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	RetryCommand(context.Context, records.OutboxCommand) error
+	RetryCommand(context.Context, records.OutboxCommand, time.Duration) error
+	FailCommand(context.Context, records.OutboxCommand) error
 }
 
-type Commander interface {
-	// StartRecord публикует команду начала записи, которая подготавливает прием медиаданных.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Внешняя запись UUID.
-	//   - arg3: Запрошенная продолжительность сегмента в секундах.
-	//
-	// @returns:
-	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	StartRecord(context.Context, string, int) error
-	// StopRecord публикует команду остановки записи, которая запускает финализацию и публикацию
-	// артефакта.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Внешняя запись UUID.
-	//   - arg3: Ограниченный жизненный цикл или причина сбоя.
-	//
-	// @returns:
-	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	StopRecord(context.Context, string, string) error
-}
-
-// Locker — блокировщик резервирует запись перед ее доставкой.  Захват данных осуществляется работником.
-type Locker interface {
-	// Атомарная операция Acquire устанавливает блокировку записи конференции, владельцем
-	// которой является указанная запись.
-	//
-	// @Parameters:
-	//   - arg1: Контекст, контролирующий отмену, сроки и продолжительность выполнения
-	//   операции.
-	//   - arg2: Идентификатор конференции, ограничивающий область действия операции.
-	//   - arg3: Внешняя запись UUID.
-	//
-	// @returns:
-	//   - result1: Указывает, выполняется ли задокументированное условие операции и
-	//   произошло ли успешное изменение ее условного состояния.
-	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-	//   передачи данных или сохранения.
-	Acquire(context.Context, string, string) (bool, error)
-}
-
-// CommandDispatcher отвечает за опрос исходящих сообщений и упорядочивание их доставки,
-// независимо от операций чтения/авторизации HTTP.  Вызывающая сторона отвечает за отмену и
-// работу с общими клиентами.
+// CommandDispatcher передаёт команды из PostgreSQL локальному обработчику воркера.
 type CommandDispatcher struct {
 	repo     CommandRepository
-	commands Commander
-	locker   Locker
-	events   Events
+	handle   func(context.Context, records.Command) error
+	canStart func() bool
 }
 
-// NewCommandDispatcher создает диспетчер команд с зависимостями и ограничениями, необходимыми
-// для управления жизненным циклом записи конференции.
-//
-// @Parameters:
-//   - repo: Зависимость персистентности, используемая операцией приложения.
-//   - commands: Передача команд записи.
-//   - locker: Блокировка распределенной записи конференции с учетом прав собственности.
-//   - events: Место назначения для зафиксированных событий жизненного цикла или чатов.
-//
-// @returns:
-//   - result1: Созданный или загруженный диспетчер команд.
-func NewCommandDispatcher(repo CommandRepository, commands Commander, locker Locker, events Events) *CommandDispatcher {
-	return &CommandDispatcher{repo: repo, commands: commands, locker: locker, events: events}
+func NewCommandDispatcher(repo CommandRepository, handle func(context.Context, records.Command) error, canStart func() bool) *CommandDispatcher {
+	return &CommandDispatcher{repo: repo, handle: handle, canStart: canStart}
 }
 
-// Run управляет жизненным циклом записи конференции до тех пор, пока контекст не будет отменен
-// или пока не произойдет сбой при обработке.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
+// Run прекращает выборку при остановке фоновых задач воркера.
 func (d *CommandDispatcher) Run(ctx context.Context) {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	for {
+		for range 16 {
+			if ctx.Err() != nil {
+				return
+			}
+			if err := d.dispatchOne(ctx); err != nil {
+				if ctx.Err() == nil && !errors.Is(err, apperrors.ErrNotFound) {
+					slog.Error("recording queue operation failed", "error", err)
+				}
+				break
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
-		for range 16 {
-			if err := d.dispatchOne(ctx); err != nil {
-				break
-			}
-		}
 	}
 }
 
-// dispatchOne выполняет аренду, публикацию, завершение и повторные попытки в рамках одной
-// ограниченной операции.  Терминальная запись завершает только свою команду: повторная отправка
-// не производится, что позволяет сохранить существующий контракт на восстановление и изоляцию.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
+// dispatchOne ограничивает время на передачу команды. Дальнейшая запись
+// выполняется независимо и защищена собственной арендой в таблице record.
 func (d *CommandDispatcher) dispatchOne(ctx context.Context) error {
 	op, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	command, record, err := d.repo.ClaimCommand(op)
+	command, err := d.repo.ClaimCommand(op, d.canStart())
 	if err != nil {
 		return err
 	}
-	if records.IsTerminalStatus(record.Status) {
-		return d.repo.CompleteCommand(op, command)
-	}
-	err = d.deliver(op, command, record)
-	if err == nil {
-		err = d.repo.CompleteCommand(op, command)
-	}
-	if err != nil {
-		_ = d.repo.RetryCommand(op, command)
-		if !errors.Is(err, context.Canceled) {
-			slog.Warn("recording command retry", "recording_id", record.UUID, "command", command.CommandType)
-		}
-	}
-	return err
-}
+	started := time.Now()
+	defer func() { operations.Observe("command", time.Since(started).Seconds()) }()
+	operations.State("recording_queue_latency_seconds", max(0, started.Sub(command.CreatedAt).Seconds()))
+	err = d.handle(op, records.Command{
+		Type: command.CommandType, RecordID: command.RecordID, Reason: command.Reason,
+	})
 
-// deliver проверяет текущие права доступа получателя непосредственно перед доставкой
-// сохраненного события или команды.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - command: Подтвержденная команда внутренней записи или передачи медиаданных.
-//   - record: Запись и сохраненные метаданные ее жизненного цикла.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (d *CommandDispatcher) deliver(ctx context.Context, command records.OutboxCommand, record records.Record) error {
-	if command.CommandType != "record.start" {
-		if err := d.commands.StopRecord(ctx, record.UUID, command.Reason); err != nil {
-			return err
+	// Отмена опроса при drain не должна прервать подтверждение уже принятой
+	// команды. Если БД недоступна, просроченную аренду подберёт следующая реплика.
+	settle, done := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer done()
+	if err == nil {
+		return d.repo.CompleteCommand(settle, command)
+	}
+	if errors.Is(err, records.ErrUnsupportedRecording) {
+		if failure := d.repo.FailCommand(settle, command); failure != nil {
+			return failure
 		}
-		publish(d.events, ctx, record, "recording.stopping")
+		operations.Event("recording_command_failed")
+		slog.Error("unsupported recording command", "recording_id", command.RecordID, "command", command.CommandType)
 		return nil
 	}
-	if d.locker != nil {
-		acquired, err := d.locker.Acquire(ctx, record.ConferenceID, record.UUID)
-		if err != nil {
-			return err
-		}
-		if !acquired {
-			return apperrors.ErrConflict
-		}
+	delay := time.Second
+	if !errors.Is(err, records.ErrRecorderBusy) && !errors.Is(err, context.Canceled) {
+		delay = min(30*time.Second, time.Second<<min(5, max(0, command.Attempts-1)))
+		slog.Warn("recording command retry", "recording_id", command.RecordID, "command", command.CommandType, "attempt", command.Attempts, "error", err)
 	}
-	if err := d.commands.StartRecord(ctx, record.UUID, record.SegmentDurationSec); err != nil {
-		return err
+	if retryErr := d.repo.RetryCommand(settle, command, delay); retryErr != nil {
+		return retryErr
 	}
-	if record.Status == records.StatusStarting {
-		publish(d.events, ctx, record, "recording.starting")
-	}
+	operations.Event("recording_command_retry")
 	return nil
 }

@@ -151,7 +151,7 @@ function ArchitectureMap() {
         </div>
         <div className="docs-diagram-flow">
           <strong>Команды записи</strong>
-          <span>API → Outbox в PostgreSQL → RabbitMQ → Record Worker</span>
+          <span>API → Очередь в PostgreSQL → Record Worker</span>
         </div>
         <div className="docs-diagram-flow">
           <strong>Медиапоток записи</strong>
@@ -165,15 +165,15 @@ function ArchitectureMap() {
       <div className="docs-diagram-row docs-diagram-storage">
         <div>
           <strong> PostgreSQL </strong>
-          <span> История, права и задания </span>
+          <span> История, права и очереди </span>
         </div>
         <div>
           <strong> Redis </strong>
           <span> Присутствие и координация </span>
         </div>
         <div>
-          <strong> RabbitMQ </strong>
-          <span> Команды записи </span>
+          <strong> Рабочий каталог </strong>
+          <span> Фрагменты записи </span>
         </div>
         <div>
           <strong> Хранилище S3 </strong>
@@ -182,8 +182,8 @@ function ArchitectureMap() {
       </div>
       <figcaption>
         {" "}
-        Команды и медиапотоки передаются разными путями. API и RabbitMQ не
-        пересылают аудио и видео участников.{" "}
+        Команды и медиапотоки передаются разными путями. Аудио и видео для
+        записи поступают напрямую от Media Worker.{" "}
       </figcaption>
     </figure>
   );

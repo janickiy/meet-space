@@ -13,7 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = ['api', 'media-worker', 'record-worker', 'product-worker', 'frontend', 'minio',
-            'postgres', 'redis', 'rabbitmq', 'coturn', 'proxy', 'prometheus']
+            'postgres', 'redis', 'coturn', 'proxy', 'prometheus']
 VERSION = 'v0.6.1-prebuilt.test'
 COMMIT = 'a' * 40
 SOURCE = 'b' * 64

@@ -1,6 +1,7 @@
 import { Landing } from "../pages/Landing";
 import { DocumentationPage } from "../pages/DocumentationPage";
 import { DownloadPage, SelfHostedOverview } from "../pages/MarketingPages";
+import { LegalPage } from "../pages/LegalPages";
 import type { PublicPath } from "./metadata";
 
 /** Public rendering deliberately excludes account, API, and appearance providers. */
@@ -23,6 +24,10 @@ export function PublicPage({ path }: { path: PublicPath }) {
       return <DownloadPage />;
     case "/self-hosted":
       return <SelfHostedOverview />;
+    case "/privacy":
+    case "/delete-account":
+    case "/terms":
+      return <LegalPage path={path} />;
     default:
       return <Landing />;
   }

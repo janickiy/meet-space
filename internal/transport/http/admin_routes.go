@@ -127,7 +127,7 @@ func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resou
 	protected.GET("/errors", h.errorList)
 	protected.GET("/errors/:id", h.errorDetail)
 	protected.POST("/errors/client", telemetryapp.NewAdminHandler(slog.Default()).Receive)
-	for _, resource := range []string{"dashboard", "conferences", "chats", "recordings", "files", "system", "settings"} {
+	for _, resource := range []string{"dashboard", "conferences", "chats", "recordings", "files", "system", "settings", "safety-reports"} {
 		resource := resource
 		protected.GET("/"+resource, func(c *gin.Context) {
 			if resources == nil {
@@ -138,6 +138,28 @@ func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resou
 			adminResult(c, v, err)
 		})
 	}
+	protected.PATCH("/safety-reports/:id", func(c *gin.Context) {
+		id, err := uuid.Parse(c.Param("id"))
+		if err != nil || id == uuid.Nil {
+			adminFailure(c, apperrors.ErrInvalidInput)
+			return
+		}
+		var payload struct {
+			Reviewed bool `json:"reviewed"`
+		}
+		if !adminDecode(c, &payload) {
+			return
+		}
+		if !payload.Reviewed {
+			adminFailure(c, apperrors.ErrInvalidInput)
+			return
+		}
+		if err := resourcesReviewSafetyReport(c.Request.Context(), h.resources, id.String(), h.audit(c)); err != nil {
+			adminFailure(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	})
 	protected.DELETE("/recordings/:id", func(c *gin.Context) {
 		if resources == nil {
 			adminFailure(c, apperrors.ErrUnavailable)
@@ -164,6 +186,16 @@ func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resou
 	})
 	return r, nil
 }
+func resourcesReviewSafetyReport(ctx context.Context, resources AdminResources, id string, audit domain.AuditInput) error {
+	reviewer, ok := resources.(interface {
+		ReviewSafetyReport(context.Context, string, domain.AuditInput) error
+	})
+	if !ok {
+		return apperrors.ErrUnavailable
+	}
+	return reviewer.ReviewSafetyReport(ctx, id, audit)
+}
+
 func adminQuery(c *gin.Context) domain.Query {
 	p, _ := strconv.Atoi(c.Query("page"))
 	size, _ := strconv.Atoi(c.Query("pageSize"))
@@ -275,6 +307,8 @@ func (h *adminHandler) auditFailure(c *gin.Context) {
 		action, objectType = "user.status_failed", "user"
 	case "DELETE " + domain.CookiePath + "/recordings/:id":
 		action, objectType = "recording.delete_failed", "recording"
+	case "PATCH " + domain.CookiePath + "/safety-reports/:id":
+		action, objectType = "safety_report.review_failed", "safety_report"
 	case "PATCH " + domain.CookiePath + "/settings":
 		action, objectType = "settings.update_failed", "settings"
 	default:

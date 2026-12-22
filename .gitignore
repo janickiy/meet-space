@@ -10,17 +10,12 @@ secrets/
 __pycache__/
 *.py[cod]
 
-dockers/postgres/data/
 dockers/api/tmp/
-dockers/redis/data/
-dockers/rabbitmq/data/
-dockers/memcached/data/
-dockers/minio/data/
+dockers/*/data/
 
 tmp/
 *.log
 .idea/
-/dockers/storage/data/records/
 
 dockers/https/certs/*
 !dockers/https/certs/.gitkeep

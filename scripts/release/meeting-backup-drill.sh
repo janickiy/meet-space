@@ -9,18 +9,21 @@ validate_release
 compose exec -T postgres sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
 SELECT 'active_conferences', count(*) FROM conferences WHERE status='active';
 SELECT 'active_records', count(*) FROM record WHERE status NOT IN ('ready','partial_ready','failed','cancelled');
+-- Старые схемы до 000109 не содержат failed_at.
+CREATE TEMP VIEW pending_recording_commands AS
+ SELECT 1 FROM recording_outbox o WHERE published_at IS NULL AND (to_jsonb(o)->>'failed_at') IS NULL;
+SELECT 'pending_commands', count(*) FROM pending_recording_commands;
 SELECT 'processing_jobs', count(*) FROM background_jobs WHERE state='processing';
 SELECT 'pending_uploads', count(*) FROM chat_attachments WHERE status='pending';
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM conferences WHERE status='active') OR
     EXISTS(SELECT 1 FROM record WHERE status NOT IN ('ready','partial_ready','failed','cancelled')) OR
+    EXISTS(SELECT 1 FROM pending_recording_commands) OR
     EXISTS(SELECT 1 FROM background_jobs WHERE state='processing') OR
     EXISTS(SELECT 1 FROM chat_attachments WHERE status='pending')
  THEN RAISE EXCEPTION 'Active work prevents backup'; END IF;
 END $$;
 SQL
-queues="$(compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged --formatter json)"
-jq -e 'all(.[]; .messages_ready == 0 and .messages_unacknowledged == 0)' <<<"$queues" >/dev/null || fail 'Nonempty broker queues prevent write freeze'
 bash "$delivery/deployment/scripts/release/release.sh" drain "${arguments[@]}"
 # Admission уже ограничен оператором; после завершения тестов останавливаем
 # только собственные producer/consumer-процессы, не базы и не чужие контейнеры.

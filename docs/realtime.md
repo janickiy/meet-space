@@ -8,7 +8,7 @@
 
 WebSocket конференции обслуживает присутствие, события встречи и сигнализацию
 `media.*` для [SFU](media-sfu.md). Аудио/видео передаются по WebRTC браузер ↔ SFU,
-не через WS, API или RabbitMQ.
+минуя WS и API.
 
 WebSocket аккаунта `/api/v1/ws` передаёт личные сообщения, статусы присутствия,
 события звонков и уведомления по персональным каналам. Отдельные SSE-эндпоинты
@@ -160,7 +160,7 @@ docker compose exec -T https nginx -t
 docker compose exec -T https nginx -s reload
 ```
 
-Не требуется перезапуск PostgreSQL, Redis, RabbitMQ, S3-хранилища или record-worker. UI: http://localhost:5173; HTTPS: https://localhost:18482. После join откройте конференцию в двух браузерах/вкладках и проверьте presence
+Не требуется перезапуск PostgreSQL, Redis, S3-хранилища или record-worker. UI: http://localhost:5173; HTTPS: https://localhost:18482. После join откройте конференцию в двух браузерах/вкладках и проверьте presence
 и реальное медиа SFU. Для production используйте все дополнительные конфигурации Compose своей поставки и процедуру завершения текущих работ (drain).
 
 ## Безопасность
@@ -173,11 +173,11 @@ JWT не помещается в WebSocket URL. В Redis сохраняется 
 
 ## Команды записи и события
 
-API сохраняет строку записи и `recording_outbox` в одной транзакции. Диспетчер
-отправляет `record.start`/`record.stop` через RabbitMQ с подтверждением брокера. Recorder получает
+API сохраняет изменение состояния записи и команду в `recording_outbox` в одной транзакции.
+Recorder читает `record.start`/`record.stop` из PostgreSQL и получает
 RTP через отдельный SFU HTTP NDJSON egress, а события `recording.starting`,
 `started`, `stopping`, `processing`, `ready`, `failed`, `deleted` публикуются через
-Redis для conference WS. ACK команды/публикации не означает готовность файла.
+Redis для conference WS. Принятие команды ещё не означает готовность файла.
 Продуктовые задания живут отдельно в PostgreSQL `background_jobs`.
 
 ## Отказ Redis и границы доставки

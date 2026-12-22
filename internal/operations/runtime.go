@@ -433,7 +433,7 @@ func WSActive(delta float64) {
 //     обращение.
 func Event(name string) {
 	switch name {
-	case "ffmpeg_failed", "recording_failed", "recording_ready", "rabbitmq_dead_letter", "rabbitmq_reconnect", "dependency_failed", "disk_low", "recording_mode_composite", "recording_mode_audio_only", "recording_mode_individual_tracks", "recording_mode_screen_focus":
+	case "ffmpeg_failed", "recording_failed", "recording_ready", "recording_command_failed", "recording_command_retry", "dependency_failed", "disk_low", "recording_mode_composite", "recording_mode_audio_only", "recording_mode_individual_tracks", "recording_mode_screen_focus":
 	default:
 		return
 	}

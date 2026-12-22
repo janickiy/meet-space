@@ -11,7 +11,6 @@ import "./admin-page.css";
 const dependencies = [
   ["postgres", "PostgreSQL"],
   ["redis", "Redis"],
-  ["rabbitmq", "RabbitMQ"],
   ["minio", "MinIO"],
 ] as const;
 

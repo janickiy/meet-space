@@ -317,7 +317,7 @@ func activeRecordingStatuses() []string {
 	return []string{records.StatusStarting, records.StatusRecording, records.StatusDegraded, records.StatusStopping, records.StatusFinalizing, records.StatusUploading}
 }
 
-// enqueueRecording добавляет команду жизненного цикла записи в исходящий пакет транзакций.
+// enqueueRecording добавляет команду жизненного цикла записи в очередь той же транзакцией.
 //
 // @Parameters:
 //   - tx: Текущая транзакция в базе данных.
@@ -358,73 +358,6 @@ func stopConferenceRecordings(tx *gorm.DB, conferenceID string) error {
 		}
 	}
 	return nil
-}
-
-// ClaimCommand запрашивает одну команду исходящего пакета транзакций для записи вместе с
-// текущим состоянием записи.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//
-// @returns:
-//   - result1: Результирующий исходящий пакет транзакций для записи.
-//   - result2: Результирующая запись.
-//   - result3: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (r *ConferenceRecordingRepository) ClaimCommand(ctx context.Context) (RecordingOutbox, records.Record, error) {
-	var out RecordingOutbox
-	var record records.Record
-	err := r.db.WithContext(ctx).Transaction(
-
-		func(tx *gorm.DB) error {
-			err := tx.Raw(`SELECT o.* FROM recording_outbox o WHERE o.published_at IS NULL
-		AND (o.claimed_until IS NULL OR o.claimed_until < now())
-		AND NOT EXISTS (SELECT 1 FROM recording_outbox prev WHERE prev.record_id=o.record_id AND prev.id<o.id AND prev.published_at IS NULL)
-		ORDER BY o.id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&out).Error
-			if err != nil {
-				return err
-			}
-			if out.ID == 0 {
-				return apperrors.ErrNotFound
-			}
-			token := uuid.NewString()
-			until := time.Now().UTC().Add(15 * time.Second)
-			out.ClaimToken = &token
-			out.ClaimedUntil = &until
-			if err = tx.Model(&out).Updates(map[string]any{"claim_token": token, "claimed_until": until}).Error; err != nil {
-				return err
-			}
-			return tx.Where("uuid = ?", out.RecordID).Take(&record).Error
-		})
-	return out, record, err
-}
-
-// CompleteCommand подтверждает команду исходящего пакета транзакций для записи только в том
-// случае, если запрос на запись актуален.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - command: Подтвержденная команда внутренней записи или передачи медиаданных.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (r *ConferenceRecordingRepository) CompleteCommand(ctx context.Context, command RecordingOutbox) error {
-	return r.db.WithContext(ctx).Model(&RecordingOutbox{}).Where("id = ? AND claim_token = ?", command.ID, command.ClaimToken).Updates(map[string]any{"published_at": time.Now().UTC(), "claimed_until": nil}).Error
-}
-
-// RetryCommand повторно отправляет запрос на запись с использованием политики ограниченных
-// повторных попыток.
-//
-// @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - command: Подтвержденная команда внутренней записи или передачи медиаданных.
-//
-// @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (r *ConferenceRecordingRepository) RetryCommand(ctx context.Context, command RecordingOutbox) error {
-	return r.db.WithContext(ctx).Model(&RecordingOutbox{}).Where("id = ? AND claim_token = ?", command.ID, command.ClaimToken).Updates(map[string]any{"claimed_until": time.Now().UTC().Add(time.Second)}).Error
 }
 
 // WithSettings installs the shared retention policy reader before serving requests.

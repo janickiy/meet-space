@@ -13,8 +13,6 @@ services:
     ports: ["127.0.0.1:25433:5432"]
   redis:
     ports: ["127.0.0.1:26380:6379"]
-  rabbitmq:
-    ports: ["127.0.0.1:25682:5672"]
   minio:
     ports: ["127.0.0.1:29000:9000"]
   prometheus:

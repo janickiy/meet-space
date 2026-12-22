@@ -26,7 +26,7 @@ Browser ⇄ encrypted WebRTC RTP/RTCP ⇄ media-worker SFU ⇄ other browsers
                                ├─ HTTP NDJSON → recorder → spool/FFmpeg/S3
 ```
 
-SFU не зависит от PostgreSQL, RabbitMQ, S3-хранилища или FFmpeg. Его медиадвижок получает
+SFU не зависит от PostgreSQL, S3-хранилища или FFmpeg. Его медиадвижок получает
 проверенные данные участника через интерфейс; подписи, активная сессия и право обслуживать комнату проверяются
 при обращении к обработчику. Создание и изменение конференций (CRUD) и прикладные права остаются вне SFU.
 Room и MediaPeer не используют сессии приёма медиаданных прежнего обработчика записи.
@@ -92,7 +92,7 @@ ICE-кандидаты внутри SDP проверяются до Pion и ог
 ## Внутренний обмен между API и медиасервером
 
 Используется HTTP POST `/internal/media/{join,offer,ready,ice,unpublish,leave}`. Это короткие
-сигнальные операции, не канал RTP. RabbitMQ не используется для ICE или SDP.
+сигнальные операции, не канал RTP.
 Запросы содержат UUID корреляции одновременно в теле и X-Request-ID, привязку отправителя
 и маршрут медиасервера. Bearer `MEDIA_INTERNAL_SECRET` обязателен. Перенаправления запрещены,
 размеры запросов и ответов ограничены, тайм-аут по умолчанию — 5 секунд. Исходные ошибки внутреннего сервиса не раскрываются.
@@ -239,7 +239,7 @@ UI: http://localhost:5173 или https://localhost:18482. Internal media HTTP/me
 не опубликованы на host/gateway. Health endpoint возвращает только готовность,
 `/metrics` и `/operations/drain` требуют `METRICS_SECRET`, media commands —
 `MEDIA_INTERNAL_SECRET`. Новый Docker-образ работает без прав root и не содержит FFmpeg.
-PostgreSQL/RabbitMQ/S3-хранилища/record-worker не требуется пересоздавать для обновления SFU.
+PostgreSQL/S3-хранилища/record-worker не требуется пересоздавать для обновления SFU.
 После обновления проверяйте health/readiness и разрешения браузера.
 В production используйте
 полный набор Compose overlays/образов своей поставки и drain перед заменой SFU.
@@ -279,7 +279,7 @@ output закрывает его и приводит к ошибке запис�
 
 Go record-worker после `hello` переходит в `recording` (первый RTP может прийти
 позднее), пишет локальные IVF/Ogg/manifests, запускает compositor/FFmpeg и публикует
-проверенные файлы в S3. RabbitMQ доставляет команды start/stop, но не медиаданные.
+проверенные файлы в S3. Команды запуска и остановки record-worker получает из PostgreSQL.
 Полный жизненный цикл, четыре режима, временные права на задачи и сроки хранения: [conference-recording.md](conference-recording.md).
 
 Legacy recorder ingest имеет отдельные PeerConnection и порты; текущий UI его

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { buildMetadataPlugin, readBuildMetadata } from "./build-metadata.ts";
+import { LEGAL_PATHS } from "./src/landing/legal.ts";
 
 const buildMetadata = readBuildMetadata(process.env);
 const telemetryFlag = process.env.VITE_CLIENT_TELEMETRY_ENABLED || "false";
@@ -28,6 +29,9 @@ function publicPreviewPlugin(): Plugin {
           "/self-hosted": "self-hosted/index.html",
           "/docs": "docs/index.html",
           "/docs/self-hosted": "docs/self-hosted/index.html",
+          ...Object.fromEntries(
+            LEGAL_PATHS.map((path) => [path, `${path.slice(1)}/index.html`]),
+          ),
         };
         const documentationArticle = /^\/docs\/[a-z0-9-]+$/.test(normalized);
         const publicDocument =

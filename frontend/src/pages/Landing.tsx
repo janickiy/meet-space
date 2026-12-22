@@ -58,10 +58,17 @@ const navigation = [
   ["На своём сервере", "/self-hosted"],
 ] as const;
 
-export function LandingBrand({ onNavigate }: { onNavigate?: () => void }) {
+export function LandingBrand({
+  onNavigate,
+  reloadLinks,
+}: {
+  onNavigate?: () => void;
+  reloadLinks?: boolean;
+}) {
   return (
     <Link
       to={MARKETING_ONLY ? "/" : "/welcome"}
+      reloadDocument={reloadLinks}
       className="lp-brand"
       aria-label="Главная страница MeetSpace"
       onClick={() => {
@@ -74,7 +81,15 @@ export function LandingBrand({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function LandingHeader() {
+interface LandingNavigationOptions {
+  reloadLinks?: boolean;
+  showAccountLinks?: boolean;
+}
+
+export function LandingHeader({
+  reloadLinks,
+  showAccountLinks = true,
+}: LandingNavigationOptions) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -96,28 +111,30 @@ export function LandingHeader() {
   return (
     <header className="lp-header">
       <div className="lp-container lp-header-inner">
-        <LandingBrand />
+        <LandingBrand reloadLinks={reloadLinks} />
         <nav className="lp-desktop-nav" aria-label="Основная навигация">
           {navigation.map(([label, href]) => (
             <a key={href} href={href}>
               {label}
             </a>
           ))}
-          <Link to="/docs">
+          <Link to="/docs" reloadDocument={reloadLinks}>
             Документация <ArrowUpRight size={12} />
           </Link>
         </nav>
-        <div className="lp-account">
-          <Link className="lp-login" to={applicationPath("/login")}>
-            Вход
-          </Link>
-          <Link
-            className="lp-button lp-button-small"
-            to={applicationPath("/register")}
-          >
-            Начать работу <ArrowUpRight size={16} />
-          </Link>
-        </div>
+        {showAccountLinks && (
+          <div className="lp-account">
+            <Link className="lp-login" to={applicationPath("/login")}>
+              Вход
+            </Link>
+            <Link
+              className="lp-button lp-button-small"
+              to={applicationPath("/register")}
+            >
+              Начать работу <ArrowUpRight size={16} />
+            </Link>
+          </div>
+        )}
         <button
           ref={trigger}
           className="lp-menu-button"
@@ -140,7 +157,7 @@ export function LandingHeader() {
           }}
         >
           <div className="lp-mobile-menu-top">
-            <LandingBrand onNavigate={close} />
+            <LandingBrand onNavigate={close} reloadLinks={reloadLinks} />
             <button aria-label="Закрыть меню" onClick={close}>
               <X />
             </button>
@@ -152,19 +169,23 @@ export function LandingHeader() {
                 <ArrowUpRight size={18} />
               </a>
             ))}
-            <Link to="/docs" onClick={close}>
+            <Link to="/docs" onClick={close} reloadDocument={reloadLinks}>
               Документация <ArrowUpRight size={18} />
             </Link>
-            <Link to={applicationPath("/login")} onClick={close}>
-              Вход <ArrowUpRight size={18} />
-            </Link>
-            <Link
-              className="lp-button"
-              to={applicationPath("/register")}
-              onClick={close}
-            >
-              Начать работу <ArrowRight size={18} />
-            </Link>
+            {showAccountLinks && (
+              <>
+                <Link to={applicationPath("/login")} onClick={close}>
+                  Вход <ArrowUpRight size={18} />
+                </Link>
+                <Link
+                  className="lp-button"
+                  to={applicationPath("/register")}
+                  onClick={close}
+                >
+                  Начать работу <ArrowRight size={18} />
+                </Link>
+              </>
+            )}
           </nav>
         </dialog>
       </div>
@@ -997,13 +1018,16 @@ function FinalCta() {
   );
 }
 
-export function LandingFooter() {
+export function LandingFooter({
+  reloadLinks,
+  showAccountLinks = true,
+}: LandingNavigationOptions) {
   return (
     <footer className="lp-footer">
       <div className="lp-container">
         <div className="lp-footer-main">
           <div className="lp-footer-brand">
-            <LandingBrand />
+            <LandingBrand reloadLinks={reloadLinks} />
             <p>
               <strong>MeetSpace</strong> - {HOME.title}. {HOME.description}
             </p>
@@ -1011,13 +1035,19 @@ export function LandingFooter() {
           <div>
             <h3>Продукт</h3>
             <a href="/welcome#features">Возможности</a>
-            <Link to="/download">Скачать приложения</Link>
+            <Link to="/download" reloadDocument={reloadLinks}>
+              Скачать приложения
+            </Link>
             <a href="/welcome#faq">Вопросы и ответы</a>
           </div>
           <div>
             <h3>Ваша инфраструктура</h3>
-            <Link to="/self-hosted">На своём сервере</Link>
-            <Link to="/docs/installation">Руководство по установке</Link>
+            <Link to="/self-hosted" reloadDocument={reloadLinks}>
+              На своём сервере
+            </Link>
+            <Link to="/docs/installation" reloadDocument={reloadLinks}>
+              Руководство по установке
+            </Link>
             <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">
               Исходный код <ArrowUpRight size={12} />
             </a>
@@ -1038,9 +1068,15 @@ export function LandingFooter() {
             >
               Android на GitHub <ArrowUpRight size={12} />
             </a>
-            <a href={HOSTED_APP_URL} target="_blank" rel="noopener noreferrer">
-              Открыть веб-приложение <ArrowUpRight size={12} />
-            </a>
+            {showAccountLinks && (
+              <a
+                href={HOSTED_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Открыть веб-приложение <ArrowUpRight size={12} />
+              </a>
+            )}
           </div>
         </div>
         <div className="lp-footer-bottom">
@@ -1051,6 +1087,11 @@ export function LandingFooter() {
             Наверх <ArrowUpRight size={13} />
           </a>
         </div>
+        <nav className="lp-footer-legal" aria-label="Правовая информация">
+          <Link to="/privacy">Политика конфиденциальности</Link>
+          <Link to="/terms">Условия использования</Link>
+          <Link to="/delete-account">Удаление аккаунта</Link>
+        </nav>
         <p className="lp-platform-credits">
           Android robot - Google, используется по лицензии{" "}
           <a

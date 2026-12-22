@@ -115,3 +115,18 @@ type Settings struct {
 	Items    []Setting `json:"items"`
 	Revision int64     `json:"revision"`
 }
+
+type SafetyReport struct {
+	ID             string     `json:"id"`
+	ReporterUserID string     `json:"reporterUserId"`
+	TargetUserID   string     `json:"targetUserId"`
+	ReporterName   string     `json:"reporterName"`
+	TargetName     string     `json:"targetName"`
+	ConversationID *string    `json:"conversationId"`
+	ConferenceID   *string    `json:"conferenceId"`
+	MessageID      *string    `json:"messageId"`
+	MessagePreview *string    `json:"messagePreview"`
+	Reason         string     `json:"reason"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	ReviewedAt     *time.Time `json:"reviewedAt"`
+}

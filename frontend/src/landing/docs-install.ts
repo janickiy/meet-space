@@ -82,7 +82,7 @@ export const installationArticles: DocumentationArticle[] = [
           },
           {
             label: "Предварительные требования для установки",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
         ],
       },
@@ -228,11 +228,11 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Опубликованные требования к установке",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/docs/INSTALLATION.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/INSTALLATION.md",
           },
           {
             label: "Проверка ресурсов в исходном установщике",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/scripts/install/from-source.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/from-source.py",
           },
         ],
       },
@@ -361,7 +361,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Проверка операционной системы и архитектуры",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
         ],
       },
@@ -424,7 +424,7 @@ export const installationArticles: DocumentationArticle[] = [
           },
           {
             label: "Проверка Docker и зависимостей",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
         ],
       },
@@ -432,7 +432,7 @@ export const installationArticles: DocumentationArticle[] = [
         id: "container-services",
         title: "Что устанавливается в контейнерах",
         paragraphs: [
-          "Приложение и его инфраструктура поставляются в Docker-контейнерах. По этой инструкции не нужно отдельно устанавливать на хост базу данных, брокер сообщений и объектное хранилище.",
+          "Приложение и его инфраструктура поставляются в Docker-контейнерах. По этой инструкции не нужно отдельно устанавливать на хост базу данных и объектное хранилище.",
         ],
         subsections: [
           {
@@ -441,8 +441,8 @@ export const installationArticles: DocumentationArticle[] = [
             bullets: [
               "Веб-интерфейс, обратный прокси-сервер и API: открывают доступ к приложению и обрабатывают запросы пользователей.",
               "Медиасервер SFU и Coturn: передают аудио и видео, обеспечивают подключение через TURN.",
-              "**PostgreSQL**: хранит учётные записи, встречи, переписку и другие данные приложения.",
-              "Redis и RabbitMQ: обеспечивают работу с временными данными, координацию сервисов и передачу команд записи.",
+              "**PostgreSQL**: хранит учётные записи, встречи и переписку. Здесь же находятся очереди фоновых заданий и команд записи.",
+              "Redis хранит временные данные и координирует работу сервисов.",
               "**S3-совместимое объектное хранилище**: хранит записи и вложения. В защищённой конфигурации установщика используется SeaweedFS, в классической схеме - MinIO.",
               "Сервисы записи и фоновых задач: обрабатывают материалы и выполняют фоновые операции. FFmpeg уже входит в сервис записи.",
             ],
@@ -515,7 +515,7 @@ export const installationArticles: DocumentationArticle[] = [
           {
             title: "Что оставить во внутренней сети",
             paragraphs: [
-              "PostgreSQL, Redis, RabbitMQ, S3-хранилище и административные интерфейсы не должны быть доступны из интернета. Эти компоненты взаимодействуют через внутреннюю сеть развёртывания.",
+              "PostgreSQL, Redis, S3-хранилище и административные интерфейсы не должны быть доступны из интернета. Эти компоненты взаимодействуют через внутреннюю сеть развёртывания.",
             ],
           },
           {
@@ -553,11 +553,11 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Проверка портов установщика",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
           {
             label: "Конфигурация сервисов для рабочего сервера",
-            href: "https://github.com/janickiy/meet-space/blob/b91cce2a089a8aa29d89d7ecab50ec168a02d84b/docker-compose.production.yml",
+            href: "https://github.com/janickiy/meet-space/blob/main/docker-compose.production.yml",
           },
         ],
       },
@@ -693,7 +693,8 @@ export const installationArticles: DocumentationArticle[] = [
           {
             title: "Как выбирается выпуск",
             paragraphs: [
-              "По умолчанию используется --release latest. Мастер выбирает последний по времени публикации совместимый выпуск с готовым пакетом для архитектуры сервера. В выбор могут попасть предварительные выпуски; черновики и выпуски только с исходниками пропускаются.",
+              "По умолчанию --release latest выбирает самый свежий совместимый пакет для архитектуры сервера. Загрузчик учитывает предварительные выпуски и пропускает черновики и выпуски без готовых образов.",
+              "Для очереди записи в PostgreSQL нужен пакет с serviceInventoryVersion = 3 в prebuilt.json. Старые пакеты с отдельным сервисом очереди несовместимы. Не изменяйте манифест вручную.",
               "Выбранные версия и коммит фиксируются на время установки. Чтобы установить конкретный опубликованный выпуск, добавьте --release с его полным тегом. Перед рабочим использованием проверьте выбранный выпуск на своей инфраструктуре.",
             ],
           },
@@ -720,7 +721,7 @@ export const installationArticles: DocumentationArticle[] = [
           },
           {
             label: "Исходный код загрузчика готовых образов",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/install/from-images.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/from-images.py",
           },
         ],
       },
@@ -755,7 +756,7 @@ export const installationArticles: DocumentationArticle[] = [
             ],
           },
         ],
-        note: "Сайт открывается по HTTPS. Постоянное перенаправление с HTTP не создаётся; порт 80 используется для Let’s Encrypt. База данных, брокер и объектное хранилище не должны быть доступны из интернета.",
+        note: "Сайт открывается по HTTPS. Постоянное перенаправление с HTTP не создаётся; порт 80 используется для Let’s Encrypt. База данных и объектное хранилище не должны быть доступны из интернета.",
         table: {
           headings: ["Порт", "Назначение"],
           rows: [
@@ -770,7 +771,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Параметры интерактивного мастера",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
         ],
       },
@@ -810,7 +811,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Подключение email после установки",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/INSTALLATION.md#включение-email-после-установки",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/INSTALLATION.md#включение-email-после-установки",
           },
         ],
       },
@@ -847,7 +848,7 @@ export const installationArticles: DocumentationArticle[] = [
             ],
           },
         ],
-        note: "Защищённая конфигурация использует SeaweedFS как S3-хранилище под именем сервиса minio и Prometheus без Grafana. Не подключайте к SeaweedFS существующие тома MinIO: форматы данных различаются. **PostgreSQL**, брокер и S3 также используют тома Docker; копии каталога установки недостаточно для полного восстановления.",
+        note: "Защищённая конфигурация использует SeaweedFS как S3-хранилище под именем сервиса minio и Prometheus без Grafana. Не подключайте к SeaweedFS существующие тома MinIO: форматы данных различаются. **PostgreSQL** и S3 также используют тома Docker; копии каталога установки недостаточно для полного восстановления.",
         code: {
           language: "bash",
           value:
@@ -966,7 +967,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Руководство по сборке и ограничениям",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/INSTALLATION.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/INSTALLATION.md",
           },
         ],
       },
@@ -983,7 +984,7 @@ export const installationArticles: DocumentationArticle[] = [
             steps: [
               "Подготовьте Git и Python 3. Требования к Docker, ресурсам, домену и портам остаются прежними.",
               "Используйте отдельную чистую копию репозитория. Изучите скрипты. Внутри копии не должно быть локальных изменений и сгенерированных файлов.",
-              "Проверьте ревизию. В примере используется проверенный коммит инструментов опубликованного установщика. Сверьте вывод git status и git rev-parse перед запуском помощника.",
+              "Введите полный SHA проверенного коммита выпуска. Для очереди в PostgreSQL в нём должна быть миграция 000109_recording_queue.up.sql. Команда проверит, что скачан нужный коммит, рабочая копия чистая и файл миграции на месте.",
             ],
           },
         ],
@@ -991,7 +992,7 @@ export const installationArticles: DocumentationArticle[] = [
         code: {
           language: "bash",
           value:
-            'git clone https://github.com/janickiy/meet-space.git meetspace-source\ncd meetspace-source\ngit checkout --detach 3ea9a4e83e82484c25402963b2e68a0642d986f6\ngit status --short\ngit rev-parse HEAD\nsudo python3 -I scripts/install/from-source.py "$PWD"',
+            'git clone https://github.com/janickiy/meet-space.git meetspace-source &&\ncd meetspace-source &&\nread -r -p "SHA коммита выпуска: " commit &&\n[[ "$commit" =~ ^[0-9a-f]{40}$ ]] &&\ngit checkout --detach "$commit" &&\ntest "$(git rev-parse HEAD)" = "$commit" &&\ntest -z "$(git status --porcelain)" &&\ntest -f database/migrations/000109_recording_queue.up.sql &&\nsudo python3 -I scripts/install/from-source.py "$PWD"',
         },
       },
       {
@@ -1026,15 +1027,15 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Сборка и упаковка релизов",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/RELEASE_PROCESS.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/RELEASE_PROCESS.md",
           },
           {
             label: "Параметры сборки",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/release/build.sh",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/release/build.sh",
           },
           {
             label: "Проверка и упаковка",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/release/package.sh",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/release/package.sh",
           },
         ],
       },
@@ -1051,7 +1052,7 @@ export const installationArticles: DocumentationArticle[] = [
             steps: [
               "Разделите данные и конфигурацию. Создайте независимую тестовую среду. Возьмите .env.production.example за основу, замените тестовые значения и сохраните файл вне репозитория с правами 0600.",
               "Настройте адреса и сеть. Укажите реальные HTTPS-адреса в PUBLIC_FRONTEND_URL, MINIO_PUBLIC_ENDPOINT и WS_ALLOWED_ORIGINS. Настройте MEDIA_NAT_IPS и TURN; в HTTP_TRUSTED_PROXIES доверяйте только своим прокси.",
-              "Подготовьте секреты. Создайте независимые значения для JWT, медиасервисов, записи, мониторинга и TURN. Согласуйте доступ к PostgreSQL, Redis, RabbitMQ и S3 между службами.",
+              "Подготовьте секреты. Создайте независимые значения для JWT, медиасервисов, записи, мониторинга и TURN. Согласуйте доступ к PostgreSQL, Redis и S3 между службами.",
               "Подготовьте файлы и каталог записи. Нужны сертификаты, файл токена мониторинга и RECORDER_STORAGE_DIR с владельцем 1000:1000 и правами 0750. Для классической конфигурации также нужен файл пароля Grafana.",
             ],
           },
@@ -1073,15 +1074,15 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Руководство по развёртыванию",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/DEPLOYMENT.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/DEPLOYMENT.md",
           },
           {
             label: "Процесс выпуска и проверки production",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/RELEASE_PROCESS.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/RELEASE_PROCESS.md",
           },
           {
             label: "Шаблон конфигурации",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/.env.production.example",
+            href: "https://github.com/janickiy/meet-space/blob/main/.env.production.example",
           },
         ],
       },
@@ -1120,11 +1121,11 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Команды управления установщиком",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/install/wizard.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/wizard.py",
           },
           {
             label: "Правила выпуска среды и компоновки",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/release/common.sh",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/release/common.sh",
           },
         ],
       },
@@ -1148,9 +1149,11 @@ export const installationArticles: DocumentationArticle[] = [
             title: "Обновление в окно обслуживания",
             paragraphs: [],
             steps: [
-              "Остановите изменения данных. Не допускайте новых встреч и записей, завершите текущую работу и создайте согласованную резервную копию до миграции.",
+              "Перед первым переходом на очередь PostgreSQL запретите новые запуски записи. Пока старые API и record-worker работают, завершите записи и дождитесь публикации файлов. Проверьте прежнюю очередь и таблицу recording_outbox по инструкции ниже. Ожидающих и неподтверждённых рабочих команд остаться не должно.",
+              "Ограничьте доступ на время обслуживания, завершите активные операции и создайте согласованную резервную копию. При смене очереди остановите прежние прикладные процессы до миграции 000109. Сохраните конфигурацию и том старой очереди.",
               "Проверьте выпуск и получите образы. release.sh validate проверяет манифест и конфигурацию; pull загружает зафиксированные в манифесте образы. После этого выполните миграцию и deploy. Для production нужны подтверждение, привязанное к версии, и файл с результатами проверок.",
-              "Проверьте результат до возврата нагрузки. Сверьте /version и /version.json с целевым манифестом, проверьте готовность сервисов и журналы. Убедитесь, что работают вход, сообщения, аудио, видео и доступ к существующим записям.",
+              "Сверьте /version и /version.json с целевым манифестом, проверьте готовность сервисов и журналы. Убедитесь, что работают вход, сообщения, аудио, видео и доступ к существующим записям.",
+              "Перед открытием доступа начните и остановите тестовую запись. Дождитесь статуса ready, проверьте воспроизведение и убедитесь, что команды этой записи обработаны.",
             ],
           },
           {
@@ -1159,19 +1162,23 @@ export const installationArticles: DocumentationArticle[] = [
             bullets: [
               "На одном сервере возможен перерыв в работе. Обновление не переносит активную встречу между SFU и не гарантирует отсутствие простоя.",
               "Режим drain ожидает завершения активной работы. Если время ожидания истекло, операция останавливается без принудительного перезапуска, а сервис остаётся в этом режиме.",
-              "Откат приложения не отменяет миграции и не восстанавливает данные. Заранее проверьте совместимость предыдущего приложения с текущей схемой и форматом данных. Уже применённые SQL-миграции нельзя редактировать или переименовывать: их точные байты проверяются по SHA-256.",
+              "Для возврата к выпуску со старой очередью потребуется совместимая резервная копия данных, конфигурации и образов. Простая замена образов не отменит миграцию 000109. Не запускайте одновременно обработчики двух версий и не редактируйте применённые миграции.",
             ],
           },
         ],
-        note: "Обновление приложения и обслуживание инфраструктуры - разные операции. Не меняйте **PostgreSQL**, Redis, RabbitMQ, MinIO или SeaweedFS вместе с обычным выпуском приложения. Для смены хранилища нужна отдельная миграция данных.",
+        note: "Обновление приложения и обслуживание инфраструктуры - разные операции. Не меняйте **PostgreSQL**, Redis, MinIO или SeaweedFS вместе с обычным выпуском приложения. Для смены хранилища нужна отдельная миграция данных.",
         links: [
           {
+            label: "Переход на очередь PostgreSQL и проверка прежних команд",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/DEPLOYMENT.md#recording-queue-upgrade",
+          },
+          {
             label: "Процесс выпуска и поля для утверждения",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/RELEASE_PROCESS.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/RELEASE_PROCESS.md",
           },
           {
             label: "Откат приложения",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/ROLLBACK.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/ROLLBACK.md",
           },
         ],
       },
@@ -1223,8 +1230,8 @@ export const installationArticles: DocumentationArticle[] = [
               "Отдельно сохраните файлы окружения, настройки Compose и прокси, TLS-сертификаты и ключи шифрования токенов провайдеров.",
             ],
             [
-              "RabbitMQ и рабочие файлы записи",
-              "Полный снимок брокера и незавершённые фрагменты записи не входят в копию помощника. Завершите обработку очередей или подготовьте отдельный план согласованного сохранения.",
+              "Рабочие файлы записи",
+              "Команды записи входят в копию PostgreSQL. Незавершённые фрагменты записи в неё не входят. Завершите обработку очередей или подготовьте отдельный план согласованного сохранения.",
             ],
             [
               "Мониторинг и временное состояние",
@@ -1235,7 +1242,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Область применения и ограничения резервного копирования",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/operations/backup-restore.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/operations/backup-restore.md",
           },
         ],
       },
@@ -1260,7 +1267,7 @@ export const installationArticles: DocumentationArticle[] = [
             title: "Создание и проверка копии",
             paragraphs: [],
             steps: [
-              "Только после полной остановки записи установите RELEASE_BACKUP_QUIESCED=1 и выполните backup.sh для соответствующего проекта. Выберите новый абсолютный каталог вне репозитория и проверьте свободное место.",
+              "Используйте backup.sh и release.json установленной версии. Новый комплект со встроенной очередью PostgreSQL отклоняет манифест прежнего состава сервисов. Завершите все операции записи данных и только затем установите RELEASE_BACKUP_QUIESCED=1. Выберите новый абсолютный каталог вне репозитория и проверьте свободное место.",
               "Проверьте результат. Должны появиться postgres.dump, objects/manifest.json, файлы объектов, release.json и backup.json. Частично заполненный каталог после ошибки не считайте готовой копией.",
               "Сохраняйте запрет записи до завершения обеих частей. После успешного копирования возобновите работу той же версии либо оставьте окно обслуживания для запланированной миграции.",
             ],
@@ -1275,11 +1282,11 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Помощник по резервному копированию",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/release/backup.sh",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/release/backup.sh",
           },
           {
             label: "Резервная копия установки мастером",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/operations/backup-restore.md#backup-установки-мастером",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/operations/backup-restore.md#резервная-копия-установки-через-мастер",
           },
         ],
       },
@@ -1322,7 +1329,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Проверка восстановления и ограничения",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/operations/backup-restore.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/operations/backup-restore.md",
           },
         ],
       },
@@ -1458,7 +1465,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Сохранение и возобновление сборки",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/scripts/install/from-source.py",
+            href: "https://github.com/janickiy/meet-space/blob/main/scripts/install/from-source.py",
           },
         ],
       },
@@ -1571,7 +1578,7 @@ export const installationArticles: DocumentationArticle[] = [
             title: "Если менялись пароли или ключи доступа",
             paragraphs: [
               "Убедитесь, что все сервисы используют согласованные значения. После изменения JWT_SECRET ранее выданные JWT становятся недействительными.",
-              "Изменение пароля в файле настроек не меняет пароль уже созданного сервиса. Для **PostgreSQL**, RabbitMQ и S3-хранилища проверьте фактические учётные данные и предусмотренный порядок их изменения.",
+              "Изменение пароля в файле настроек не меняет пароль уже созданного сервиса. Для **PostgreSQL** и S3-хранилища проверьте фактические учётные данные и предусмотренный порядок их изменения.",
             ],
           },
         ],
@@ -1630,8 +1637,9 @@ export const installationArticles: DocumentationArticle[] = [
             title: "Если запись не начинается или долго обрабатывается",
             paragraphs: [],
             bullets: [
-              "Сервис записи: проверьте состояние record-worker (Record Worker) и его журналы.",
-              "Зависимости: убедитесь, что доступны RabbitMQ, PostgreSQL и S3-совместимое хранилище.",
+              "Проверьте готовность record-worker через внутренний адрес /health/ready. При ответе 503 изучите журналы и состояние зависимостей.",
+              'Убедитесь, что доступны PostgreSQL, Redis и S3-совместимое хранилище. В метриках record-worker значение recorder_dependency_up{dependency="recording_queue"} должно быть равно 1.',
+              "Если запуск задерживается, найдите команду в recording_outbox по идентификатору записи. Сверьте число попыток attempts и срок аренды или следующей попытки claimed_until. Значение failed_at указывает на изолированную команду.",
               "Место на диске: проверьте свободное место и доступность каталога записи. Требуемый владелец каталога - UID/GID 1000:1000. Также проверьте ограничения записи.",
               "Обработка файла: изучите сообщения record-worker и FFmpeg за время возникновения ошибки.",
             ],
@@ -1657,8 +1665,12 @@ export const installationArticles: DocumentationArticle[] = [
         ],
         links: [
           {
+            label: "Проверка очереди команд в PostgreSQL",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/operations/README.md#recording-queue-check",
+          },
+          {
             label: "Жизненный цикл записи",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/conference-recording.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/conference-recording.md",
           },
           {
             label: "Резервное копирование",
@@ -1754,7 +1766,7 @@ export const installationArticles: DocumentationArticle[] = [
         links: [
           {
             label: "Восстановление и откат",
-            href: "https://github.com/janickiy/meet-space/blob/3ea9a4e83e82484c25402963b2e68a0642d986f6/docs/ROLLBACK.md",
+            href: "https://github.com/janickiy/meet-space/blob/main/docs/ROLLBACK.md",
           },
           {
             label: "Процедура обновления",

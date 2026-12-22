@@ -23,7 +23,7 @@ VERSION = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?\Z')
 SHA256 = re.compile(r'[a-f0-9]{64}\Z')
 MAX_ARCHIVE = 2 * 1024**3
 MAX_RELEASE_PAGES = 10
-SERVICE_INVENTORY_VERSION = 2
+SERVICE_INVENTORY_VERSION = 3
 
 
 def require(condition, message):
@@ -65,7 +65,7 @@ def select_archive(index, release, platform):
     """Validate the requested version, source commit, platform and immutable asset URL."""
     require(isinstance(index, dict), 'Манифест готовых образов должен быть JSON-объектом.')
     require(index.get('serviceInventoryVersion') == SERVICE_INVENTORY_VERSION,
-            'Этот выпуск содержит прежний состав служб. Нужен совместимый пакет с record-worker; '
+            'Этот выпуск содержит прежний состав служб. Нужен совместимый пакет с record-worker и очередью PostgreSQL; '
             'до его публикации используйте --mode source --ref с проверенным коммитом новой версии. '
             'Автоматическая сборка не запускалась.')
     require(type(index.get('schemaVersion')) is int and index['schemaVersion'] == 1
@@ -179,7 +179,7 @@ def resolve_release(requested, platform):
                 'Контрольная сумма пакета отличается от метаданных GitHub.')
         return index
     raise RuntimeError(f'В GitHub Releases нет совместимого опубликованного пакета готовых образов для {platform}. '
-                       'Нужен новый состав служб с record-worker. Для сборки актуального main '
+                       'Нужен новый состав служб с record-worker и очередью PostgreSQL. Для сборки актуального main '
                        'запустите: sudo bash install.sh --mode source --ref main. '
                        'Автоматическая сборка не запускалась.')
 

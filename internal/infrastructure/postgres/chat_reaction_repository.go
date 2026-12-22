@@ -30,6 +30,11 @@ func (r *ChatRepository) SetReaction(ctx context.Context, userID, scopeID, messa
 	}
 	var reactions []chat.MessageReaction
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if emoji != "" {
+			if err := r.checkConversationBlock(tx, userID, scopeID); err != nil {
+				return err
+			}
+		}
 		if _, err := r.authorize(tx, userID, scopeID, true, true); err != nil {
 			return err
 		}

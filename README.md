@@ -33,18 +33,20 @@ React: видеовстречи через собственный WebRTC SFU, л
 | Задача | Документация |
 | --- | --- |
 | Найти нужное руководство | [Индекс документации](docs/README.md) |
+| Скачать техническое руководство | [Полная версия (PDF)](docs/MEETSPACE_TECHNICAL_GUIDE_RU.pdf), [краткая версия (PDF)](docs/technical-documentation/MEETSPACE_TECHNICAL_GUIDE_RU.pdf) |
 | Установить на новый сервер | [Пошаговый установщик](docs/INSTALLATION.md) |
 | Запустить локально | [Локальный запуск](#локальный-запуск) |
 | Пользоваться приложением | [Руководство пользователя](docs/USER_GUIDE.md) |
 | Администрировать платформу | [Админка в README](#административная-панель), [включение и первый вход](docs/ADMIN_DEPLOYMENT_RU.md), [LDAP / Active Directory](docs/LDAP.md), [журнал ошибок](docs/ERROR_LOGGING_RU.md) |
 | Разобраться в устройстве проекта | [Архитектура](docs/ARCHITECTURE.md), [потоки данных](docs/DATA_FLOWS.md) |
 | Работать с API | [Каталог в README](#api-meetspace), [примеры](docs/API.md#быстрый-старт-rest), [полный справочник](docs/API_REFERENCE.md), [Postman](docs/postman/meetspace/MeetSpace.postman_collection.json) |
-| Обновить работающую установку | [Процесс выпуска](docs/RELEASE_PROCESS.md), [откат](docs/ROLLBACK.md) |
+| Обновить работающую установку | [Переход с RabbitMQ на PostgreSQL](docs/DEPLOYMENT.md#recording-queue-upgrade), [процесс выпуска](docs/RELEASE_PROCESS.md), [откат](docs/ROLLBACK.md) |
+| Проверить запись конференции | [Как работает очередь](docs/conference-recording.md#recording-queue), [диагностика задержек](docs/operations/README.md#recording-queue-check) |
 | Настроить резервное копирование | [Backup и restore](docs/operations/backup-restore.md) |
 
 ## Архитектура
 
-Backend использует Go, Gin, PostgreSQL, Redis, RabbitMQ и S3-совместимое хранилище.
+Backend использует Go, Gin, PostgreSQL, Redis и S3-совместимое хранилище.
 Frontend — React, TypeScript и Vite; контейнер `frontend` раздаёт собранное приложение
 через Nginx и проксирует API и WebSocket.
 Админка собирается отдельно из `admin/` и раздаётся TLS-прокси. Её API работает
@@ -52,15 +54,14 @@ Frontend — React, TypeScript и Vite; контейнер `frontend` разда
 
 | Сервис Compose | Назначение |
 | --- | --- |
-| `api` | REST API, авторизация, WebSocket, бизнес-операции, доставка команд через outbox |
+| `api` | REST API, авторизация, WebSocket, бизнес-операции, постановка команд записи в PostgreSQL |
 | `frontend` | Веб-интерфейс и same-origin proxy |
 | `https` локально, `proxy` в production | TLS-прокси пользовательского приложения и отдельный HTTPS-вход в админку |
 | `media-worker` | SFU: комнаты, участники, RTP/RTCP, ICE и передача медиапотоков воркерам |
-| `record-worker` | Recorder: команды записи из RabbitMQ, получение медиа от SFU, FFmpeg, загрузка артефактов |
+| `record-worker` | Recorder: команды записи из PostgreSQL, получение медиа от SFU, FFmpeg, загрузка артефактов |
 | `product-worker` | Напоминания, email/push и синхронизация календарей |
-| `postgres` | PostgreSQL 16: пользователи, конференции, чаты, записи, задания и outbox |
+| `postgres` | PostgreSQL 16 хранит пользователей, конференции, чаты, метаданные записей и очереди заданий |
 | `redis` | События реального времени, присутствие, реестр SFU, блокировки и rate limit |
-| `rabbitmq` | Доставка команд `record.start` и `record.stop` |
 | `minio` | S3-совместимое хранилище файлов и записей |
 
 В локальном Compose сервис `minio` использует MinIO. Новая установка через
@@ -71,20 +72,28 @@ Frontend — React, TypeScript и Vite; контейнер `frontend` разда
 flowchart LR
     Browser[Браузер] -->|REST / WebSocket| API[API]
     Browser <-->|WebRTC| SFU[media-worker / SFU]
-    API --> DB[(PostgreSQL / outbox)]
+    API --> DB[(PostgreSQL)]
     API --> Redis[(Redis)]
-    API -->|команды outbox| MQ[RabbitMQ]
-    MQ --> Recorder[record-worker / FFmpeg]
+    DB -->|record.start / record.stop| Recorder[record-worker / FFmpeg]
     SFU -->|внутренний HTTP-поток| Recorder
     Recorder --> S3[(S3-хранилище)]
     Recorder --> DB
-    DB --> Product[product-worker]
+    DB -->|background_jobs| Product[product-worker]
 ```
 
-Медиа конференции передаётся между браузером и SFU. Через API проходят управление
-и сигнализация. RabbitMQ передаёт команды записи; события интерфейса доставляются
-через Redis и WebSocket. Подробнее: [SFU](docs/media-sfu.md),
-[realtime](docs/realtime.md), [личные звонки](docs/direct-calls.md).
+API сохраняет изменение статуса записи и команду `record.start` или `record.stop`
+в одной транзакции PostgreSQL. `record-worker` забирает команды из `recording_outbox`
+по порядку для каждой записи. Если воркер завершится до подтверждения, другая
+реплика сможет забрать команду после истечения 15-секундной аренды.
+Медиапоток поступает от [SFU](docs/media-sfu.md), а события интерфейса передаются
+через [Redis и WebSocket](docs/realtime.md). Для [личных звонков](docs/direct-calls.md)
+действует отдельный сценарий.
+
+> **При первом обновлении с RabbitMQ** запретите новые запуски записи, дождитесь
+> завершения активных записей и проверьте старую очередь до миграции `000109`.
+> [Порядок переключения](docs/DEPLOYMENT.md#recording-queue-upgrade) включает
+> резервное копирование и проверку тестовой записи. При новой установке
+> отдельный брокер не требуется.
 
 ## API MeetSpace
 
@@ -418,8 +427,9 @@ curl --fail-with-body "$API/auth/me" \
 - Вложения проходят `attachments/init → PUT content → finalize`, после чего
   их ID можно включить в сообщение. Формат загрузки, допустимые типы и
   ограничения описаны в [контракте чата](docs/collaboration.md).
-- Начало/остановка записи, транскрипция и генерация итогов асинхронны.
-  Готовность и доступные файлы нужно читать из ответов соответствующих API.
+- Запуск и остановка записи выполняются асинхронно. Ответ `202 Accepted`
+  подтверждает приём запроса. После остановки дождитесь `recording.ready`
+  или проверьте `item.status` и `item.files` в карточке записи.
 - Дополнительные провайдеры календарей и email/push могут быть отключены.
   Сначала проверяйте `GET /api/v1/capabilities` и
   `GET /api/v1/integrations/capabilities`; наличие маршрута не означает,
@@ -458,7 +468,7 @@ openssl rand -hex 32
 ```
 
 Сохраните результат генерации в `JWT_SECRET` в `.env` — требуется минимум 32 байта.
-Также задайте собственные `POSTGRES_PASSWORD`, `RABBIT_MQ_PASSWORD` и
+Также задайте собственные `POSTGRES_PASSWORD` и
 `MINIO_ROOT_PASSWORD`; для каждого можно отдельно выполнить `openssl rand -hex 32`.
 Не добавляйте `.env` в Git. Для существующей установки сохраняйте её настройки и
 пароли: изменение `.env` само по себе не меняет учётные данные в созданных томах.
@@ -498,7 +508,7 @@ docker compose exec -T api wget -qO- http://127.0.0.1:8085/health/ready
 docker compose exec -T record-worker wget -qO- http://127.0.0.1:8090/health/ready
 ```
 
-PostgreSQL, Redis, RabbitMQ и MinIO запустятся как зависимости. При первом запуске
+PostgreSQL, Redis и MinIO запустятся как зависимости. При первом запуске
 приложение применяет SQL-миграции. Откройте **http://localhost:5173** и создайте
 аккаунт. Этот вариант запуска не включает сервис `https`.
 
@@ -551,7 +561,6 @@ docker compose up -d --build
 | Recorder HTTP | `http://localhost:8090` |
 | PostgreSQL | `localhost:5433`, БД и пользователь `go_recorder` |
 | Redis | `localhost:6380` |
-| RabbitMQ AMQP / management | `localhost:5672` / `http://localhost:15672` |
 | MinIO S3 / console | `http://localhost:9000` / `http://localhost:9001` |
 | SFU | `50010/udp`, `50010/tcp` |
 
@@ -570,8 +579,9 @@ sudo bash install.sh
 в GitHub Releases и скачивает готовые Docker-образы для x64 или ARM64,
 собранные из GitHub и проверенные в GitHub Actions. Компиляция и сканирование
 на целевом сервере не выполняются; проверяются контрольные суммы и происхождение.
-Учитываются также предварительные релизы с готовым пакетом; релизы только
-с исходниками и черновики пропускаются. Если пакета нет, сборка не запускается
+Для очереди в PostgreSQL нужен пакет с `serviceInventoryVersion=3` в `prebuilt.json`.
+Мастер учитывает предварительные выпуски с совместимым пакетом и пропускает
+черновики и выпуски только с исходниками. Если пакета нет, сборка не запускается
 автоматически. Точную версию можно выбрать через `--release VERSION`.
 Для явной сборки на сервере: `sudo bash install.sh --mode source --ref main`.
 Готовый релиз и текущая ветка `main` могут содержать разные версии приложения:
@@ -731,6 +741,7 @@ HTTP-интерфейс остаётся доступен на `http://localhost
 ```bash
 go build ./...
 go vet ./...
+go test -race -count=1 ./...
 npm --prefix frontend ci
 npm --prefix frontend run check
 npm --prefix admin ci
@@ -761,14 +772,17 @@ Vite занимает порт `5173` и проксирует `/api`, включ
 
 ### Миграции
 
+Базовая схема находится в [database/migrations](database/migrations) в файлах
+`000051`–`000103`. Мигратор создаёт структуры всех таблиц, затем ограничения
+и внешние ключи. После этого применяет последующие файлы по порядку.
+На чистой базе после `000109` в `release_schema_migrations` будет 60 строк
+с учётом маркера `000050_table_baseline.up.sql`. Обновлённая база может
+содержать дополнительные строки истории.
 
-Новая база создаётся непосредственно из этих файлов. Мигратор сначала выполняет
-секции `-- migrate:structure` всех таблиц, затем `-- migrate:constraints`, затем
-`-- migrate:references`. Такой порядок поддерживает взаимные ссылки, например
-между чатами и сообщениями. В реестре сохраняются контрольные суммы всех
-53 файлов и совместимый маркер `000050_table_baseline.up.sql`; отдельного
-SQL-файла для этого маркера нет. В чистой базе без последующих миграций
-получается 54 записи реестра.
+[Миграция 000109](database/migrations/000109_recording_queue.up.sql) добавляет
+счётчик выдач и время изоляции команды. По состоянию записей в PostgreSQL она
+возвращает в очередь незавершённые запуски без действующего владельца и
+остановки в состоянии `stopping`. Содержимое внешней очереди она не читает.
 
 Локально `AUTO_MIGRATE` по умолчанию включён. В production миграции выполняются
 отдельным шагом; при `AUTO_MIGRATE=false` приложение проверяет их наличие и
@@ -791,8 +805,12 @@ docker compose logs --tail=100 api record-worker media-worker product-worker
 make doctor
 ```
 
-`make doctor` проверяет локальные контейнеры, RabbitMQ и HTTP API/recorder.
-Для установки через мастер используйте созданный `manage.sh`; команды описаны
+`make doctor` проверяет локальные контейнеры, готовность PostgreSQL и HTTP API/recorder.
+Если запись долго остаётся в `starting`, проверьте [ожидающие и изолированные
+команды](docs/operations/README.md#recording-queue-check). Для проверки восстановления
+предусмотрен [сценарий на отдельном стенде](docs/operations/FAILURE_TESTS.md#recording-queue-recovery).
+
+Для установки через мастер используйте созданный `manage.sh`. Команды описаны
 в [руководстве установки](docs/INSTALLATION.md).
 
 Для Delve доступны `make debug-api`, `make debug-record-worker`, `make debug-both`.
@@ -813,7 +831,7 @@ internal/app/              Сборка зависимостей и обрабо
 internal/config/           Конфигурация из переменных окружения
 internal/domain/           Модели, контракты и доменные ошибки
 internal/usecase/          Бизнес-операции
-internal/infrastructure/   БД, Redis, RabbitMQ, S3, SFU, FFmpeg, провайдеры
+internal/infrastructure/   БД, Redis, S3, SFU, FFmpeg, провайдеры
 internal/transport/        HTTP, WebSocket и внутренние протоколы
 database/migrations/       SQL-миграции
 frontend/                  React + TypeScript + Vite

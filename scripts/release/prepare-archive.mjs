@@ -15,11 +15,11 @@ const manifest = JSON.parse(readFileSync(join(input, 'release.json'), 'utf8'));
 if (manifest.artifactMode !== 'archive' || !manifest.securityScanned || manifest.sourceDirty || !manifest.sourceFingerprintVerified) throw new Error('Scanned clean source release required');
 const layout = manifest.deploymentLayout ?? 'classic';
 const services = ['api', 'media-worker', 'record-worker', 'product-worker', 'frontend', 'minio',
-  'postgres', 'redis', 'rabbitmq', 'coturn', 'proxy', 'prometheus'];
+  'postgres', 'redis', 'coturn', 'proxy', 'prometheus'];
 if (layout === 'classic') services.push('grafana');
 if (!['classic', 'hardened-shared-host'].includes(layout)
     || JSON.stringify(Object.keys(manifest.images ?? {}).sort()) !== JSON.stringify(services.sort())) {
-  throw new Error('Incompatible inventory: build a new verified release with record-worker; old images must not be relabelled');
+  throw new Error('Incompatible inventory: build a new verified release with record-worker and the PostgreSQL queue; old images must not be relabelled');
 }
 const archive = join(input, 'images.tar');
 if (fileSha(archive) !== manifest.archiveSHA256) throw new Error('Archive checksum mismatch');
@@ -41,7 +41,7 @@ if (manifest.infrastructureReused) {
   if (!infrastructureFile || resolve(infrastructureFile) !== infrastructureFile || fileSha(infrastructureFile) !== manifest.infrastructureManifestSHA256) throw new Error('Checksummed infrastructure manifest required');
   const infrastructure = JSON.parse(readFileSync(infrastructureFile, 'utf8'));
   if (infrastructure.version !== manifest.infrastructureVersion || infrastructure.sourceDirty || !infrastructure.securityScanned || !infrastructure.sourceFingerprintVerified || !/^[a-f0-9]{40}$/.test(infrastructure.commit) || !/^[a-f0-9]{64}$/.test(infrastructure.sourceSHA256)) throw new Error('Invalid infrastructure provenance');
-  for (const service of ['minio','postgres','redis','rabbitmq','coturn','proxy','prometheus']) {
+  for (const service of ['minio','postgres','redis','coturn','proxy','prometheus']) {
     if (infrastructure.images[service] !== originalIDs[service]) throw new Error(`Reused infrastructure changed: ${service}`);
   }
   manifest.infrastructureSource = {version:infrastructure.version,commit:infrastructure.commit,sourceSHA256:infrastructure.sourceSHA256};

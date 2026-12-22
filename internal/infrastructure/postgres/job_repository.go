@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// JobRepository сохраняет независимую очередь продуктов без изменения медиакоманд RabbitMQ.
+// JobRepository хранит фоновые задания отдельно от команд записи конференций.
 type JobRepository struct{ db *gorm.DB }
 
 // NewJobRepository создает репозиторий заданий с зависимостями и ограничениями, необходимыми

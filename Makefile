@@ -24,22 +24,22 @@ migrate:
 
 doctor:
 	$(DOCKER_COMPOSE) ps
-	$(DOCKER_COMPOSE) exec -T rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+	$(DOCKER_COMPOSE) exec -T postgres sh -ec 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 	$(DOCKER_COMPOSE) exec -T api wget -qO- http://127.0.0.1:8085/health
 	$(DOCKER_COMPOSE) exec -T record-worker wget -qO- http://127.0.0.1:8090/health
 
 up:
 	$(DOCKER_COMPOSE) build
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	$(DOCKER_COMPOSE) up -d --no-build
 
 restart:
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	$(DOCKER_COMPOSE) down
 	$(MAKE) up
 
 migrate-up:
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	docker run --rm \
 		--network $(APP_NETWORK) \
 		--env-file .env \
@@ -48,17 +48,17 @@ migrate-up:
 		$(GO_IMAGE) go run ./cmd/main migrate
 
 debug-api:
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	$(DOCKER_COMPOSE) stop api
 	$(DOCKER_COMPOSE) --profile debug up -d --build api-debug
 
 debug-record-worker:
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	$(DOCKER_COMPOSE) stop record-worker
 	$(DOCKER_COMPOSE) --profile debug up -d --build record-worker-debug
 
 debug-both:
-	python3 -I scripts/install/retire-legacy-services.py --check-migration --compose $(DOCKER_COMPOSE)
+	python3 -I scripts/install/retire-legacy-services.py --check-migration --retire-queue --compose $(DOCKER_COMPOSE)
 	$(DOCKER_COMPOSE) stop api record-worker
 	$(DOCKER_COMPOSE) --profile debug up -d --build api-debug record-worker-debug
 

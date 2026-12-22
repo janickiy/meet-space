@@ -10,7 +10,7 @@ RELEASE_APPLICATIONS=(media-worker record-worker product-worker api frontend)
 # select_release_services selects the full artifact inventory, including optional images.
 # Argument $1 is the validated classic or hardened-shared-host layout.
 select_release_services() {
-  RELEASE_SERVICES=(api media-worker record-worker product-worker frontend minio postgres redis rabbitmq coturn proxy prometheus)
+  RELEASE_SERVICES=(api media-worker record-worker product-worker frontend minio postgres redis coturn proxy prometheus)
   if [[ "$1" == classic ]]; then RELEASE_SERVICES+=(grafana); fi
 }
 select_release_services classic
@@ -68,7 +68,7 @@ retire_legacy_services() {
 verify_service_inventory() {
   jq -e --arg services "${RELEASE_SERVICES[*]}" '
     (.images | keys | sort) == ($services | split(" ") | sort)' "$RELEASE_MANIFEST" >/dev/null \
-    || fail "Incompatible release inventory: a new verified package with record-worker is required; legacy packages cannot be relabelled"
+    || fail "Incompatible release inventory: a new verified package with record-worker and the PostgreSQL queue is required; legacy packages cannot be relabelled"
 }
 
 # verify_archive_security проверяет целостность офлайн-пакета и отчёты каждого образа.

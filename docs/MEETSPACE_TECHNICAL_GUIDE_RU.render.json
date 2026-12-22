@@ -1,10 +1,10 @@
 {
-  "source": "/Users/aleksandranickij/htdocs/go-recorder/docs/MEETSPACE_TECHNICAL_GUIDE_RU.md",
-  "source_sha256": "f11e65ed6b00b1fabeec0afad8b578d4592b1b3389fc4447193958768bd39342",
-  "pdf": "/Users/aleksandranickij/htdocs/go-recorder/docs/MEETSPACE_TECHNICAL_GUIDE_RU.pdf",
-  "pdf_sha256": "425bdbd0d9a87d3bba71869e9c9d7152a6cf240556ed33cca46a62b03ab8fc6f",
-  "commit": "8cea98a46f6454f326ec2eac6c5530e3b828c52a+profile-buttons",
-  "date": "16 ноября 2026 г.",
+  "source": "docs/MEETSPACE_TECHNICAL_GUIDE_RU.md",
+  "source_sha256": "7f0d01fd7235c701fa4cd082439c2973de36699bee6b05e52d2b65bdc9ff16f1",
+  "pdf": "docs/MEETSPACE_TECHNICAL_GUIDE_RU.pdf",
+  "pdf_sha256": "ba42065cf35d08b897e157fd5de5e0da8d237b25cc1331232a694fa03e7ce2a8",
+  "commit": "7620796c7f19860c092c1e44c9c7487831936cad",
+  "date": "22 декабря 2026 г.",
   "fonts": {
     "Doc": {
       "filename": "Arial.ttf",
@@ -46,16 +46,16 @@
   "uniform_landscape": true,
   "stats": {
     "headings": 168,
-    "list_items": 208,
-    "paragraphs": 735,
+    "list_items": 212,
+    "paragraphs": 739,
     "tables": 222,
-    "table_rows": 1732,
+    "table_rows": 1731,
     "code_blocks": 68,
     "figures": 13
   },
   "assets": [
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/architecture.png",
+      "path": "docs/assets/technical-guide/architecture.png",
       "reference": "assets/technical-guide/architecture.png",
       "label": "Схема 1. Клиент, API и медиасоединения. Порт 8091 используется для внутреннего HTTP, а не для WebRTC",
       "sha256": "2a04910d56ea7813bf072b69d2a8143f39e6047956d489f34106594789dead36",
@@ -65,17 +65,17 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/architecture-workers.png",
+      "path": "docs/assets/technical-guide/architecture-workers.png",
       "reference": "assets/technical-guide/architecture-workers.png",
-      "label": "Схема 2. Запись и фоновые процессы. RabbitMQ передаёт команды; медиапоток поступает в Record Worker непосредственно от SFU",
-      "sha256": "7e152ecc14108e31847bcd34b2bd042659f7fea795f781e199c6780f0019574e",
-      "width": 4944,
-      "height": 3119,
-      "display_width": 665.751843539596,
-      "display_height": 420.0
+      "label": "Схема 2. Запись и фоновые процессы. Record Worker получает команды из PostgreSQL и медиапоток от SFU",
+      "sha256": "5a8ce37cbaf3d9fb2ce5988490ea0ff1f3b4008a8530c5c834d123d4de58c7ee",
+      "width": 4844,
+      "height": 2419,
+      "display_width": 745.8897637795276,
+      "display_height": 372.4829352978277
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/media-flow.png",
+      "path": "docs/assets/technical-guide/media-flow.png",
       "reference": "assets/technical-guide/media-flow.png",
       "label": "Схема 3. Передача и преобразование медиаданных. Состав готовых файлов зависит от режима записи",
       "sha256": "7ea16eab8c410ee4b8baef998ccae64fa0d216f05ac5d94f986ab689059e5550",
@@ -85,7 +85,7 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/er-01-identity-overview.png",
+      "path": "docs/assets/technical-guide/er-01-identity-overview.png",
       "reference": "assets/technical-guide/er-01-identity-overview.png",
       "label": "ER 01 - Учётные записи и сессии",
       "sha256": "b86c107f5c9e0ae72983fc8a2c3a5089d80ffbd79005027512ef175610d90482",
@@ -95,7 +95,7 @@
       "display_height": 357.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-02-conferences-overview.png",
+      "path": "docs/assets/technical-documentation/er-02-conferences-overview.png",
       "reference": "assets/technical-documentation/er-02-conferences-overview.png",
       "label": "ER 02 - Конференции и участники",
       "sha256": "cecc0058dca37a46b2ca152ad555da49230e1939a5731cbbe0caea2d578d91bc",
@@ -105,7 +105,7 @@
       "display_height": 353.81688520967737
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-03-recording-overview.png",
+      "path": "docs/assets/technical-documentation/er-03-recording-overview.png",
       "reference": "assets/technical-documentation/er-03-recording-overview.png",
       "label": "ER 03 - Запись и артефакты",
       "sha256": "522d0c5158345e25efda10c22f71b223f96fd32ec5d19fa9e4a515ad0121762e",
@@ -115,7 +115,7 @@
       "display_height": 357.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-04-conference-chat-overview.png",
+      "path": "docs/assets/technical-documentation/er-04-conference-chat-overview.png",
       "reference": "assets/technical-documentation/er-04-conference-chat-overview.png",
       "label": "ER 04 - Чат конференции",
       "sha256": "2db461a2a7e4d7934629d3a2cc15537b0a653da52dba595ebd97250d83ca33d0",
@@ -125,7 +125,7 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-05-conversations-overview.png",
+      "path": "docs/assets/technical-documentation/er-05-conversations-overview.png",
       "reference": "assets/technical-documentation/er-05-conversations-overview.png",
       "label": "ER 05 - Личные и групповые диалоги",
       "sha256": "f1264df1c94fa5398dd6558a175dafae6835253291d1a25031b0c99918b53564",
@@ -135,7 +135,7 @@
       "display_height": 331.66774326476525
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-06-calls-folders-overview.png",
+      "path": "docs/assets/technical-documentation/er-06-calls-folders-overview.png",
       "reference": "assets/technical-documentation/er-06-calls-folders-overview.png",
       "label": "ER 06 - Личные звонки и пользовательские папки",
       "sha256": "98c5da7b80633478cfd7fd588c61b1e2a0e7e27ff0defcec85060974826edd00",
@@ -145,7 +145,7 @@
       "display_height": 357.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-09-notifications-jobs-overview.png",
+      "path": "docs/assets/technical-documentation/er-09-notifications-jobs-overview.png",
       "reference": "assets/technical-documentation/er-09-notifications-jobs-overview.png",
       "label": "ER 09 - Уведомления и служебные очереди",
       "sha256": "fec14a50056b03a775fca95b5773af3a5e8325fa5a4bfdfc45b13e0dfabb6b9c",
@@ -155,7 +155,7 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-documentation/er-10-integrations-overview.png",
+      "path": "docs/assets/technical-documentation/er-10-integrations-overview.png",
       "reference": "assets/technical-documentation/er-10-integrations-overview.png",
       "label": "ER 10 - Внешние интеграции",
       "sha256": "97e1e7b4837834de806714ba3dbde77abe2769783faccc362e3d005f45a5c76c",
@@ -165,7 +165,7 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/admin-architecture.png",
+      "path": "docs/assets/technical-guide/admin-architecture.png",
       "reference": "assets/technical-guide/admin-architecture.png",
       "label": "Схема 4. Отдельный вход в админку и закрытый административный API",
       "sha256": "944c3c3cf568b3ec2d022c017321b39eea7ece8d1c30288b256644ea1c0c9fea",
@@ -175,7 +175,7 @@
       "display_height": 420.0
     },
     {
-      "path": "/Users/aleksandranickij/htdocs/go-recorder/docs/assets/technical-guide/ldap-lifecycle.png",
+      "path": "docs/assets/technical-guide/ldap-lifecycle.png",
       "reference": "assets/technical-guide/ldap-lifecycle.png",
       "label": "Схема 5. Корпоративный вход, синхронизация каталога и локальные сессии",
       "sha256": "938269e6ee154ac318631316a4a64d88908ca5d1f65d1fc0e10a4fa31f230390",
@@ -463,11 +463,11 @@
     "db-platform-settings": 187,
     "db-email-verifications": 188,
     "db-error-events": 190,
-    "db-error-event-batches": 192,
-    "db-password-recoveries": 193,
+    "db-error-event-batches": 193,
+    "db-password-recoveries": 194,
     "db-ldap-identities": 195,
-    "db-ldap-directory-state": 196,
-    "db-ldap-sync-runs": 197,
+    "db-ldap-directory-state": 197,
+    "db-ldap-sync-runs": 198,
     "install": 200,
     "install-options": 200,
     "install-host": 201,
@@ -475,11 +475,11 @@
     "install-download": 203,
     "install-images": 204,
     "install-source": 205,
-    "install-wizard": 206,
-    "install-start": 207,
+    "install-wizard": 207,
+    "install-start": 208,
     "install-acceptance": 209,
     "install-local": 210,
-    "install-local-tls": 211,
+    "install-local-tls": 212,
     "install-manual-prepare": 212,
     "install-manual-run": 215,
     "install-optional": 216,
@@ -493,9 +493,9 @@
     "ops-backup": 225,
     "ops-restore": 227,
     "ops-storage": 228,
-    "ops-certificates": 228,
+    "ops-certificates": 229,
     "ops-diagnosis": 230,
-    "ops-upgrades": 231,
+    "ops-upgrades": 232,
     "admin-console": 234,
     "admin-boundary": 234,
     "admin-authentication": 236,

@@ -206,7 +206,7 @@ class GuideRenderer(base.Renderer):
         canvas.drawString(52,106,"Редакция: "+self.date)
         canvas.drawString(52,85,"Репозиторий: github.com/janickiy/meet-space")
         canvas.setFont("Mono",8.7)
-        canvas.drawString(52,64,"Commit: "+self.commit)
+        canvas.drawString(52,64,"Базовый коммит: "+self.commit)
         canvas.linkURL("https://github.com/janickiy/meet-space",(52,82,320,98),relative=0)
         canvas.restoreState()
 
@@ -215,9 +215,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source",type=Path,default=DOCS/"MEETSPACE_TECHNICAL_GUIDE_RU.md")
     parser.add_argument("--output",type=Path,default=DOCS/"MEETSPACE_TECHNICAL_GUIDE_RU.pdf")
-    parser.add_argument("--commit",default="8cea98a46f6454f326ec2eac6c5530e3b828c52a+profile-buttons")
-    parser.add_argument("--date",default="16 ноября 2026 г.")
-    parser.add_argument("--metadata-date",default="2026-11-16")
+    parser.add_argument("--commit",default="7620796c7f19860c092c1e44c9c7487831936cad")
+    parser.add_argument("--date",default="22 декабря 2026 г.")
+    parser.add_argument("--metadata-date",default="2026-12-22")
     parser.add_argument("--font-dir",type=Path)
     args=parser.parse_args()
     stamp=datetime.strptime(args.metadata_date,"%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -240,6 +240,11 @@ def main():
         raise RuntimeError("Contents changed page layout between rendering passes")
     manifest_path=args.output.with_suffix(".render.json")
     manifest=json.loads(manifest_path.read_text())
+    # Keep checked-in manifests usable from any checkout of the project.
+    for entry, key in [(manifest, "source"), (manifest, "pdf"), *((asset, "path") for asset in manifest["assets"])]:
+        path = Path(entry[key]).resolve()
+        if path.is_relative_to(DOCS.parent):
+            entry[key] = path.relative_to(DOCS.parent).as_posix()
     manifest["anchor_pages"]=page_map
     manifest["contents_entries"]=len(contents_entries(args.source.read_text(encoding="utf-8")))
     manifest_path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")

@@ -207,7 +207,7 @@ Meetrix/Meet также отображаются как MeetSpace. `public/brand
 
 Сначала выполните подготовку `.env` и инфраструктуры из
 [README](../README.md#локальный-запуск): `JWT_SECRET` минимум 32 байта,
-собственные пароли PostgreSQL/RabbitMQ/MinIO и внешняя сеть `gateway_default`
+собственные пароли PostgreSQL/MinIO и внешняя сеть `gateway_default`
 (либо имя из `GATEWAY_NETWORK`). Для локального HTTP задайте:
 
 ```dotenv

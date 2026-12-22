@@ -26,7 +26,7 @@ pull_images() {
 # start_dependencies допускает первоначальный запуск, но не обновляет базы и хранилища скрытым образом.
 start_dependencies() {
   local service id current desired
-  for service in postgres redis rabbitmq minio coturn; do
+  for service in postgres redis minio coturn; do
     id="$(compose ps -aq "$service")"
     desired="$(jq -r --arg service "$service" '.images[$service]' "$RELEASE_MANIFEST")"
     if [[ -n "$id" ]]; then
@@ -69,7 +69,7 @@ check_resume_images() {
 # deploy_apps обновляет службы последовательно; совместимость БД проверяется до вызова.
 deploy_apps() {
   local service port id desired current current_hash desired_hash force="${1:-false}"
-  retire_legacy_services --check-migration
+  retire_legacy_services --check-migration --retire-queue
   for service in "${RELEASE_APPLICATIONS[@]}"; do
     id="$(compose ps -q "$service")"
     desired="$(jq -r --arg service "$service" '.images[$service]' "$RELEASE_MANIFEST")"
@@ -102,7 +102,7 @@ deploy_apps() {
 case "$action" in
   validate) printf 'Manifest and Compose valid: %s (%s).\n' "$RELEASE_VERSION" "$RELEASE_ENVIRONMENT";;
   pull) pull_images;;
-  migrate) require_release_approval migrate; acquire_release_lock; pull_images; start_dependencies; retire_legacy_services --check-migration; compose --profile migration run --rm --no-deps migrate;;
+  migrate) require_release_approval migrate; acquire_release_lock; pull_images; start_dependencies; retire_legacy_services --check-migration --retire-queue; compose --profile migration run --rm --no-deps migrate;;
   drain)
     require_release_approval drain; acquire_release_lock
     drain_service api 8085

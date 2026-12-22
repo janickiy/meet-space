@@ -98,7 +98,7 @@ func validateProduction(cfg Config) error {
 	if os.Getenv("TURN_URLS") == "" {
 		return fmt.Errorf("production requires TURN_URLS")
 	}
-	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB", "MINIO_ROOT_USER", "RABBIT_MQ_USER", "MEDIA_NAT_IPS"} {
+	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB", "MINIO_ROOT_USER", "MEDIA_NAT_IPS"} {
 		if os.Getenv(key) == "" {
 			return fmt.Errorf("production requires %s", key)
 		}
@@ -106,7 +106,7 @@ func validateProduction(cfg Config) error {
 	if os.Getenv("GIN_MODE") != "release" || !cfg.RateLimitEnabled {
 		return fmt.Errorf("production requires GIN_MODE=release and rate limits")
 	}
-	for _, key := range []string{"POSTGRES_PASSWORD", "RABBIT_MQ_PASSWORD", "MINIO_ROOT_PASSWORD", "REDIS_PASSWORD"} {
+	for _, key := range []string{"POSTGRES_PASSWORD", "MINIO_ROOT_PASSWORD", "REDIS_PASSWORD"} {
 		value := os.Getenv(key)
 		if len(value) < 16 || strings.Contains(value, "go_recorder") || strings.Contains(strings.ToLower(value), "replace") {
 			return fmt.Errorf("%s requires a non-default production password", key)

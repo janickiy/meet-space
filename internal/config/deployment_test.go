@@ -30,8 +30,7 @@ func TestDevelopmentPortsStayOnLoopback(t *testing.T) {
 		"api": {"APP_HOST_PORT"}, "api-debug": {"APP_HOST_PORT", "DLV_API_PORT"},
 		"record-worker": {"WORKER_HOST_PORT"}, "record-worker-debug": {"WORKER_HOST_PORT", "DLV_WORKER_PORT"},
 		"postgres": {"POSTGRES_HOST_PORT"}, "redis": {"REDIS_HOST_PORT"},
-		"minio":    {"MINIO_PORT_HOST", "MINIO_CONSOLE_PORT_HOST"},
-		"rabbitmq": {"RABBIT_MQ_HOST_PORT", "RABBIT_MQ_MANAGEMENT_HOST_PORT"},
+		"minio": {"MINIO_PORT_HOST", "MINIO_CONSOLE_PORT_HOST"},
 	} {
 		for _, variable := range ports {
 			t.Run(service+"/"+variable, func(t *testing.T) {

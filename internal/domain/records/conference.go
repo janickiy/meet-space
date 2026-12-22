@@ -28,8 +28,7 @@ func ValidConferenceMode(mode string) bool {
 	return mode == ModeComposite || mode == ModeAudioOnly || mode == ModeIndividualTracks || mode == ModeScreenFocus
 }
 
-// OutboxCommand обеспечивает надежную доставку записей от PostgreSQL к RabbitMQ с
-// использованием версионных повторных попыток.
+// OutboxCommand хранит команду записи до подтверждения обработчиком в PostgreSQL.
 type OutboxCommand struct {
 	ID           int64
 	RecordID     string
@@ -38,6 +37,8 @@ type OutboxCommand struct {
 	ClaimToken   *string
 	ClaimedUntil *time.Time
 	PublishedAt  *time.Time
+	FailedAt     *time.Time
+	Attempts     int
 	CreatedAt    time.Time
 }
 

@@ -57,7 +57,7 @@ func newAdminResources(db *gorm.DB, cfg config.Config, rtc config.RealtimeConfig
 		}
 		return errors.New("not ready")
 	}
-	for name, key := range map[string]string{"PostgreSQL": "postgres", "Redis": "redis", "RabbitMQ": "rabbitmq"} {
+	for name, key := range map[string]string{"PostgreSQL": "postgres", "Redis": "redis"} {
 		if check := ops.Checks[key]; check != nil {
 			r.checks[name] = check
 		}
@@ -94,6 +94,8 @@ func (r *adminResources) Query(ctx context.Context, resource string, q admin.Que
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	switch resource {
+	case "safety-reports":
+		return r.repository.SafetyReports(ctx, q)
 	case "conferences":
 		return r.repository.Conferences(ctx, q)
 	case "recordings":
@@ -200,7 +202,7 @@ func (r *adminResources) invalidateCache() {
 }
 
 func (r *adminResources) system(ctx context.Context) admin.System {
-	names := []string{"API", "Media Worker", "Record Worker", "Product Worker", "PostgreSQL", "Redis", "RabbitMQ"}
+	names := []string{"API", "Media Worker", "Record Worker", "Product Worker", "PostgreSQL", "Redis"}
 	out := admin.System{Services: make([]admin.ServiceHealth, len(names))}
 	var wg sync.WaitGroup
 	for i, name := range names {
@@ -279,4 +281,8 @@ func adminEffectiveSettings(cfg config.Config, rtc config.RealtimeConfig) admin.
 		{Key: "publicUrl", Label: "Адрес платформы", Description: server, Value: cfg.StageSeven.PublicURL, Type: "string", Group: "general", Configured: true},
 		{Key: "iceServerCount", Label: "Количество STUN/TURN серверов", Description: server, Value: len(rtc.ICE.ICEServers), Type: "number", Group: "network", Configured: true},
 	}}
+}
+
+func (r *adminResources) ReviewSafetyReport(ctx context.Context, id string, audit admin.AuditInput) error {
+	return r.repository.ReviewSafetyReport(ctx, id, audit)
 }

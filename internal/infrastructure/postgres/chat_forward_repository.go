@@ -51,6 +51,9 @@ func (r *ChatRepository) forwardReplay(tx *gorm.DB, user, target string, request
 // Lock source and target in a stable order, including when two users forward in
 // opposite directions. Membership mutations take the same scope locks.
 func (r *ChatRepository) authorizeForward(tx *gorm.DB, user, target string, request chat.ForwardRequest) (*ChatRepository, error) {
+	if err := r.checkConversationBlock(tx, user, target); err != nil {
+		return nil, err
+	}
 	source := NewChatRepository(r.db)
 	if request.SourceType == "conversation" {
 		source.direct = true

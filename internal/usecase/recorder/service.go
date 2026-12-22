@@ -34,8 +34,9 @@ type recordingCommandHandler interface {
 	HandleCommand(context.Context, records.Command, records.Record) error
 }
 
-// conferenceReleaser releases a recording lock only for its current owner.
-type conferenceReleaser interface {
+// conferenceLock binds a conference to the current recording across workers.
+type conferenceLock interface {
+	Acquire(context.Context, string, string) (bool, error)
 	Release(context.Context, string, string) error
 }
 

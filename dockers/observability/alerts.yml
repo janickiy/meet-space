@@ -21,8 +21,8 @@ groups:
       - alert: RecorderFFmpegFailure
         expr: sum by(service) (increase(recorder_events_total{event=~"ffmpeg_failed|recording_failed"}[5m])) > 0
         labels: {severity: warning}
-      - alert: RecorderPoisonMessages
-        expr: increase(recorder_events_total{event="rabbitmq_dead_letter"}[5m]) > 0
+      - alert: RecorderRecordingCommandFailed
+        expr: increase(recorder_events_total{event="recording_command_failed"}[5m]) > 0
         labels: {severity: warning}
       - alert: RecorderMediaFailures
         expr: increase(recorder_state{resource="media_failures_total"}[5m]) > 5

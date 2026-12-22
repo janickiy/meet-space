@@ -53,6 +53,7 @@ import {
 } from "./format";
 import { useList } from "./hooks";
 import { DirectoryActions } from "./DirectoryActions";
+import { SafetyReports } from "./SafetyReports";
 import {
   buildSettingsChanges,
   isSecretSetting,
@@ -1040,6 +1041,7 @@ export function ChatsPage() {
           </>
         )
       )}
+      <SafetyReports />
     </>
   );
 }

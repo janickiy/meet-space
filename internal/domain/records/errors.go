@@ -20,3 +20,6 @@ var ErrRecordStateChanged = errors.New("record status no longer allows this tran
 
 // ErrUnsupportedRecording rejects processing of records outside the SFU pipeline.
 var ErrUnsupportedRecording = errors.New("only SFU conference recordings can be processed")
+
+// ErrRecorderBusy оставляет команду в очереди до появления свободного воркера.
+var ErrRecorderBusy = errors.New("recording worker is unavailable")

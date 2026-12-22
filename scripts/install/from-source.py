@@ -26,7 +26,7 @@ SCANNER = 'aquasec/trivy@sha256:af6acf9a6b85dfe389a1941505c0ce9efef52a4719635e1a
 BUILDKIT = 'moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea'
 BUILDKIT_CONFIG = '[worker.oci]\n  max-parallelism = 1\n'
 SERVICES = frozenset(('api', 'media-worker', 'record-worker', 'product-worker',
-                      'frontend', 'minio', 'postgres', 'redis', 'rabbitmq', 'coturn', 'proxy', 'prometheus'))
+                      'frontend', 'minio', 'postgres', 'redis', 'coturn', 'proxy', 'prometheus'))
 DEPLOYMENT_FILES = (
     'docker-compose.production.yml', 'docker-compose.hardened.yml', 'docker-compose.grafana.yml',
     '.env.production.example', 'scripts/release/common.sh', 'dockers/production/routes.conf',

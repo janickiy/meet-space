@@ -71,11 +71,11 @@ func TestProductionIgnoresRetiredRecorderSecret(t *testing.T) {
 	t.Setenv("TURN_URLS", "turn:meet.example:3478?transport=udp")
 	t.Setenv("GIN_MODE", "release")
 	t.Setenv("WS_ALLOWED_ORIGINS", "https://meet.example")
-	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB", "MINIO_ROOT_USER", "RABBIT_MQ_USER"} {
+	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB", "MINIO_ROOT_USER"} {
 		t.Setenv(key, "meetspace")
 	}
 	t.Setenv("MEDIA_NAT_IPS", "192.0.2.10")
-	for _, key := range []string{"POSTGRES_PASSWORD", "RABBIT_MQ_PASSWORD", "MINIO_ROOT_PASSWORD", "REDIS_PASSWORD"} {
+	for _, key := range []string{"POSTGRES_PASSWORD", "MINIO_ROOT_PASSWORD", "REDIS_PASSWORD"} {
 		t.Setenv(key, strings.Repeat("synthetic", 4))
 	}
 	for _, retiredKey := range []string{"", "old-key"} {

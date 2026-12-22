@@ -29,7 +29,7 @@ def docker(*args, check=True, timeout=20):
 
 
 def owned(name):
-    if name not in {PREFIX + v for v in ('api', 'proxy', 'postgres', 'redis', 'rabbit', 'storage')}:
+    if name not in {PREFIX + v for v in ('api', 'proxy', 'postgres', 'redis', 'storage')}:
         raise RuntimeError('container is not in the fixed disposable allowlist')
     labels = json.loads(docker('inspect', '--format', '{{json .Config.Labels}}', name).stdout)
     if (labels or {}).get('codex.task') != 'admin-audit':
@@ -101,7 +101,7 @@ def readiness():
 
 
 def outages(credentials, output, dependencies):
-    for service in ('api', 'postgres', 'redis', 'rabbit'):
+    for service in ('api', 'postgres', 'redis'):
         owned(PREFIX + service)
     cookie, csrf = login(credentials)
     report = {}
@@ -191,7 +191,7 @@ def main():
     parser.add_argument('mode', choices=('snapshot', 'login-burst', 'outages', 'cancellation'))
     parser.add_argument('--output', required=True)
     parser.add_argument('--allow-outages', action='store_true')
-    parser.add_argument('--dependency', choices=('redis', 'rabbit', 'postgres'))
+    parser.add_argument('--dependency', choices=('redis', 'postgres'))
     args = parser.parse_args()
     owned(PREFIX + 'api')
     if args.mode == 'snapshot':
@@ -201,7 +201,7 @@ def main():
     if args.mode == 'outages':
         if not args.allow_outages:
             parser.error('outages require --allow-outages after coordinating the test window')
-        dependencies = [args.dependency] if args.dependency else ('redis', 'rabbit', 'postgres')
+        dependencies = [args.dependency] if args.dependency else ('redis', 'postgres')
         result = outages(credentials, args.output, dependencies)
     elif args.mode == 'cancellation':
         result = cancellation(credentials)

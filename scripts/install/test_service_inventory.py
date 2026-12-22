@@ -27,7 +27,7 @@ source = load('source_installer', 'scripts/install/from-source.py')
 images = load('images_installer', 'scripts/install/from-images.py')
 legacy = load('legacy_retirement', 'scripts/install/retire-legacy-services.py')
 SERVICES = {'api', 'media-worker', 'record-worker', 'product-worker', 'frontend', 'minio',
-            'postgres', 'redis', 'rabbitmq', 'coturn', 'proxy', 'prometheus'}
+            'postgres', 'redis', 'coturn', 'proxy', 'prometheus'}
 
 
 class ServiceInventoryTest(unittest.TestCase):
@@ -54,6 +54,7 @@ class ServiceInventoryTest(unittest.TestCase):
     def test_old_or_incomplete_package_is_not_relabelled(self):
         for old in ({name: ref for name, ref in self.manifest['images'].items() if name != 'record-worker'},
                     {**self.manifest['images'], 'worker': 'sha256:' + '3' * 64},
+                    {**self.manifest['images'], 'rabbitmq': 'sha256:' + '3' * 64},
                     {**self.manifest['images'], 'live-worker': 'sha256:' + '4' * 64}):
             with self.assertRaisesRegex(RuntimeError, 'record-worker'):
                 wizard.validate_service_inventory({**self.manifest, 'images': old})
@@ -77,7 +78,7 @@ class ServiceInventoryTest(unittest.TestCase):
         for filename in ('.env.example', '.env.production.example', '.env.staging.example'):
             keys = [line.split('=', 1)[0] for line in (ROOT / filename).read_text().splitlines() if '=' in line]
             for key in keys:
-                self.assertFalse(key.startswith(('LIVE_', 'TRANSCRIPTION_', 'STT_', 'AI_', 'EMBEDDING')),
+                self.assertFalse(key.startswith(('LIVE_', 'TRANSCRIPTION_', 'STT_', 'AI_', 'EMBEDDING', 'RABBIT_MQ_')),
                                  (filename, key))
                 self.assertNotIn(key, ('MEETING_ANALYTICS_ENABLED', 'PRODUCT_TEMP_PATH',
                                       'PRODUCT_MAX_REPROCESS', 'PRODUCT_REPROCESS_COOLDOWN',
@@ -259,10 +260,10 @@ class ServiceInventoryTest(unittest.TestCase):
                   'TLS_CERT_DIR': str(self.root / 'certs'), 'TURN_TLS_CERT_DIR': str(self.root / 'certs'),
                   'PUBLIC_FRONTEND_URL': 'https://fixture.invalid', 'MINIO_PUBLIC_ENDPOINT': 'https://fixture.invalid',
                   'POSTGRES_USER': 'fixture', 'POSTGRES_PASSWORD': 'synthetic-fixture',
-                  'REDIS_PASSWORD': 'synthetic-fixture', 'RABBIT_MQ_USER': 'fixture',
-                  'RABBIT_MQ_VHOST': 'meetings', 'JWT_SECRET': 'application-only-fixture',
+                  'REDIS_PASSWORD': 'synthetic-fixture',
+                  'JWT_SECRET': 'application-only-fixture',
                   'WORKER_PORT': '18900',
-                  'RABBIT_MQ_PASSWORD': 'synthetic-fixture', 'MINIO_ROOT_USER': 'fixture',
+                  'MINIO_ROOT_USER': 'fixture',
                   'MINIO_ROOT_PASSWORD': 'synthetic-fixture',
                   'ADMIN_ENABLED': 'true', 'ADMIN_HTTPS_PORT': '9443',
                   'ADMIN_PUBLIC_URL': 'https://fixture.invalid:9443'}
@@ -298,6 +299,11 @@ class ServiceInventoryTest(unittest.TestCase):
             self.assertIn('record-worker', config['services'])
             self.assertNotIn('worker', config['services'])
             self.assertNotIn('live-worker', config['services'])
+            self.assertNotIn('rabbitmq', config['services'])
+            self.assertNotIn('rabbitmq', config.get('volumes', {}))
+            for name in ('api', 'record-worker', 'api-debug', 'record-worker-debug'):
+                if name in config['services']:
+                    self.assertIn('postgres', config['services'][name]['depends_on'])
             self.assertEqual(config['services']['api']['environment']['ADMIN_HTTP_PORT'], '8082')
             self.assertEqual(config['services']['api']['environment']['ADMIN_ENABLED'], 'true')
             self.assertNotIn(8082, [port['target'] for service in config['services'].values()
@@ -312,10 +318,9 @@ class ServiceInventoryTest(unittest.TestCase):
                     self.assertEqual(port.get('host_ip'), '127.0.0.1')
             services = config['services']
             self.assertEqual(services['api']['environment']['JWT_SECRET'], 'application-only-fixture')
-            for name in ('postgres', 'redis', 'minio', 'coturn', 'rabbitmq'):
+            for name in ('postgres', 'redis', 'minio', 'coturn'):
                 if name in services:
                     self.assertNotIn('JWT_SECRET', services[name].get('environment', {}), name)
-            self.assertEqual(services['rabbitmq']['environment']['RABBITMQ_DEFAULT_VHOST'], 'meetings')
             self.assertEqual(services['redis']['environment']['REDIS_PASSWORD'], 'synthetic-fixture')
             for name in ('postgres', 'redis'):
                 self.assertEqual(services['media-worker']['depends_on'][name]['condition'], 'service_healthy')
@@ -331,14 +336,16 @@ class ServiceInventoryTest(unittest.TestCase):
                 self.assertEqual(services['record-worker']['entrypoint'], ['/app/record-worker'])
 
     def test_old_prebuilt_index_fails_before_archive_download(self):
-        with self.assertRaisesRegex(RuntimeError, 'record-worker'):
-            images.select_archive({'schemaVersion': 1}, 'v1.0.0', 'linux/amd64')
+        for version in (None, 2):
+            with self.assertRaisesRegex(RuntimeError, 'record-worker'):
+                images.select_archive({'schemaVersion': 1, 'serviceInventoryVersion': version},
+                                      'v1.0.0', 'linux/amd64')
 
     def test_make_startup_and_explicit_migration_paths_are_guarded(self):
         makefile = (ROOT / 'Makefile').read_text()
         for target in ('up', 'restart', 'migrate-up', 'debug-api', 'debug-record-worker', 'debug-both'):
             body = makefile.split('\n' + target + ':\n', 1)[1].split('\n\n', 1)[0]
-            self.assertIn('retire-legacy-services.py --check-migration', body, target)
+            self.assertIn('retire-legacy-services.py --check-migration --retire-queue', body, target)
             commands = body.splitlines()
             guard = next(i for i, line in enumerate(commands) if 'retire-legacy-services.py' in line)
             self.assertFalse(any(' up ' in line or ' go run ' in line for line in commands[:guard]), target)
@@ -418,6 +425,63 @@ class LegacyRetirementTest(unittest.TestCase):
             legacy.retire('meetspace-test')
         self.assertTrue(any(call[1] == 'update' for call in self.calls))
         self.assertFalse(any(call[1] in ('exec', 'stop') for call in self.calls))
+
+    def queue_docker(self, queues, running=True):
+        self.calls = []
+        container = 'a' * 64
+
+        def run(*args):
+            self.calls.append(args)
+            if args[1] == 'ps':
+                self.assertIn('label=com.docker.compose.project=meetspace-test', args)
+                self.assertIn('label=com.docker.compose.service=rabbitmq', args)
+                return container
+            if args[1] == 'inspect':
+                if '--format' in args:
+                    return 'false'
+                return json.dumps([{'Id': container, 'State': {'Running': running},
+                                    'Config': {'Labels': {'com.docker.compose.project': 'meetspace-test',
+                                                          'com.docker.compose.service': 'rabbitmq'}}}])
+            if args[1] == 'exec':
+                self.assertEqual(args[2], container)
+                if 'list_vhosts' in args:
+                    return json.dumps([{'name': '/'}, {'name': 'meetings'}])
+                self.assertIn('list_queues', args)
+                return json.dumps(queues if args[args.index('-p') + 1] == 'meetings' else [])
+            return ''
+        return run
+
+    def test_queue_preflight_is_read_only_and_retirement_preserves_data(self):
+        for retire in (False, True):
+            with mock.patch.object(legacy, 'run', side_effect=self.queue_docker([])):
+                legacy.check_legacy_queue('meetspace-test', retire=retire)
+            self.assertEqual(sum('list_queues' in call for call in self.calls), 2)
+            self.assertEqual(any('--restart=no' in call for call in self.calls), retire)
+            self.assertEqual(any('stop' in call for call in self.calls), retire)
+            self.assertFalse(any('rm' in call or 'kill' in call for call in self.calls))
+
+    def test_pending_or_unverified_queues_never_stop_the_broker(self):
+        for counts in ({'messages_ready': 1, 'messages_unacknowledged': 0},
+                       {'messages_ready': 0, 'messages_unacknowledged': 1},
+                       {'messages_ready': 0}, {'messages_ready': False, 'messages_unacknowledged': 0}):
+            with mock.patch.object(legacy, 'run', side_effect=self.queue_docker([dict(counts, name='commands')])):
+                with self.assertRaises(RuntimeError):
+                    legacy.check_legacy_queue('meetspace-test', retire=True)
+            self.assertFalse(any(call[1] in ('stop', 'update') for call in self.calls))
+
+    def test_quarantined_messages_are_reported_but_do_not_block_retirement(self):
+        queues = [{'name': 'commands.failed', 'messages_ready': 1, 'messages_unacknowledged': 0}]
+        with mock.patch.object(legacy, 'run', side_effect=self.queue_docker(queues)), \
+                mock.patch.object(legacy.sys, 'stderr') as stderr:
+            legacy.check_legacy_queue('meetspace-test', retire=True)
+        self.assertIn('.failed', str(stderr.write.call_args_list))
+        self.assertTrue(any('stop' in call for call in self.calls))
+
+    def test_stopped_broker_is_never_restarted_for_retirement(self):
+        with mock.patch.object(legacy, 'run', side_effect=self.queue_docker([], running=False)):
+            legacy.check_legacy_queue('meetspace-test', retire=True)
+        self.assertFalse(any(call[1] in ('exec', 'start', 'stop', 'rm') for call in self.calls))
+        self.assertTrue(any('--restart=no' in call for call in self.calls))
 
     def migration_docker(self, *, applied=False, active_service=None):
         def run(*args):

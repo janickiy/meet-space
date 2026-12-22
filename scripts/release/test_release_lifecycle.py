@@ -35,7 +35,7 @@ retire_legacy_services() { :; }
 compose() { docker compose "$@"; }
 """)
         (self.root / "release.json").write_text(json.dumps({
-            "images": dict.fromkeys(("api", "frontend", "proxy", "postgres", "redis", "rabbitmq", "minio", "coturn"), IMAGE)
+            "images": dict.fromkeys(("api", "frontend", "proxy", "postgres", "redis", "minio", "coturn"), IMAGE)
         }))
         docker = self.root / "docker"
         docker.write_text("""#!/usr/bin/env python3

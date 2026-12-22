@@ -131,11 +131,20 @@ func (r *CallRepository) Create(ctx context.Context, actor, target, requestID, c
 	var c calls.Call
 	created := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if actor == target {
+			return apperrors.ErrNotFound
+		}
+		if err := lockCommunicationPair(tx, actor, target); err != nil {
+			return err
+		}
+		if err := checkPairBlock(tx, actor, target); err != nil {
+			return err
+		}
 		var accounts []users.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ? AND guest_conference_id IS NULL AND deleted_at IS NULL", []string{actor, target}).Order("id").Find(&accounts).Error; err != nil {
 			return err
 		}
-		if len(accounts) != 2 || actor == target {
+		if len(accounts) != 2 {
 			return apperrors.ErrNotFound
 		}
 		err := tx.Where("caller_user_id=? AND client_request_id=?", actor, requestID).Take(&c).Error
@@ -226,6 +235,15 @@ func (r *CallRepository) Change(ctx context.Context, actor, id, action, clientID
 	var c calls.Call
 	changed := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if action == "accept" {
+			var pair calls.Call
+			if err := tx.Select("caller_user_id", "callee_user_id").Where("id=? AND (caller_user_id=? OR callee_user_id=?)", id, actor, actor).Take(&pair).Error; err != nil {
+				return mapNotFound(err)
+			}
+			if err := lockCommunicationPair(tx, pair.CallerUserID, pair.CalleeUserID); err != nil {
+				return err
+			}
+		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", id).Take(&c).Error; err != nil {
 			return mapNotFound(err)
 		}
@@ -255,6 +273,9 @@ func (r *CallRepository) Change(ctx context.Context, actor, id, action, clientID
 			}
 			if c.Status != "ringing" {
 				return apperrors.New(apperrors.ErrConflict, "call is no longer ringing")
+			}
+			if err := checkPairBlock(tx, c.CallerUserID, c.CalleeUserID); err != nil {
+				return err
 			}
 			conference := uuid.NewString()
 			until := now.Add(calls.LeaseTimeout)

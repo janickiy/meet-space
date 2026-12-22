@@ -200,7 +200,16 @@ func TestAuditMessageReactionMigrationPreservesExistingMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := NewDirectChatRepository(db)
-	message := sendReactionTestMessage(t, repo, owner, direct.ID)
+	// Seed a row as it existed before migration 106. The current write path
+	// uses the later safety tables, which this historical schema lacks.
+	request, fingerprint, err := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: "Legacy message"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := chat.Message{ID: uuid.NewString(), ConversationID: direct.ID, SenderID: owner, ClientRequestID: request.ClientRequestID, RequestFingerprint: fingerprint, Text: request.Text, Version: 1}
+	if err := repo.messages(db).Create(&message).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := RunMigrations(db, tableMigrationDirectory()); err != nil {
 		t.Fatal(err)
 	}

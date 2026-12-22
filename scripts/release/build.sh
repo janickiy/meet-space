@@ -59,7 +59,7 @@ if [[ "$layout" == hardened-shared-host ]]; then
   metadata="$(jq '.objectStorageProvider="seaweedfs" | .omittedComponents=[{name:"grafana",reason:"upstream bundled plugins have unresolved HIGH findings; Prometheus remains enabled"}]' <<<"$metadata")"
 fi
 build_services=("${RELEASE_BUILD_SERVICES[@]}")
-if [[ "$layout" == hardened-shared-host ]]; then build_services+=(coturn postgres redis rabbitmq prometheus); fi
+if [[ "$layout" == hardened-shared-host ]]; then build_services+=(coturn postgres redis prometheus); fi
 build_command=(docker build)
 if [[ -n "$builder" ]]; then build_command=(docker buildx build --builder "$builder" --load); fi
 if [[ -n "$platform" ]]; then build_command+=(--platform "$platform"); fi
@@ -155,7 +155,7 @@ for service in "${build_services[@]}"; do
       minio) dockerfile="$RELEASE_ROOT/dockers/object-storage/Dockerfile";;
       coturn) dockerfile="$RELEASE_ROOT/dockers/turn/Dockerfile";;
       prometheus) dockerfile="$RELEASE_ROOT/dockers/observability/Dockerfile.release";;
-      postgres|redis|rabbitmq) dockerfile="$RELEASE_ROOT/dockers/$service/Dockerfile.release";;
+      postgres|redis) dockerfile="$RELEASE_ROOT/dockers/$service/Dockerfile.release";;
     esac
   fi
   ref="$registry/$service:$version"

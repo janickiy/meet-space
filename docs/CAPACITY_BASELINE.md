@@ -32,7 +32,7 @@
 Источники: [media.go](../internal/config/media.go),
 [realtime.go](../internal/config/realtime.go), [composite.go](../internal/config/composite.go),
 [product.go](../internal/config/product.go),
-[meeting_intelligence.go](../internal/config/meeting_intelligence.go).
+[meeting_intelligence.go в редакции от 21 октября](https://github.com/janickiy/meet-space/blob/6e577b6cced4e34d1c031353fbb9055909055185/internal/config/meeting_intelligence.go).
 Личные звонки допускают ровно два аккаунта и одну владеющую вкладку каждой стороны,
 но используют тот же SFU. Это ограничение приложения, а не результат отдельного
 расчёта производительности.
@@ -65,8 +65,8 @@
    параллельные записи, их режимы/длительность, фоновые задания.
 3. Используйте реальные кодеки и битрейт; синтетические короткие RTP-пакеты
    подходят для проверки маршрутизации, но не для оценки обработки видео.
-4. Снимайте одновременно CPU/RSS/FD, сеть, дисковое место/IO, очереди RabbitMQ,
-   команды Outbox, фоновые задания, активные права владения задачами (leases), ошибки
+4. Снимайте одновременно CPU/RSS/FD, сеть, дисковое место/IO, команды
+   `recording_outbox`, фоновые задания, активные права владения задачами (leases), ошибки
    и длительность завершения записей.
    Разделяйте серверы и генераторы нагрузки, чтобы клиентский CPU не попадал
    в бюджет SFU.

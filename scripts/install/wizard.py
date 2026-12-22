@@ -380,12 +380,12 @@ def validate_service_inventory(manifest):
     """Reject old package inventories without changing their signed/checksummed bytes."""
     layout = manifest.get('deploymentLayout', 'classic')
     expected = {'api', 'media-worker', 'record-worker', 'product-worker', 'frontend',
-                'minio', 'postgres', 'redis', 'rabbitmq', 'coturn', 'proxy', 'prometheus'}
+                'minio', 'postgres', 'redis', 'coturn', 'proxy', 'prometheus'}
     if layout == 'classic':
         expected.add('grafana')
     if (layout not in ('classic', 'hardened-shared-host')
             or not isinstance(manifest.get('images'), dict) or set(manifest['images']) != expected):
-        raise RuntimeError('Состав пакета несовместим: нужен новый проверенный выпуск с record-worker. '
+        raise RuntimeError('Состав пакета несовместим: нужен новый проверенный выпуск с record-worker и очередью PostgreSQL. '
                            'Старые образы не переименовываются. До публикации совместимого пакета '
                            'используйте --mode source --ref с проверенным коммитом новой версии.')
 
@@ -694,7 +694,7 @@ def check_project(project, token=None):
         # Compose can adopt an unlabelled volume/network with its conventional name.
         if kind in ('volume', 'network'):
             candidates = {f'{project}_{name}' for name in
-                          (('postgres', 'rabbitmq', 'minio', 'objects', 'prometheus', 'grafana') if kind == 'volume' else ('private',))}
+                          (('postgres', 'minio', 'objects', 'prometheus', 'grafana') if kind == 'volume' else ('private',))}
             names.update(candidates.intersection(run('docker', kind, 'ls', '--format', '{{.Name}}', capture=True).splitlines()))
         for name in sorted(names):
             label = run('docker', kind, 'inspect', '--format',
@@ -866,8 +866,8 @@ def make_configuration(root, manifest, state, smtp=None):
     values = {key: secrets.token_hex(32) for key in (
         'JWT_SECRET', 'MEDIA_TICKET_SECRET', 'MEDIA_INTERNAL_SECRET',
         'METRICS_SECRET', 'TURN_SHARED_SECRET', 'POSTGRES_PASSWORD', 'REDIS_PASSWORD',
-        'RABBIT_MQ_PASSWORD', 'MINIO_ROOT_PASSWORD')}
-    values.update({key: 'meetspace' for key in ('POSTGRES_USER', 'POSTGRES_DB', 'RABBIT_MQ_USER', 'MINIO_ROOT_USER')})
+        'MINIO_ROOT_PASSWORD')}
+    values.update({key: 'meetspace' for key in ('POSTGRES_USER', 'POSTGRES_DB', 'MINIO_ROOT_USER')})
     values.update({key: 'https://' + domain for key in ('PUBLIC_FRONTEND_URL', 'MINIO_PUBLIC_ENDPOINT', 'WS_ALLOWED_ORIGINS')})
     values.update(MEDIA_NAT_IPS=address, TURN_PUBLIC_IP=address, TURN_REALM=domain,
                   TURN_URLS=f'turn:{domain}:3478?transport=udp,turn:{domain}:3478?transport=tcp,turns:{domain}:5349?transport=tcp',
@@ -918,7 +918,7 @@ def make_configuration(root, manifest, state, smtp=None):
         services.setdefault(name, {'labels': labels})['cpus'] = quota
     # Use host-network TURN to avoid hairpin NAT while retaining private-peer denial.
     override = json.dumps({'services': services, 'volumes': {name: {'labels': labels} for name in
-                          ('postgres', 'rabbitmq', 'minio', 'objects', 'prometheus', 'grafana')},
+                          ('postgres', 'minio', 'objects', 'prometheus', 'grafana')},
                           'networks': {'private': {'labels': labels, 'ipam': {'config': [{'subnet': state['subnet']}]}}}}, indent=2)
     write(root / 'config/compose.json', override + '\n')
     write(root / 'config/turn.yml', '''services:
@@ -1070,7 +1070,7 @@ def install(root, state, manifest):
     print('\n[5/7] Загрузка проверенных образов и подготовка базы данных')
     run('docker', 'image', 'load', '--quiet', '--input', str(bundle / 'release/images.tar'))
     run('bash', str(bundle / 'deployment/scripts/install/verify-release.sh'), str(bundle), 'loaded')
-    run(*args, 'up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'postgres', 'redis', 'rabbitmq', 'minio')
+    run(*args, 'up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'postgres', 'redis', 'minio')
     run('python3', '-I', str(bundle / 'deployment/scripts/install/retire-legacy-services.py'),
         '--check-migration', '--project', state['project'])
     run(*args, '--profile', 'migration', 'run', '--rm', '--no-deps', 'migrate')

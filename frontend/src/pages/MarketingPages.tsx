@@ -7,17 +7,31 @@ import {
   SelfHostedSection,
 } from "./Landing";
 
-function MarketingPage({ children }: { children: ReactNode }) {
+export function MarketingPage({
+  children,
+  reloadLinks,
+  showAccountLinks,
+}: {
+  children: ReactNode;
+  reloadLinks?: boolean;
+  showAccountLinks?: boolean;
+}) {
   return (
     <div className="lp-site">
       <a className="lp-skip" href="#main">
         Перейти к содержимому
       </a>
-      <LandingHeader />
+      <LandingHeader
+        reloadLinks={reloadLinks}
+        showAccountLinks={showAccountLinks}
+      />
       <main id="main" tabIndex={-1}>
         {children}
       </main>
-      <LandingFooter />
+      <LandingFooter
+        reloadLinks={reloadLinks}
+        showAccountLinks={showAccountLinks}
+      />
     </div>
   );
 }

@@ -396,6 +396,9 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 	var message chat.Message
 	created := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := r.checkConversationBlock(tx, userID, conferenceID); err != nil {
+			return err
+		}
 		if _, err := r.authorize(tx, userID, conferenceID, true, false); err != nil {
 			return err
 		}
@@ -497,6 +500,9 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 func (r *ChatRepository) Edit(ctx context.Context, userID, conferenceID, id, text string) (chat.Message, error) {
 	var item chat.Message
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := r.checkConversationBlock(tx, userID, conferenceID); err != nil {
+			return err
+		}
 		if _, err := r.authorize(tx, userID, conferenceID, true, true); err != nil {
 			return err
 		}
