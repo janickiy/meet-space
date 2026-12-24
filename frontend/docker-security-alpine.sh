@@ -7,16 +7,19 @@ branch="$(cut -d. -f1,2 /etc/alpine-release)"
 case "$branch" in
     3.22)
         floor=1.37.0-r24
+        apk_floor=2.14.15-r0
         commit=e5808491252be4fa64843c0390813fd8d33edb40
         checksum=5a98a43bb76a24fb9f6a8ef75eef0a33a5700182ce7b44f998f7192283d0e688
         ;;
     3.24)
         floor=1.37.0-r35
+        apk_floor=3.0.15-r0
         commit=6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c
         checksum=5150e71ef6bf7dc785aee0490b53dc10f5c6d66a420de1f3a42a3a04c42c05e3
         ;;
     3.25)
         floor=1.38.0-r13
+        apk_floor=3.0.15-r0
         commit=4d62dac8d4f41291a4424ce7bc29773a53d72336
         checksum=572bb92388ec98d05f7e61a9667bf50a1f5c9ea7fe01e36472a1d9df0a064b26
         ;;
@@ -28,6 +31,7 @@ esac
 
 set -- "busybox>=$floor" "busybox-binsh>=$floor" "ssl_client>=$floor"
 apk upgrade --no-cache
+apk add --no-cache "apk-tools>=$apk_floor"
 if apk add --no-cache "$@"; then
     busybox true
     /bin/sh -c ':'

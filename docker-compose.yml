@@ -46,6 +46,7 @@ services:
     env_file: [.env]
     environment:
       PRODUCT_WORKER_PORT: "8092"
+      DB_MAX_IDLE: "${PRODUCT_WORKER_DB_MAX_IDLE:-${DB_MAX_IDLE:-10}}"
     depends_on:
       postgres: {condition: service_healthy}
       minio: {condition: service_healthy}
@@ -235,7 +236,7 @@ services:
   postgres:
     logging: {driver: local}
     restart: unless-stopped
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-go_recorder}
       POSTGRES_USER: ${POSTGRES_USER:-go_recorder}
@@ -255,7 +256,7 @@ services:
   redis:
     logging: {driver: local}
     restart: unless-stopped
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     command: [/bin/sh, -ec, 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes']

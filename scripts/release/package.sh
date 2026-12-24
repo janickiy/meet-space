@@ -93,12 +93,12 @@ for service in "${RELEASE_SERVICES[@]}"; do
       ref="$built_ref"
     else
       case "$service" in
-        postgres) ref=postgres:16-alpine;; redis) ref=redis:7-alpine;;
-        coturn) ref=coturn/coturn:4.18.0-r0;;
+        postgres) ref=postgres:16.16-alpine;; redis) ref=redis:7.4.12-alpine;;
+        coturn) ref=coturn/coturn:4.19.2-r0;;
         prometheus)
-          if [[ "$layout" == hardened-shared-host ]]; then ref=prom/prometheus:v3.15.0;
-          else ref=prom/prometheus:v3.5.0; fi;;
-        grafana) ref=grafana/grafana:12.2.0;;
+          if [[ "$layout" == hardened-shared-host ]]; then ref=prom/prometheus:v3.15.1;
+          else ref=prom/prometheus:v3.5.5; fi;;
+        grafana) ref=grafana/grafana:12.2.10;;
       esac
     fi
   fi

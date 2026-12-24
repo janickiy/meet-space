@@ -230,8 +230,14 @@ class ServiceInventoryTest(unittest.TestCase):
             self.assertFalse(installed.exists())
             prepared.rename(installed)
             actual = wizard.run(*wizard.compose_args(installed, self.manifest, state), '--profile', '*',
-                                'config', '--services', capture=True)
-        self.assertEqual(set(actual.splitlines()), SERVICES | {'migrate'})
+                                'config', '--format', 'json', capture=True)
+        services = json.loads(actual)['services']
+        self.assertEqual(set(services), SERVICES | {'migrate'})
+        for name in ('api', 'record-worker', 'media-worker', 'product-worker'):
+            settings = services[name]['environment']
+            self.assertEqual(settings['DB_MAX_OPEN'], '10', name)
+            self.assertEqual(settings['DB_MAX_IDLE'], '10' if name == 'product-worker' else '2', name)
+        self.assertEqual(services['product-worker']['environment']['EMAIL_PROVIDER_MODE'], 'smtp')
         deployment = installed / 'bundle/deployment'
         for name, data in original.items():
             self.assertEqual((deployment / name).read_bytes(), data)
@@ -260,6 +266,7 @@ class ServiceInventoryTest(unittest.TestCase):
                   'TLS_CERT_DIR': str(self.root / 'certs'), 'TURN_TLS_CERT_DIR': str(self.root / 'certs'),
                   'PUBLIC_FRONTEND_URL': 'https://fixture.invalid', 'MINIO_PUBLIC_ENDPOINT': 'https://fixture.invalid',
                   'POSTGRES_USER': 'fixture', 'POSTGRES_PASSWORD': 'synthetic-fixture',
+                  'DB_MAX_OPEN': '10', 'DB_MAX_IDLE': '2', 'PRODUCT_WORKER_DB_MAX_IDLE': '10',
                   'REDIS_PASSWORD': 'synthetic-fixture',
                   'JWT_SECRET': 'application-only-fixture',
                   'WORKER_PORT': '18900',
@@ -317,6 +324,19 @@ class ServiceInventoryTest(unittest.TestCase):
                     self.assertIn(port['target'], (18900, 2346) if variant[0] == 'docker-compose.yml' else (8090,))
                     self.assertEqual(port.get('host_ip'), '127.0.0.1')
             services = config['services']
+            self.assertEqual(services['product-worker']['environment']['DB_MAX_IDLE'], '10', variant)
+            for name in ('api', 'media-worker', 'record-worker'):
+                self.assertEqual(services[name]['environment']['DB_MAX_IDLE'], '2', (variant, name))
+            if len(variant) == 1:
+                # Older deployments can use a smaller pool and have no worker override.
+                legacy = {key: value for key, value in values.items() if key != 'PRODUCT_WORKER_DB_MAX_IDLE'}
+                legacy['DB_MAX_OPEN'] = '4'
+                environment.write_text(''.join(f'{key}={value}\n' for key, value in legacy.items()))
+                try:
+                    old = json.loads(subprocess.check_output(args, env=env, text=True))
+                    self.assertEqual(old['services']['product-worker']['environment']['DB_MAX_IDLE'], '2')
+                finally:
+                    environment.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
             self.assertEqual(services['api']['environment']['JWT_SECRET'], 'application-only-fixture')
             for name in ('postgres', 'redis', 'minio', 'coturn'):
                 if name in services:

@@ -1,8 +1,8 @@
-FROM alpine:3.24.2 AS build
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS build
 
 # Закреплённый upstream-релиз; архив проверяется до исполнения configure.
-ARG COTURN_VERSION=4.18.0
-ARG COTURN_SOURCE_SHA256=28d55294ac596fbd129b293a85e7bb1c5dc4bd15b7fb55c500f355149e5f4e28
+ARG COTURN_VERSION=4.19.2
+ARG COTURN_SOURCE_SHA256=2c80e4dffd0eb410951ba469f5cf8bd9b4a0658afc72d816f5c519c0c988d75c
 RUN apk add --no-cache build-base linux-headers pkgconf curl openssl-dev libevent-dev \
     && curl -fsSL "https://github.com/coturn/coturn/archive/refs/tags/${COTURN_VERSION}.tar.gz" -o /tmp/coturn.tar.gz \
     && echo "${COTURN_SOURCE_SHA256}  /tmp/coturn.tar.gz" | sha256sum -c - \
@@ -19,7 +19,7 @@ RUN TURN_NO_SQLITE=-DTURN_NO_SQLITE TURN_NO_PQ=-DTURN_NO_PQ \
     && make -j2 \
     && strip bin/turnserver bin/turnutils_uclient bin/turnutils_peer bin/turnutils_stunclient
 
-FROM alpine:3.24.2 AS runtime
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 ARG TARGETARCH
 RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
     --mount=type=cache,id=meetspace-busybox-v324-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \

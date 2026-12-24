@@ -1,4 +1,4 @@
-FROM redis:7-alpine AS runtime
+FROM redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe AS runtime
 ARG TARGETARCH
 # Сохраняем major Redis 7; обновляем системные TLS-библиотеки до фиксации образа.
 RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \

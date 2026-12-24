@@ -67,7 +67,12 @@ services:
   product-worker:
     <<: *process
     image: ${PRODUCT_WORKER_IMAGE:?set immutable PRODUCT_WORKER_IMAGE}
-    environment: {APP_ENV: "${RELEASE_APP_ENV:-production}", AUTO_MIGRATE: "false", GIN_MODE: release, PRODUCT_WORKER_PORT: "8092"}
+    environment:
+      APP_ENV: "${RELEASE_APP_ENV:-production}"
+      AUTO_MIGRATE: "false"
+      GIN_MODE: release
+      PRODUCT_WORKER_PORT: "8092"
+      DB_MAX_IDLE: "${PRODUCT_WORKER_DB_MAX_IDLE:-${DB_MAX_IDLE:-10}}"
     mem_limit: 2g
     cpus: 2
     pids_limit: 96

@@ -41,7 +41,7 @@ if args[:2] == ['image','inspect']:
     ref=args[-1]
     if '--platform' in args and os.environ.get('TEST_LEGACY_INSPECT') == 'true':
         raise SystemExit('unknown flag: --platform')
-    cached_wrong_platform = ref == 'postgres:16-alpine' and os.environ.get('TEST_WRONG_PLATFORM') == 'true'
+    cached_wrong_platform = ref == 'postgres:16.16-alpine' and os.environ.get('TEST_WRONG_PLATFORM') == 'true'
     if cached_wrong_platform and '--platform' in args and not Path(os.environ['TEST_PLATFORM_PULLED']).exists():
         # A local multi-platform index may exist without the requested config/layers.
         print(json.dumps([{'Id': 'sha256:' + 'd' * 64, 'Os': '', 'Architecture': ''}]))
@@ -61,7 +61,7 @@ elif args[:2] == ['image','save']:
     if os.environ.get('TEST_EXPORT_FAILURE') == 'true':
         raise SystemExit(9)
     Path(args[args.index('--output')+1]).write_bytes(b'fixture archive, not Docker images\n')
-elif args == ['pull', '--platform', 'linux/amd64', 'postgres:16-alpine']:
+elif args == ['pull', '--platform', 'linux/amd64', 'postgres:16.16-alpine']:
     Path(os.environ['TEST_PLATFORM_PULLED']).touch()
 else:
     raise SystemExit('Unexpected Docker operation: '+repr(args))
@@ -184,7 +184,7 @@ raise SystemExit(7 if failed else 0)
         self.build.write_text(json.dumps(manifest))
         process, output, _, docker = self.run_package('cross-platform', TEST_WRONG_PLATFORM='true')
         self.assertEqual(0, process.returncode, process.stderr)
-        self.assertIn(['pull', '--platform', 'linux/amd64', 'postgres:16-alpine'], docker)
+        self.assertIn(['pull', '--platform', 'linux/amd64', 'postgres:16.16-alpine'], docker)
         self.assertTrue((output / 'release.json').is_file())
 
     def test_explicit_platform_packages_on_docker_without_platform_inspect(self):

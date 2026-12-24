@@ -30,7 +30,7 @@ command -v docker >/dev/null || { echo 'Требуется Docker.' >&2; exit 1;
 command -v go >/dev/null || { echo 'Требуется Go.' >&2; exit 1; }
 docker info >/dev/null
 # Явный запрет загрузки образов не допускает незаметного изменения стенда.
-for image in postgres:16-alpine redis:7-alpine; do
+for image in postgres:16.16-alpine redis:7.4.12-alpine; do
   docker image inspect "$image" >/dev/null || {
     printf 'Нет локального образа %s. Сначала загрузите его командой docker pull.\n' "$image" >&2
     exit 1
@@ -47,12 +47,12 @@ postgres_id="$(docker create --pull=never --label meetspace.audit=optimization \
   --env POSTGRES_DB=meetspace_audit \
   --health-cmd='pg_isready -h 127.0.0.1 -U meetspace_audit -d meetspace_audit -t 2' \
   --health-interval=1s --health-timeout=3s --health-retries=60 \
-  postgres:16-alpine)"
+  postgres:16.16-alpine)"
 redis_id="$(docker create --pull=never --label meetspace.audit=optimization \
   --memory=256m --cpus=1 --pids-limit=128 --restart=no \
   --tmpfs /data:rw,nosuid,size=32m --publish 127.0.0.1::6379 \
   --health-cmd='redis-cli ping' --health-interval=1s --health-timeout=3s --health-retries=60 \
-  redis:7-alpine redis-server --save '' --appendonly no --maxmemory 128mb --maxmemory-policy noeviction)"
+  redis:7.4.12-alpine redis-server --save '' --appendonly no --maxmemory 128mb --maxmemory-policy noeviction)"
 docker start "$postgres_id" "$redis_id" >/dev/null
 
 printf 'Ожидание тестовых PostgreSQL и Redis (до 90 секунд)...\n'

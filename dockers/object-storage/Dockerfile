@@ -1,34 +1,36 @@
 FROM scratch AS seaweedfs-source
-ADD --checksum=sha256:93199495e93a981451d1fefecb5aa71e12aa1692093eed2338bbfe7f08960bfb https://codeload.github.com/seaweedfs/seaweedfs/tar.gz/refs/tags/4.48 /seaweedfs.tar.gz
+ADD --checksum=sha256:4d822154500c2cea95d2a8289e18bba8470e0cb1f8b5b8f698976e0e3a18dfea https://codeload.github.com/seaweedfs/seaweedfs/tar.gz/refs/tags/4.59 /seaweedfs.tar.gz
 
 # Rebuild the same upstream release with patched Go, HTTP/2, JWK parsing and compression dependencies.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 ENV GOTOOLCHAIN=local
 ARG GOMAXPROCS
 ARG GOFLAGS
 ARG GOGC
 ARG GOMEMLIMIT
 COPY --from=seaweedfs-source /seaweedfs.tar.gz /tmp/seaweedfs.tar.gz
-RUN echo "93199495e93a981451d1fefecb5aa71e12aa1692093eed2338bbfe7f08960bfb  /tmp/seaweedfs.tar.gz" | sha256sum -c - \
+RUN echo "4d822154500c2cea95d2a8289e18bba8470e0cb1f8b5b8f698976e0e3a18dfea  /tmp/seaweedfs.tar.gz" | sha256sum -c - \
     && mkdir /src && tar -xzf /tmp/seaweedfs.tar.gz -C /src --strip-components=1 \
     && rm /tmp/seaweedfs.tar.gz
 WORKDIR /src
 ARG TARGETARCH
 RUN --mount=type=cache,id=meetspace-seaweedfs-modules,target=/go/pkg/mod \
     --mount=type=cache,id=meetspace-seaweedfs-build,target=/root/.cache/go-build \
-    go get golang.org/x/net@v0.64.0 github.com/go-jose/go-jose/v4@v4.1.9 github.com/klauspost/compress@v1.20.2 \
+    go get golang.org/x/net@v0.65.0 github.com/go-jose/go-jose/v4@v4.1.9 github.com/klauspost/compress@v1.20.5 \
     && CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
-        -ldflags "-s -w -X github.com/seaweedfs/seaweedfs/weed/util/version.COMMIT=530be3e37" \
+        -ldflags "-s -w -X github.com/seaweedfs/seaweedfs/weed/util/version.COMMIT=60e76eee9" \
         -o /out/weed ./weed \
     && go mod verify
 
-# Preserve upstream runtime assets while excluding the vulnerable old binary
-# from every layer of the final image, not just hiding it behind a new layer.
-FROM chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d AS runtime-base
+# MeetSpace runs only the rebuilt weed mini. Keep upstream assets, excluding
+# the precompiled Go binaries from every layer of the final image.
+FROM chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef AS runtime-base
 ARG TARGETARCH
 RUN --mount=type=bind,source=frontend/docker-security-alpine.sh,target=/tmp/meetspace-apk-security.sh \
-    --mount=type=cache,id=meetspace-busybox-v324-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
-    sh /tmp/meetspace-apk-security.sh && rm /usr/bin/weed
+    --mount=type=cache,id=meetspace-busybox-v325-${TARGETARCH},target=/var/cache/meetspace-busybox,sharing=locked \
+    sh /tmp/meetspace-apk-security.sh \
+    && rm /usr/bin/weed \
+    && rm -f /usr/bin/weed-volume /usr/bin/weed-worker /usr/bin/weed-vector
 
 FROM scratch AS runtime
 COPY --from=runtime-base / /

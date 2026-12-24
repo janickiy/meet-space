@@ -1,6 +1,6 @@
 """Opt-in isolated Nginx tests: RUN_ADMIN_PROXY_TESTS=1 python3 -m unittest discover -s scripts/install.
 
-Uses an already present nginx:1.30.8-alpine image, ephemeral certificates and owned
+Uses an already present nginx:1.30.9-alpine image, ephemeral certificates and owned
 containers; publishes no host ports and never reads the installation environment.
 """
 import os
@@ -72,7 +72,7 @@ class AdminProxyTest(unittest.TestCase):
                 '-e', 'ADMIN_ENABLED=' + enabled]
         for source, target in mounts:
             args.extend(['-v', f'{source}:{target}:ro'])
-        args.append(packaged or 'nginx:1.30.8-alpine')
+        args.append(packaged or 'nginx:1.30.9-alpine')
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
         for _ in range(30):
             result = self.http_status(443, '/api/v1/admin/auth/me')
@@ -112,7 +112,7 @@ class AdminProxyTest(unittest.TestCase):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def test_nginx_config_is_valid_before_storage_starts(self):
-        image = os.environ.get('ADMIN_PROXY_TEST_IMAGE') or 'nginx:1.30.8-alpine'
+        image = os.environ.get('ADMIN_PROXY_TEST_IMAGE') or 'nginx:1.30.9-alpine'
         for config in ('production/nginx.conf', 'production/nginx-external-tls.conf', 'https/nginx.conf'):
             with self.subTest(config=config):
                 args = ['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'nginx']
@@ -172,7 +172,7 @@ class AdminProxyTest(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('RUN_ADMIN_PROXY_TESTS') == '1', 'opt-in Docker infrastructure test')
 class TurnEntrypointTest(unittest.TestCase):
     def test_turn_requires_readable_nonempty_tls_material(self):
-        image = 'nginx:1.30.8-alpine'
+        image = 'nginx:1.30.9-alpine'
         with tempfile.TemporaryDirectory(prefix='meetspace-turn-') as name:
             path = Path(name)
             path.chmod(0o755)
