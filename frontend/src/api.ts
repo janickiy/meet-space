@@ -1,4 +1,9 @@
 import { validateAuthProviders } from "./auth-policy.ts";
+import {
+  checkEncryptedMetadata,
+  decryptAttachment,
+  opaqueAttachment,
+} from "./e2ee/attachments.ts";
 import type {
   PersonalPage,
   PersonalConversation,
@@ -238,7 +243,7 @@ async function responseJSON(response: Response): Promise<unknown> {
  *
  * @returns Promise<T> — Promise с результатом описанной асинхронной операции; отказ передаётся через отклонение Promise.
  */
-async function request<T>(
+export async function request<T>(
   path: string,
   options: {
     body?: unknown;
@@ -307,7 +312,7 @@ async function request<T>(
 }
 
 /** Для приватных байтов используется тот же механизм обновления сеанса и защиты от смены учетной записи, что и для JSON. */
-async function binaryRequest(
+export async function binaryRequest(
   path: string,
   options: { method?: string; body?: File; signal?: AbortSignal } = {},
   retry = true,
@@ -1682,7 +1687,7 @@ export const statusLabels: Record<ConferenceStatus, string> = {
 // попыток.
 type AttachmentPreview = Pick<
   ChatAttachment,
-  "id" | "mimeType" | "size" | "status"
+  "id" | "mimeType" | "size" | "status" | "encryptedFile"
 >;
 
 export function canPreviewChatAttachment(
@@ -1711,6 +1716,73 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
       `${attachmentPath(id, attachmentId)}/download`,
       { signal },
     );
+  const attachmentBlob = async (
+    id: string,
+    file: Pick<AttachmentPreview, "id" | "size" | "mimeType">,
+    authenticated: boolean,
+    signal?: AbortSignal,
+  ): Promise<Blob> => {
+    const version = identityVersion;
+    let response: Response;
+    if (authenticated) {
+      response = await binaryRequest(`${attachmentPath(id, file.id)}/content`, {
+        signal,
+      });
+    } else {
+      const { url, authenticated } = await attachmentDownload(
+        id,
+        file.id,
+        signal,
+      );
+      const target = new URL(url, window.location.origin);
+      if (
+        authenticated ||
+        target.origin !== window.location.origin ||
+        !["http:", "https:"].includes(target.protocol) ||
+        target.username ||
+        target.password
+      )
+        throw new Error("Preview storage must be on the application origin");
+      response = await fetch(target, {
+        credentials: "omit",
+        redirect: "error",
+        signal,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new ApiError(response.status, "Файл недоступен.");
+      }
+    }
+    return readPrivateBlob(response, signal, file.size, version, file.mimeType);
+  };
+  const encryptedAttachment = async (
+    id: string,
+    file: AttachmentPreview,
+    signal?: AbortSignal,
+  ): Promise<Blob> => {
+    const meta = file.encryptedFile;
+    if (
+      namespace !== "conversations" ||
+      !meta ||
+      file.status !== "attached" ||
+      file.id !== meta.id ||
+      file.size !== meta.size ||
+      file.mimeType !== meta.mimeType
+    )
+      throw new ApiError(422, "Не удалось проверить зашифрованное вложение.");
+    checkEncryptedMetadata(meta);
+    const version = identityVersion;
+    const ciphertext = await attachmentBlob(
+      id,
+      { id: file.id, ...opaqueAttachment(meta.size) },
+      true,
+      signal,
+    );
+    const result = await decryptAttachment(id, meta, ciphertext, signal);
+    if (version !== identityVersion)
+      throw new DOMException("Account changed", "AbortError");
+    return result;
+  };
   return {
     searchMessages: (
       id: string,
@@ -1795,6 +1867,7 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         { method: "POST", body: {} },
       ),
     attachmentDownload,
+    encryptedAttachment,
     attachmentPreview: async (
       id: string,
       file: AttachmentPreview,
@@ -1803,45 +1876,9 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
     ) => {
       if (!canPreviewChatAttachment(file))
         throw new ApiError(422, "Предпросмотр этого файла недоступен.");
-      const version = identityVersion;
-      let response: Response;
-      if (authenticated) {
-        response = await binaryRequest(
-          `${attachmentPath(id, file.id)}/content`,
-          { signal },
-        );
-      } else {
-        const { url, authenticated } = await attachmentDownload(
-          id,
-          file.id,
-          signal,
-        );
-        const target = new URL(url, window.location.origin);
-        if (
-          authenticated ||
-          target.origin !== window.location.origin ||
-          !["http:", "https:"].includes(target.protocol) ||
-          target.username ||
-          target.password
-        )
-          throw new Error("Preview storage must be on the application origin");
-        response = await fetch(target, {
-          credentials: "omit",
-          redirect: "error",
-          signal,
-        });
-        if (!response.ok) {
-          await response.body?.cancel();
-          throw new ApiError(response.status, "Фото недоступно.");
-        }
-      }
-      return readPrivateBlob(
-        response,
-        signal,
-        file.size,
-        version,
-        file.mimeType,
-      );
+      return file.encryptedFile
+        ? encryptedAttachment(id, file, signal)
+        : attachmentBlob(id, file, authenticated, signal);
     },
     attachmentContent: (
       id: string,
@@ -1857,3 +1894,38 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
 }
 export type ChatTransport = ReturnType<typeof createChatAPI>;
 export const personalChatAPI = createChatAPI("conversations");
+
+// Never fall back to plaintext after seeing a protected conversation on this device.
+const encryptedChats = new Set<string>();
+export function chatIsProtected(id: string, enabled = false) {
+  const key = "meetspace:e2ee:v1:" + id;
+  if (enabled && !encryptedChats.has(id)) {
+    encryptedChats.add(id);
+    try {
+      localStorage.setItem(key, "1");
+    } catch {
+      /* still pinned in memory */
+    }
+  }
+  if (encryptedChats.has(id)) return true;
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// A second browser may have enabled E2EE since the composer opened.
+export async function assertPlainChat(id: string, signal?: AbortSignal) {
+  if (
+    chatIsProtected(id) ||
+    chatIsProtected(
+      id,
+      (await api.personalConversation(id, signal)).item.e2eeEnabled,
+    )
+  )
+    throw new ApiError(
+      409,
+      "В чате включено сквозное шифрование. Обновите чат.",
+    );
+}

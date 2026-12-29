@@ -18,6 +18,12 @@ export function useMedia(
   live: ReturnType<typeof useRealtime>,
   conferenceId: string,
   policy: MediaPolicy,
+  protection: {
+    userId: string;
+    required: boolean;
+    clientId?: string;
+    directPeer?: string;
+  },
 ) {
   const [view, setView] = useState(emptyMediaView);
   const [running, setRunning] = useState(false);
@@ -190,6 +196,22 @@ export function useMedia(
           setView(state);
           setRunning(state.active);
         }
+      },
+      {
+        conferenceId,
+        userId: protection.userId,
+        clientId: protection.clientId,
+        required: protection.required,
+        admitted: (id) =>
+          id === protection.userId ||
+          (protection.directPeer
+            ? id === protection.directPeer
+            : Boolean(
+                liveRef.current.state?.participants.some(
+                  (person) =>
+                    person.userId === id && person.status === "joined",
+                ),
+              )),
       },
     );
     controller.current = next;

@@ -112,7 +112,9 @@ func RateLimit(limiter Limiter, cfg RateLimitConfig) gin.HandlerFunc {
 			}
 			result, err := limiter.Allow(c.Request.Context(), redisRateLimitKey(rule, identity), rule.Limit, rule.Window)
 			if err != nil {
-				abortRateLimitError(c, http.StatusInternalServerError, "rate limit unavailable")
+				if !httpresponse.AbortIfClientClosed(c, err) {
+					abortRateLimitError(c, http.StatusInternalServerError, "rate limit unavailable")
+				}
 				return
 			}
 			if !result.Allowed {

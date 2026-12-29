@@ -124,7 +124,7 @@ func (h *Handler) Login(c *gin.Context) {
 	if !httpresponse.BindJSON(c, &request, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(loginContext(c), 20*time.Second)
 	defer cancel()
 	response, err := h.service.Login(ctx, request)
 	if err != nil {

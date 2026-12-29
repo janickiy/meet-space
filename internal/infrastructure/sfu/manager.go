@@ -104,6 +104,7 @@ type closingPeer struct {
 // SFU.
 type room struct {
 	id       string
+	e2ee     bool
 	mu       sync.Mutex
 	peers    map[string]*peer
 	tracks   map[string]*publishedTrack
@@ -279,6 +280,9 @@ func NewManager(options Options) (*Manager, error) {
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (m *Manager) Join(ctx context.Context, binding media.Binding) (media.PeerView, error) {
+	if (binding.E2EE && !media.ValidID(binding.E2EEPeerID)) || (!binding.E2EE && binding.E2EEPeerID != "") {
+		return media.PeerView{}, media.ErrInvalid
+	}
 	for _, id := range []string{binding.ConferenceID, binding.ParticipantID, binding.SessionID, binding.ConnectionID} {
 		if parsed, err := uuid.Parse(id); err != nil || parsed == uuid.Nil {
 			return media.PeerView{}, media.ErrInvalid
@@ -363,7 +367,7 @@ func (m *Manager) Join(ctx context.Context, binding media.Binding) (media.PeerVi
 		m.rooms[r.id] = r
 	}
 	r.mu.Lock()
-	if r.policies[binding.ParticipantID].Kicked {
+	if r.policies[binding.ParticipantID].Kicked || (len(r.peers) > 0 && binding.E2EE != r.e2ee) || (binding.E2EE && len(r.egresses) > 0) {
 		r.mu.Unlock()
 		m.mu.Unlock()
 		return media.PeerView{}, media.ErrPolicy
@@ -374,6 +378,7 @@ func (m *Manager) Join(ctx context.Context, binding media.Binding) (media.PeerVi
 		return media.PeerView{}, media.ErrLimit
 	}
 	p.room = r
+	r.e2ee = binding.E2EE
 	r.peers[p.id] = p
 	r.mu.Unlock()
 	m.peers[p.id] = p
@@ -400,7 +405,7 @@ func (m *Manager) Join(ctx context.Context, binding media.Binding) (media.PeerVi
 //   - result1: Указывает, выполняется ли задокументированное условие операции и произошло
 //     ли успешное изменение ее условного состояния.
 func sameBinding(a, b media.Binding) bool {
-	return a.ConferenceID == b.ConferenceID && a.ParticipantID == b.ParticipantID && a.SessionID == b.SessionID && a.ConnectionID == b.ConnectionID && a.UserID == b.UserID
+	return a.ConferenceID == b.ConferenceID && a.ParticipantID == b.ParticipantID && a.SessionID == b.SessionID && a.ConnectionID == b.ConnectionID && a.UserID == b.UserID && a.E2EE == b.E2EE && a.E2EEPeerID == b.E2EEPeerID
 }
 
 // get ищет текущее медиасоединение, принадлежащее компоненту, под блокировкой состояния

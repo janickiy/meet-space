@@ -52,6 +52,8 @@ audience `go-recorder-api`; у постоянной сессии есть `sid`.
 | --- | --- | --- |
 | `POST /auth/register` | Публичный; same-origin.<br>JSON: email*; password* 8–128 символов; displayName ≤100, необязателен | 201: status, user.<br>409 email занят; 422 поля; 403 origin; 415 Content-Type |
 | `POST /auth/login` | Публичный; same-origin.<br>JSON: email*, password* | 200: status, accessToken, tokenType, expiresIn, user; Set-Cookie.<br>401 неверные данные; 409 лимит 5 аккаунтов в браузере; 403 origin; 415 Content-Type |
+| `POST /auth/qr/start`, `/auth/qr/preview`, `/auth/qr/finish` | Подписи нового устройства, same-origin | Одноразовая заявка, предварительная проверка и отдельный вход с cookie. [Контракт QR](QR_AUTH.md) |
+| `POST /auth/qr/request`, `/auth/qr/approve` | Bearer с действующим SID, same-origin | Чтение публичного предложения и одобрение подписями доверенного устройства и ключа управления. [Контракт QR](QR_AUTH.md) |
 | `GET /auth/providers` | Публичный; без тела | 200: `{ldap:{enabled:boolean,label:"Корпоративный вход"}}`; `Cache-Control: no-store`.<br>503 недоступна конфигурация. Адрес каталога, DN и секреты не возвращаются |
 | `POST /auth/ldap/login` | Публичный; same-origin.<br>JSON: login*, password*; логин каталога вместо email | 200: LoginResponse и cookie обычной пользовательской сессии.<br>401 неверный логин/пароль, нет допуска каталога или LDAP выключен; 403 origin/локальная блокировка; 409 конфликт идентичности/лимит аккаунтов; 415 Content-Type; 429 лимит попыток; 503 каталог недоступен |
 | `POST /auth/refresh` | Cookie; same-origin.<br>Пусто или JSON {userId}; meetrix_session либо meetrix_account_<userId> | 200: LoginResponse; обновлённые cookie.<br>401 отсутствует/отозвана сессия; 403 другой аккаунт/origin; 503 сессии выключены |
@@ -83,8 +85,10 @@ audience `go-recorder-api`; у постоянной сессии есть `sid`.
 
 LDAP-вход не перенаправляет неудачную попытку в локальный вход и не объединяет
 аккаунты только по совпадению email. Успешный вход использует обычные SID,
-обновление сессии и переключение до пяти аккаунтов в браузере. Локальный вход
-через `/auth/login` остаётся доступным независимо от состояния каталога.
+обновление сессии и переключение до пяти аккаунтов в браузере. В режиме LDAP
+`/auth/login` проверяет корпоративный email и пароль в каталоге. При
+[подключении по QR-коду](QR_AUTH.md) доступ проверяется по уже связанной
+идентичности в каталоге без повторной передачи пароля.
 У LDAP-аккаунтов имя и email управляются каталогом; изменение имени через
 `PATCH /auth/me` и самостоятельное удаление через `DELETE /auth/me` возвращают
 `403`. Восстановление локального пароля не создаёт пароль для LDAP-аккаунта.

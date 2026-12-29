@@ -89,6 +89,17 @@ func (h *Handler) WithSessionCookies(publicURL string, secure bool) *Handler {
 //   - result1: выполняется ли описанное в документации условие операции или произошло ли успешное изменение ее условного состояния.
 func (h *Handler) PersistentSessionsEnabled() bool { return h.persistentSessions }
 
+func (h *Handler) requestOrigin(c *gin.Context) string {
+	if h.publicOrigin != "" {
+		return h.publicOrigin
+	}
+	scheme := "http"
+	if h.secureCookie || c.Request.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + c.Request.Host
+}
+
 // sameOrigin отклоняет мутации сессий из разных источников, используя настроенный публичный источник и
 // метаданные запроса.
 //
@@ -111,15 +122,7 @@ func (h *Handler) sameOrigin(c *gin.Context) bool {
 			return false
 		}
 	} else {
-		expected := h.publicOrigin
-		if expected == "" {
-			scheme := "http"
-			if h.secureCookie || c.Request.TLS != nil {
-				scheme = "https"
-			}
-			expected = scheme + "://" + c.Request.Host
-		}
-		if origin != expected {
+		if origin != h.requestOrigin(c) {
 			httpresponse.Fail(c, apperrors.ErrForbidden)
 			return false
 		}

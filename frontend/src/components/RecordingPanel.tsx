@@ -73,7 +73,7 @@ export function RecordingPanel({
      * @returns вычисленное значение: api.recordings(conference.id, signal).
      */
     queryFn: ({ signal }) => api.recordings(conference.id, signal),
-    enabled: isAdmitted(membership),
+    enabled: !conference.mediaE2ee && isAdmitted(membership),
     refetchInterval: conference.status === "active" ? 3000 : false,
   });
   const items = query.data?.items || [];
@@ -174,6 +174,13 @@ export function RecordingPanel({
       (membership?.role === "owner" && conference.ownerId === user?.id));
   if (!membership || !isAdmitted(membership)) return null;
   const controlsOnly = !showHistory && !showPlayback;
+  if (conference.mediaE2ee)
+    return (
+      <p>
+        Запись со сквозным шифрованием запускает организатор в комнате встречи.
+        Готовые записи доступны в разделе «Записи».
+      </p>
+    );
   return (
     <section
       className={`content-card recording-panel${controlsOnly ? " recording-panel-control" : ""}`}

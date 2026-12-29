@@ -41,6 +41,10 @@ func (h *Handler) Providers(c *gin.Context) {
 		var err error
 		enabled, err = h.ldap.Enabled(ctx)
 		if err != nil {
+			// Classify a disconnected browser before replacing the settings error.
+			if httpresponse.AbortIfClientClosed(c, err) {
+				return
+			}
 			httpresponse.Fail(c, apperrors.ErrUnavailable)
 			return
 		}
@@ -68,7 +72,7 @@ func (h *Handler) LDAPLogin(c *gin.Context) {
 	if !httpresponse.BindJSON(c, &request, false) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(loginContext(c), 20*time.Second)
 	defer cancel()
 	response, err := service.LDAPLogin(ctx, request)
 	if err != nil {

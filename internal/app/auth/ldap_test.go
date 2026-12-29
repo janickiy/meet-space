@@ -11,6 +11,7 @@ package authapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -58,12 +59,31 @@ func TestProviderMetadataUsesExclusiveAuthenticationMode(t *testing.T) {
 }
 
 func TestProviderMetadataCannotDefaultToLocalWhenSettingsFail(t *testing.T) {
-	handler := NewHandler(nil).WithLDAPProviders(providerModeProbe{err: apperrors.ErrUnavailable})
-	writer := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(writer)
-	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil)
-	handler.Providers(ctx)
-	if writer.Code != http.StatusServiceUnavailable {
-		t.Fatalf("settings failure allowed local mode: %d", writer.Code)
+	for _, tc := range []struct {
+		name         string
+		err          error
+		disconnected bool
+	}{
+		{"unavailable", apperrors.ErrUnavailable, false},
+		{"internal cancellation", context.Canceled, false},
+		{"settings timeout", context.DeadlineExceeded, false},
+		{"storage error during disconnect", errors.New("storage failed"), true},
+		{"mixed errors during disconnect", errors.Join(context.Canceled, errors.New("storage failed")), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := NewHandler(nil).WithLDAPProviders(providerModeProbe{err: tc.err})
+			writer := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(writer)
+			requestCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.disconnected {
+				cancel()
+			}
+			ctx.Request = httptest.NewRequestWithContext(requestCtx, http.MethodGet, "/api/v1/auth/providers", nil)
+			handler.Providers(ctx)
+			if writer.Code != http.StatusServiceUnavailable {
+				t.Fatalf("settings failure allowed local mode: %d", writer.Code)
+			}
+		})
 	}
 }

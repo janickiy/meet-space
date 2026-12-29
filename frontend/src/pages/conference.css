@@ -1141,3 +1141,11 @@
     grid-column: span 2;
   }
 }
+.media-encryption-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--room-muted);
+  font-size: calc(13px * var(--text-scale));
+  margin-bottom: 8px;
+}

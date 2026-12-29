@@ -74,6 +74,9 @@ func (m *Manager) SubscribeRecording(ctx context.Context, conferenceID, recordin
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.e2ee {
+		return nil, media.ErrPolicy
+	}
 	if len(r.egresses) != 0 {
 		return nil, media.ErrNegotiation
 	}

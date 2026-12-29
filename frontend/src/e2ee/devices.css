@@ -1,0 +1,127 @@
+.linked-devices-bar,
+.linked-device-name,
+.linked-device-current,
+.linked-device-meta,
+.linked-device-meta dt {
+  display: flex;
+  align-items: center;
+}
+.linked-devices-bar {
+  justify-content: space-between;
+  margin: -16px 0 -8px;
+  color: var(--muted);
+}
+.linked-devices {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+.linked-device {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 18px 12px 18px 16px;
+}
+.linked-device + .linked-device {
+  border-top: 1px solid var(--border);
+}
+.linked-device .security-icon {
+  width: 46px;
+  height: 46px;
+}
+.linked-device-name {
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.linked-device-name strong {
+  font-size: calc(15px * var(--text-scale));
+}
+.linked-device-current {
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--success);
+  background: var(--success-soft);
+  border-radius: 20px;
+}
+.linked-device-main p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.linked-device-meta {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  grid-column: 2 / -1;
+  margin: 0;
+}
+.linked-device-meta > div {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.linked-device-meta > div:first-child {
+  flex-grow: 1.6;
+}
+.linked-device-meta dt {
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.linked-device-meta dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.linked-device .device-revoke {
+  gap: 6px;
+  padding: 0 8px;
+  width: auto;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.device-revoke:is(:focus-visible, :hover):not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+@container (max-width: 490px) {
+  .linked-device {
+    gap: 10px;
+    padding: 14px 6px 14px 12px;
+  }
+  .linked-device .security-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .linked-device .security-icon svg {
+    width: 20px;
+  }
+  .device-revoke span {
+    display: none;
+  }
+  .linked-device-meta {
+    gap: 6px;
+    margin-right: 8px;
+  }
+  .linked-device-meta > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0 8px;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+  }
+  .linked-device-meta dd {
+    min-width: 0;
+    margin: 0;
+  }
+  .linked-device-meta dt svg {
+    align-self: center;
+  }
+  .linked-device-meta dt {
+    align-items: baseline;
+  }
+}

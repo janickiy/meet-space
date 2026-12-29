@@ -25,6 +25,7 @@ func TestAuditBlocksPrivateContactAndPreservesHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, dm.ID)
 	history := sendReactionTestMessage(t, messaging, alice, dm.ID)
 	call, _, err := calls.Create(ctx, alice, bob, uuid.NewString(), uuid.NewString())
 	if err != nil {
@@ -56,7 +57,7 @@ func TestAuditBlocksPrivateContactAndPreservesHistory(t *testing.T) {
 			t.Fatalf("direct chat bypassed the block: %v", err)
 		}
 	}
-	if _, err := messaging.Edit(ctx, alice, dm.ID, history.ID, "blocked edit"); !errors.Is(err, apperrors.ErrConflict) {
+	if _, err := messaging.Edit(ctx, alice, dm.ID, history.ID, chat.EditRequest{Text: "blocked edit"}); !errors.Is(err, apperrors.ErrConflict) {
 		t.Fatalf("direct message edit bypassed the block: %v", err)
 	}
 	if _, err := messaging.SetReaction(ctx, bob, dm.ID, history.ID, "👍"); !errors.Is(err, apperrors.ErrConflict) {
@@ -73,6 +74,7 @@ func TestAuditBlocksPrivateContactAndPreservesHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, group.ID)
 	sendReactionTestMessage(t, messaging, bob, group.ID)
 	if err := safety.SetUserBlock(ctx, bob, alice, false); err != nil {
 		t.Fatal(err)
@@ -97,6 +99,7 @@ func TestAuditChatReportsRequireVisibleTargetsAndAreReviewable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, dm.ID)
 	message := sendReactionTestMessage(t, NewDirectChatRepository(db), bob, dm.ID)
 	safety := NewChatSafetyRepository(db)
 	report := chat.SafetyReportRequest{UserID: bob, ConversationID: dm.ID, MessageID: &message.ID, Reason: "Спам"}

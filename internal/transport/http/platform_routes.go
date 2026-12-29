@@ -40,6 +40,9 @@ func RegisterPlatformRoutes(router gin.IRouter, auth *authapp.Handler, conferenc
 	public.POST("/accounts/switch", auth.SwitchAccount)
 	if auth.PersistentSessionsEnabled() {
 		public.POST("/logout", auth.Logout)
+		public.POST("/qr/start", auth.StartQR)
+		public.POST("/qr/preview", auth.PreviewQR)
+		public.POST("/qr/finish", auth.FinishQR)
 	}
 	protected := public.Group("", authentication)
 	protected.GET("/me", auth.Me)
@@ -48,6 +51,9 @@ func RegisterPlatformRoutes(router gin.IRouter, auth *authapp.Handler, conferenc
 	protected.POST("/session", auth.Bootstrap)
 	if !auth.PersistentSessionsEnabled() {
 		protected.POST("/logout", auth.Logout)
+	} else {
+		protected.POST("/qr/request", auth.RequestQR)
+		protected.POST("/qr/approve", auth.ApproveQR)
 	}
 
 	conferenceRoutes := router.Group(APIV1Prefix+"/conferences", authentication)

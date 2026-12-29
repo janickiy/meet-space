@@ -488,7 +488,9 @@ export function usePersonalRealtime(userId?: string) {
             setNotice({
               id,
               name: m.senderName,
-              text: m.text.slice(0, 120) || "Вложение",
+              text: m.ciphertext
+                ? "Зашифрованное сообщение"
+                : m.text.slice(0, 120) || "Вложение",
             });
         };
         socket.onerror = () => socket?.close();

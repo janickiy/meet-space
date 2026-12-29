@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Link,
   NavLink,
@@ -16,14 +24,17 @@ import {
 import {
   ArrowLeft,
   BellOff,
+  LockKeyhole,
+  LockKeyholeOpen,
   MessageCircle,
   MessagesSquare,
   Search,
   RefreshCw,
   SquarePen,
   Users,
+  X,
 } from "lucide-react";
-import { api, ApiError, personalChatAPI } from "../api";
+import { api, ApiError, personalChatAPI, chatIsProtected } from "../api";
 import { useAuth } from "../auth";
 import { chatTime } from "../chatPresentation";
 import { ConversationActions } from "../components/FolderPicker";
@@ -37,13 +48,14 @@ import { PersonalChatSearchModal } from "../components/PersonalChatSearch";
 import { ItemActions } from "../components/ItemActions";
 import { NewDirectChatModal } from "../components/NewDirectChatModal";
 import { UnreadMessageCount } from "../components/UnreadMessageCount";
-import { Button, ErrorNotice } from "../components/ui";
+import { Button, ErrorNotice, Modal } from "../components/ui";
 import { MessagingSkeleton } from "../components/MessagingSkeleton";
 import { ConversationAvatar, GroupCreateModal } from "../components/GroupChats";
 import type { ConversationFilters, PersonalConversation } from "../types";
 import { revokePersonalConversation } from "../personalRealtime";
 import "./personal.css";
 
+const EncryptionPanel = lazy(() => import("../e2ee/EncryptionPanel"));
 export function PersonalPage() {
   const { id } = useParams();
   const location = useLocation();
@@ -123,6 +135,13 @@ export function PersonalPage() {
     };
   }, [id]);
   const { user } = useAuth();
+  const [encryptionOpen, setEncryptionOpen] = useState(false);
+  const deviceState = useQuery<string>({
+    queryKey: ["e2ee-state", user?.id],
+    queryFn: skipToken,
+    enabled: false,
+    staleTime: Infinity,
+  }).data;
   const connection = useQuery<string>({
     queryKey: ["personal-connection", user?.id],
     queryFn: skipToken,
@@ -177,7 +196,10 @@ export function PersonalPage() {
     queryFn: ({ signal }) => api.personalConversation(id!, signal),
     enabled: !!id,
     refetchInterval: (query) =>
-      query.state.data?.item.type === "group" ? 15000 : false,
+      query.state.data?.item.type === "group" ||
+      !query.state.data?.item.e2eeEnabled
+        ? 15000
+        : false,
     retry: (failures, error) =>
       !(error instanceof ApiError && [403, 404].includes(error.status)) &&
       failures < 3,
@@ -195,6 +217,39 @@ export function PersonalPage() {
     detail.error instanceof ApiError &&
     [403, 404].includes(detail.error.status);
   const selected = inaccessible ? undefined : detail.data?.item;
+  const encrypted =
+    !!selected && chatIsProtected(selected.id, selected.e2eeEnabled);
+  const waitingForDevices = useQuery({
+    queryKey: ["e2ee-waiting", user?.id, id],
+    enabled: encrypted && !!id && deviceState === "connected",
+    queryFn: async ({ signal }) => {
+      const { directory } = await import("../e2ee/devices");
+      const roster = await directory(id!, signal);
+      return roster.members.some((m) => !m.devices?.length);
+    },
+    refetchInterval: (query) => (query.state.data ? 30_000 : false),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const reminder = useQuery({
+    queryKey: ["e2ee-reminder", user?.id],
+    enabled: !!user?.id && encrypted && deviceState === "connected",
+    queryFn: async () =>
+      (await import("../e2ee/devices")).recoveryReminder(user!.id),
+    retry: false,
+  });
+  const needsDevice = encrypted && deviceState !== "connected";
+  const cutoff =
+    selected?.type === "direct" ? selected.historyClearedThrough : undefined;
+  useEffect(() => {
+    if (user?.id && id && encrypted && cutoff)
+      void import("../e2ee/vault")
+        .then(({ clearHistoryThrough }) =>
+          clearHistoryThrough(user.id, id, cutoff),
+        )
+        .catch(() => {});
+  }, [encrypted, id, user?.id, cutoff]);
+  useEffect(() => setEncryptionOpen(false), [id, user?.id]);
   useEffect(() => {
     if (inaccessible && detail.data?.item.type === "group") revoke();
   }, [inaccessible, detail.data, revoke]);
@@ -419,6 +474,29 @@ export function PersonalPage() {
                       name={selected.peer.displayName}
                     />
                   )}
+                  {selected && user && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={
+                        encrypted
+                          ? "Сквозное шифрование включено"
+                          : "Настроить сквозное шифрование"
+                      }
+                      title={
+                        encrypted
+                          ? "Сквозное шифрование включено"
+                          : "Настроить сквозное шифрование"
+                      }
+                      onClick={() => setEncryptionOpen(true)}
+                    >
+                      {encrypted ? (
+                        <LockKeyhole size={19} />
+                      ) : (
+                        <LockKeyholeOpen size={19} />
+                      )}
+                    </button>
+                  )}
                   {selected && (
                     <button
                       ref={messageSearchTrigger}
@@ -444,6 +522,64 @@ export function PersonalPage() {
                     Переподключаемся… Сообщения обновятся автоматически.
                   </div>
                 )}
+                {encrypted && (needsDevice || waitingForDevices.data) && (
+                  <div className="personal-reconnect" role="status">
+                    <LockKeyhole size={16} aria-hidden="true" />
+                    {!deviceState
+                      ? "Подключаем шифрование…"
+                      : deviceState === "error"
+                        ? "Не удалось подключить шифрование."
+                        : needsDevice
+                          ? "Подтвердите этот браузер для доступа к чату."
+                          : "Ждём, пока все участники подключат устройства."}
+                    {!!deviceState && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setEncryptionOpen(true)}
+                      >
+                        {needsDevice ? "Подключить" : "Подробнее"}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {encrypted &&
+                  !needsDevice &&
+                  !waitingForDevices.data &&
+                  reminder.data &&
+                  user && (
+                    <div
+                      className="personal-reconnect personal-recovery"
+                      role="status"
+                    >
+                      <span>
+                        Чтобы не потерять доступ при смене браузера, настройте
+                        восстановление.
+                      </span>
+                      <Button
+                        variant="outline"
+                        onClick={() => setEncryptionOpen(true)}
+                      >
+                        Настроить
+                      </Button>
+                      <button
+                        className="icon-button"
+                        aria-label="Скрыть напоминание о восстановлении"
+                        onClick={() => {
+                          client.setQueryData(
+                            ["e2ee-reminder", user.id],
+                            false,
+                          );
+                          void import("../e2ee/devices")
+                            .then(({ dismissRecoveryReminder }) =>
+                              dismissRecoveryReminder(user.id),
+                            )
+                            .catch(() => {});
+                        }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  )}
                 <ErrorNotice error={detail.error} />
                 {detail.isPending ? (
                   <MessagingSkeleton rows={4} />
@@ -454,7 +590,12 @@ export function PersonalPage() {
                       scopeId={id}
                       transport={personalChatAPI}
                       personal
-                      visible={!messageSearchOpen && !infoOpen}
+                      encrypted={encrypted}
+                      readOnly={needsDevice}
+                      readOnlyReason="Для отправки сообщений нужен подключённый браузер."
+                      visible={
+                        !messageSearchOpen && !infoOpen && !encryptionOpen
+                      }
                       focusMessageId={messageFocus?.id}
                       focusRequest={messageFocus?.request}
                       onLatest={() => setMessageFocus(undefined)}
@@ -505,11 +646,26 @@ export function PersonalPage() {
             </>
           )}
         </div>
+        {encryptionOpen && selected && user && (
+          <Modal
+            title="Сквозное шифрование"
+            onClose={() => setEncryptionOpen(false)}
+          >
+            <Suspense fallback={<p role="status">Загрузка…</p>}>
+              <EncryptionPanel
+                key={user.id + selected.id}
+                userId={user.id}
+                conversation={selected}
+              />
+            </Suspense>
+          </Modal>
+        )}
         {messageSearchOpen && selected && id && (
           <PersonalChatSearchModal
             key={`${user?.id}:${id}:${threadVersion.data}:${selected.type === "direct" ? selected.historyClearedThrough || 0 : 0}`}
             conversationId={id}
             conversationName={conversationName(selected)}
+            encrypted={encrypted}
             onClose={() => setMessageSearchOpen(false)}
             onSelect={(messageId) => {
               setMessageFocus((old) => ({

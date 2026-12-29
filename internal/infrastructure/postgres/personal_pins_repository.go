@@ -93,7 +93,7 @@ func (r *PersonalRepository) ConversationPins(ctx context.Context, user, id, cur
 		}
 		return repo.decorateMessagesForViewer(tx, page.Items, user, cutoff)
 	})
-	return page, err
+	return page, chatReadError(ctx, err)
 }
 
 // SetConversationPin сериализует изменения закреплённых сообщений с записями сообщений,

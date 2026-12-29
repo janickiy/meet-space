@@ -8,14 +8,16 @@ import {
   MessageCircle,
   Play,
 } from "lucide-react";
-import { api, ApiError, personalChatAPI } from "../api";
+import { api, ApiError, personalChatAPI, chatIsProtected } from "../api";
 import { useAuth } from "../auth";
 import { formatBytes } from "../collaboration";
 import {
+  localConversationMaterials,
   materialMonth,
   sharedMaterialURL,
   visibleConversationMaterials,
 } from "../conversationMaterials";
+import { downloadEncryptedFile } from "../e2ee/attachments";
 import { safeRecordingUrl } from "../recordingPresentation";
 import type {
   ChatAttachment,
@@ -61,14 +63,35 @@ function MaterialsContent({
 }: Parameters<typeof ConversationMaterials>[0]) {
   const { user } = useAuth();
   const id = useId();
+  const encrypted = chatIsProtected(conversation.id, conversation.e2eeEnabled);
   const [kind, setKind] = useState<MaterialKind>("media");
   const [preview, setPreview] = useState<ConferenceChatMaterial>();
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const query = useInfiniteQuery({
-    queryKey: ["personal-materials", conversation.id, user?.id, kind],
+    queryKey: [
+      "personal-materials",
+      conversation.id,
+      user?.id,
+      kind,
+      encrypted,
+    ],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      api.personalMaterials(conversation.id, kind, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      if (!encrypted)
+        return api.personalMaterials(conversation.id, kind, pageParam, signal);
+      const { readHistoryPage } = await import("../e2ee/chat");
+      signal.throwIfAborted();
+      const page = await readHistoryPage(
+        user!.id,
+        conversation.id,
+        pageParam,
+        signal,
+      );
+      return {
+        items: localConversationMaterials(page.items, kind),
+        nextCursor: page.nextCursor,
+      };
+    },
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
     enabled: !!user,
@@ -163,7 +186,11 @@ function MaterialsContent({
             ) : (
               <Link2 size={30} aria-hidden="true" />
             )}
-            <p>{tabs.find((tab) => tab.kind === kind)!.empty}</p>
+            <p>
+              {encrypted && query.hasNextPage
+                ? "В загруженной части переписки материалов нет."
+                : tabs.find((tab) => tab.kind === kind)!.empty}
+            </p>
           </div>
         )}
         {[...months].map(([month, materials]) => (
@@ -311,6 +338,16 @@ async function materialDownload(
   file: ChatAttachment,
   signal: AbortSignal,
 ) {
+  if (file.encryptedFile) {
+    const blob = await downloadEncryptedFile(
+      conversation.id,
+      file,
+      personalChatAPI,
+      signal,
+    );
+    signal.throwIfAborted();
+    return URL.createObjectURL(blob);
+  }
   const result = await personalChatAPI.attachmentDownload(
     conversation.id,
     file.id,
@@ -473,6 +510,7 @@ function MaterialPreview({
     conversation.type,
     file.id,
     file.mimeType,
+    file.encryptedFile,
     image,
     video,
   ]);

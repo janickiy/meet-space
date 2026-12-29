@@ -28,6 +28,7 @@ func TestAuditMessageReactionsInEachChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, direct.ID, group.ID)
 	meeting := uuid.NewString()
 	if err := db.Exec("INSERT INTO conferences(id,owner_id,title,invite_code,status,started_at) VALUES(?,?,'Reaction meeting',?,'active',now())", meeting, owner, uuid.NewString()[:32]).Error; err != nil {
 		t.Fatal(err)
@@ -135,7 +136,7 @@ func TestAuditMessageReactionsInEachChat(t *testing.T) {
 			t.Fatalf("concurrent transactions should return counts 1 and 2, got %v", counts)
 		}
 	})
-	if item, err := personalChat.Edit(ctx, owner, group.ID, groupMessage.ID, "Edited reaction message"); err != nil || len(item.Reactions) != 0 {
+	if item, err := personalChat.Edit(ctx, owner, group.ID, groupMessage.ID, chat.EditRequest{Text: "Edited reaction message"}); err != nil || len(item.Reactions) != 0 {
 		t.Fatalf("message event payload includes viewer reactions: %+v, err=%v", item, err)
 	}
 	if page, err := personalChat.SearchMessagePage(ctx, member, group.ID, "Edited reaction message", "", 20); err != nil || len(page.Items) != 1 || !reflect.DeepEqual(page.Items[0].Reactions, []chat.MessageReaction{{Emoji: "😂", Count: 2, Selected: true}}) {
@@ -195,19 +196,27 @@ func TestAuditMessageReactionMigrationPreservesExistingMessages(t *testing.T) {
 	}
 	owner, member := reactionAccount(t, db), reactionAccount(t, db)
 	ctx := context.Background()
-	direct, _, err := NewPersonalRepository(db).GetOrCreate(ctx, owner, member)
-	if err != nil {
+	// Use only migration 105 columns. Current conversation projections and
+	// message writes also include the later encryption and safety fields.
+	direct := personal.Conversation{ID: uuid.NewString()}
+	if err := db.Exec(`WITH room AS (
+		INSERT INTO conversations(id,user_low_id,user_high_id)
+		VALUES(?,least(?::uuid,?::uuid),greatest(?::uuid,?::uuid))
+		RETURNING id,user_low_id,user_high_id
+	)
+	INSERT INTO conversation_members(conversation_id,user_id)
+	SELECT id,user_low_id FROM room UNION ALL SELECT id,user_high_id FROM room`,
+		direct.ID, owner, member, owner, member).Error; err != nil {
 		t.Fatal(err)
 	}
 	repo := NewDirectChatRepository(db)
-	// Seed a row as it existed before migration 106. The current write path
-	// uses the later safety tables, which this historical schema lacks.
 	request, fingerprint, err := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: "Legacy message"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	message := chat.Message{ID: uuid.NewString(), ConversationID: direct.ID, SenderID: owner, ClientRequestID: request.ClientRequestID, RequestFingerprint: fingerprint, Text: request.Text, Version: 1}
-	if err := repo.messages(db).Create(&message).Error; err != nil {
+	if err := db.Exec(`INSERT INTO conversation_messages(id,conversation_id,sender_user_id,client_request_id,request_fingerprint,text)
+		VALUES(?,?,?,?,?,?)`, message.ID, direct.ID, owner, request.ClientRequestID, fingerprint, message.Text).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := RunMigrations(db, tableMigrationDirectory()); err != nil {

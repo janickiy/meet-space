@@ -209,8 +209,7 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 			_, err = guard.WithConversationMessageDelivery(ctx, payload.ConversationID, user, payload.Message.ID, func(notificationsEnabled bool, cutoff int64) error {
 				message := *payload.Message
 				if cutoff > 0 && message.ReplyPreview != nil && message.ReplyPreview.Sequence <= cutoff {
-					message.ReplyPreview = nil
-					message.ReplyTo = nil
+					message.HideReplyPreview()
 				}
 				var fields map[string]json.RawMessage
 				if err := json.Unmarshal(event.Data, &fields); err != nil {
@@ -239,6 +238,11 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 				return write(outbound)
 			})
 			return err
+		}
+		// Never fall back to a legacy adapter without message-level access
+		// checks for a queued encrypted payload.
+		if payload.Message != nil && payload.Message.Ciphertext != nil {
+			return nil
 		}
 	}
 	if guard, ok := h.accounts.(conversationDeliveryGuard); ok {

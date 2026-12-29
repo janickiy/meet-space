@@ -267,7 +267,7 @@ func TestAuditRepositoryAuthorization(t *testing.T) {
 		checkDenied(t, err)
 	})
 	t.Run("chat_other_sender_edit_denied", func(t *testing.T) {
-		_, err := meetingChat.Edit(ctx, member, meeting, message.ID, "changed")
+		_, err := meetingChat.Edit(ctx, member, meeting, message.ID, chat.EditRequest{Text: "changed"})
 		checkDenied(t, err)
 	})
 	people := NewPersonalRepository(db)

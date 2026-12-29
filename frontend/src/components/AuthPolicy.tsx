@@ -3,15 +3,16 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { Brand, Button, ErrorNotice, Loading } from "./ui";
 
-export function useAuthPolicy() {
+export function useAuthPolicy(enabled = true) {
   const query = useQuery({
     queryKey: ["auth-providers"],
     queryFn: ({ signal }) => api.authProviders(signal),
+    enabled,
     staleTime: 0,
     refetchOnMount: "always",
     retry: false,
   });
-  const ready = query.isSuccess && !query.isFetching;
+  const ready = enabled && query.isSuccess && !query.isFetching;
   return {
     ...query,
     ready,

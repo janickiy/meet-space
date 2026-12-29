@@ -1,3 +1,6 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "../../api";
+import { Switch } from "../Switch";
 import { Link, useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -37,6 +40,20 @@ export function ConferenceDetails(props: ConferenceViewProps) {
   const { mutation, moderation } = props.commands;
   const { setUtility, setConfirm, setEditingSchedule } = props.controls;
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const encryption = useMutation({
+    mutationFn: (enabled: boolean) =>
+      request(`/conferences/${encodeURIComponent(id)}/e2ee`, {
+        method: "PUT",
+        body: { enabled },
+      }),
+    onSuccess: () =>
+      Promise.all(
+        ["conference", "conferences", "prejoin-conference"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
+  });
   const invitationLink = inviteLink(conference.inviteCode);
   return (
     <>
@@ -88,6 +105,30 @@ export function ConferenceDetails(props: ConferenceViewProps) {
                 ? "Управляйте встречей и приглашайте участников."
                 : "Присоединитесь к встрече, когда будете готовы."}
           </p>
+          {owner && ["created", "scheduled"].includes(conference.status) ? (
+            <label className="meeting-option-row">
+              <span className="meeting-option-copy">
+                <strong>Сквозное шифрование</strong>
+                <small>
+                  Звук, видео и экран. Нужны подключённые устройства, вход без
+                  аккаунта недоступен.
+                </small>
+              </span>
+              <Switch
+                checked={Boolean(conference.mediaE2ee)}
+                onChange={(event) => encryption.mutate(event.target.checked)}
+                disabled={mutation.isPending || encryption.isPending}
+              />
+            </label>
+          ) : (
+            conference.mediaE2ee &&
+            !closed && (
+              <p className="muted">
+                Встреча со сквозным шифрованием звука, видео и экрана.
+              </p>
+            )
+          )}
+          <ErrorNotice error={encryption.error} />
           <div className="meeting-actions">
             {!closed &&
               conference.status !== "scheduled" &&
@@ -129,6 +170,7 @@ export function ConferenceDetails(props: ConferenceViewProps) {
                 <Button
                   variant="outline"
                   busy={mutation.isPending}
+                  disabled={encryption.isPending}
                   onClick={() => mutation.mutate("start")}
                 >
                   <Play size={18} aria-hidden="true" />

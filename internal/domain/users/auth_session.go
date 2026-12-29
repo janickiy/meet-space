@@ -9,6 +9,7 @@
 package users
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"time"
@@ -27,6 +28,28 @@ type AuthSession struct {
 	ExpectedLDAPRevision int64     `gorm:"-" json:"-"`
 	CreatedAt            time.Time `gorm:"not null"`
 	RevokedAt            *time.Time
+	Client               *LoginClient `gorm:"embedded;embeddedPrefix:login_" json:"-"`
+}
+
+// LoginClient carries only normalized display data, never the raw User-Agent.
+type LoginClient struct {
+	IP       string
+	Browser  string
+	Platform string
+}
+
+type loginClientKey struct{}
+
+func WithLoginClient(ctx context.Context, client LoginClient) context.Context {
+	return context.WithValue(ctx, loginClientKey{}, client)
+}
+
+func LoginClientFromContext(ctx context.Context) *LoginClient {
+	client, ok := ctx.Value(loginClientKey{}).(LoginClient)
+	if !ok {
+		return nil
+	}
+	return &client
 }
 
 // TokenDigest вычисляет идентификатор секрета сессии для проверки отзыва.

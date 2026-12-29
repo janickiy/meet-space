@@ -269,6 +269,7 @@ func (s *Service) Create(ctx context.Context, userID string, request domain.Crea
 			return domain.View{}, fmt.Errorf("invalid generated invite code")
 		}
 		conference := domain.Conference{ID: uuid.NewString(), OwnerID: user.ID, Title: title, InviteCode: code, Status: domain.Created,
+			MediaE2EE:          request.MediaE2EE,
 			WaitingRoomEnabled: request.WaitingRoomEnabled, ScheduledAt: request.ScheduledAt, PlannedDurationMin: request.PlannedDurationMin}
 		if conference.ScheduledAt != nil {
 			at := conference.ScheduledAt.UTC()
@@ -508,7 +509,7 @@ func (s *Service) LookupInvite(ctx context.Context, code string) (domain.InviteV
 	if err != nil {
 		return domain.InviteView{}, err
 	}
-	return domain.InviteView{ID: conference.ID, Title: conference.Title, Status: conference.Status, WaitingRoomEnabled: conference.WaitingRoomEnabled, ScheduledAt: conference.ScheduledAt}, nil
+	return domain.InviteView{ID: conference.ID, Title: conference.Title, Status: conference.Status, WaitingRoomEnabled: conference.WaitingRoomEnabled, ScheduledAt: conference.ScheduledAt, MediaE2EE: conference.MediaE2EE}, nil
 }
 
 // JoinInvite присоединяется к аутентифицированной учетной записи по действительному

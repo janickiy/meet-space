@@ -118,6 +118,7 @@ function conferenceFixture() {
   renderConference(live.status);
   return {
     listeners,
+    joined: () => sent.some(({ type }) => type === "media.join"),
     join() {
       onEvent.current({
         version: 1,

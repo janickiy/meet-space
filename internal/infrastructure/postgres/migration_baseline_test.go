@@ -128,6 +128,12 @@ func migrationDataSnapshot(t *testing.T, db *gorm.DB) map[string][]string {
 			// expected default while preserving and checking any existing value.
 			projection = `(row_to_json(r)::jsonb || jsonb_build_object('bio',COALESCE(row_to_json(r)::jsonb->'bio','""'::jsonb)))::text`
 		}
+		if name == "conferences" {
+			// Compare the exact policy assigned by 116 to historical rooms.
+			// Existing values take precedence so unexpected changes still fail.
+			projection = `(jsonb_build_object('media_e2ee',r.kind='direct_call',
+				'media_policy_locked',r.status='active') || to_jsonb(r))::text`
+		}
 		if err := db.Raw(`SELECT ` + projection + ` FROM "` + name + `" r ORDER BY ` + projection).Scan(&rows).Error; err != nil {
 			t.Fatal(err)
 		}

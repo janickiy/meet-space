@@ -29,6 +29,8 @@ const MaxICEBytes = 4096
 // Binding — привязка связывает одноранговый медиасервер с проверенным сеансом WebSocket. Данные,
 // передаваемые браузером, не могут содержать эту информацию.
 type Binding struct {
+	E2EE                   bool      `json:"e2ee,omitempty"`
+	E2EEPeerID             string    `json:"e2eePeerId,omitempty"`
 	ConferenceID           string    `json:"conferenceId"`
 	ParticipantID          string    `json:"participantId"`
 	SessionID              string    `json:"sessionId"`
@@ -189,6 +191,8 @@ type Result struct {
 // Signal содержит ограниченную полезную информацию для передачи сигналов; сервер присваивает ей
 // свой доверенный идентификатор.
 type Signal struct {
+	E2EE          bool            `json:"e2ee,omitempty"`
+	E2EEPeerID    string          `json:"e2eePeerId,omitempty"`
 	MediaPeerID   string          `json:"mediaPeerId,omitempty"`
 	NegotiationID string          `json:"negotiationId,omitempty"`
 	SDP           string          `json:"sdp,omitempty"`

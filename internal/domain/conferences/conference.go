@@ -64,6 +64,8 @@ type Conference struct {
 	ID                 string `gorm:"type:uuid;primaryKey"`
 	OwnerID            string `gorm:"column:owner_id;type:uuid"`
 	Kind               string `gorm:"default:meeting"`
+	MediaE2EE          bool   `gorm:"column:media_e2ee"`
+	MediaPolicyLocked  bool   `gorm:"column:media_policy_locked;->"`
 	Title              string
 	InviteCode         string `gorm:"column:invite_code"`
 	Status             Status
@@ -118,6 +120,7 @@ func (Participant) TableName() string { return "conference_participants" }
 
 // View — это безопасная публичная проекция API конференции.
 type View struct {
+	MediaE2EE          bool       `json:"mediaE2ee"`
 	ID                 string     `json:"id"`
 	OwnerID            string     `json:"ownerId"`
 	Title              string     `json:"title"`
@@ -138,7 +141,7 @@ type View struct {
 // @returns:
 //   - result1: Результирующее представление.
 func (c Conference) View() View {
-	return View{ID: c.ID, OwnerID: c.OwnerID, Title: c.Title, InviteCode: c.InviteCode,
+	return View{ID: c.ID, OwnerID: c.OwnerID, Title: c.Title, InviteCode: c.InviteCode, MediaE2EE: c.MediaE2EE || c.Kind == "direct_call",
 		InviteURL: "/api/v1/conference-invites/" + c.InviteCode, Status: c.Status,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt,
 		WaitingRoomEnabled: c.WaitingRoomEnabled, ScheduledAt: c.ScheduledAt, PlannedDurationMin: c.PlannedDurationMin}
@@ -147,6 +150,7 @@ func (c Conference) View() View {
 // InviteView предоставляет ограниченную информацию о приглашениях, не предоставляя доступа к
 // защищенным данным о комнатах.
 type InviteView struct {
+	MediaE2EE          bool       `json:"mediaE2ee"`
 	ID                 string     `json:"id"`
 	Title              string     `json:"title"`
 	Status             Status     `json:"status"`
@@ -190,6 +194,7 @@ func (p Participant) View() ParticipantView {
 // CreateRequest содержит настройки создания конференции, включая расписание и конфигурацию
 // комнаты ожидания.
 type CreateRequest struct {
+	MediaE2EE          bool       `json:"mediaE2ee"`
 	Title              string     `json:"title"`
 	WaitingRoomEnabled bool       `json:"waitingRoomEnabled"`
 	ScheduledAt        *time.Time `json:"scheduledAt"`

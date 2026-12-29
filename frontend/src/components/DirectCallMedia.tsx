@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
+  Lock,
   Mic,
   MicOff,
   MonitorUp,
@@ -49,7 +50,13 @@ export function DirectCallMedia({
 }) {
   const { user } = useAuth();
   const live = useRealtime(call.conferenceId!, true, clientId);
-  const media = useMedia(live, call.conferenceId!, {});
+  const peer = call.caller.id === userId ? call.callee : call.caller;
+  const media = useMedia(
+    live,
+    call.conferenceId!,
+    {},
+    { userId, required: true, clientId, directPeer: peer.id },
+  );
   const openSettings = useAccountSettings();
   const [preferences, setPreferences] = useState(() =>
     readDevicePreferences(userId),
@@ -59,7 +66,6 @@ export function DirectCallMedia({
   const started = useRef("");
   const body = useRef<HTMLDivElement>(null);
   const desired = useRef({ ...initialDevices });
-  const peer = call.caller.id === userId ? call.callee : call.caller;
   const self = call.caller.id === userId ? call.caller : call.callee;
   useEffect(() => subscribeDevicePreferences(userId, setPreferences), [userId]);
   useEffect(() => {
@@ -193,6 +199,20 @@ export function DirectCallMedia({
     <>
       <div className="direct-call-meta">
         <span>{peer.displayName}</span>
+        {media.view.e2ee && media.running && (
+          <span
+            role="status"
+            title={
+              media.view.encryptionReady
+                ? "Сквозное шифрование включено"
+                : "Проверяем ключи устройств…"
+            }
+            className="direct-call-privacy"
+          >
+            <Lock size={15} aria-hidden="true" />
+            {media.view.encryptionReady ? "E2EE" : "Проверка…"}
+          </span>
+        )}
         <time aria-label={`Длительность звонка: ${elapsed}`}>{elapsed}</time>
       </div>
       <div ref={body} className="direct-call-body">

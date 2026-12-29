@@ -658,6 +658,26 @@ export function PreJoinPage({
     );
   const closed =
     meeting.status === "finished" || meeting.status === "cancelled";
+  if (!closed && meeting.mediaE2ee && guestMode && !authLoading) {
+    const next = inviteCode ? `/i/${inviteCode}` : `/conferences/${id}/join`;
+    return (
+      <main className="invite-entry-page">
+        <header className="invite-entry-brand">
+          <Brand />
+        </header>
+        <section className="invite-entry-error">
+          <h1>Встреча со сквозным шифрованием</h1>
+          <p>
+            Чтобы подключиться к встрече «{meeting.title}», войдите в аккаунт и
+            подтвердите это устройство.
+          </p>
+          <Link to={`/login?next=${encodeURIComponent(next)}`}>
+            Войти в MeetSpace
+          </Link>
+        </section>
+      </main>
+    );
+  }
   const restricted =
     self.data?.status === "rejected" || self.data?.status === "kicked";
   const canJoin = !closed && meeting.status !== "scheduled" && !restricted;
@@ -932,6 +952,12 @@ export function PreJoinPage({
           )}
           {!settingsOpen && (
             <div className="prejoin-desktop-devices">{deviceFields}</div>
+          )}
+          {meeting.mediaE2ee && (
+            <p className="prejoin-waiting-note">
+              Звук, видео и экран защищены сквозным шифрованием. Для участия
+              нужно подтвердить устройство.
+            </p>
           )}
           {meeting.waitingRoomEnabled && !inviteCode && (
             <p className="prejoin-waiting-note">

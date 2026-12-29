@@ -20,6 +20,23 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// The conversation lock acquired by authorize serializes every upload step
+// with activation of encryption, including retries of pre-activation uploads.
+func (r *ChatRepository) checkAttachmentMode(tx *gorm.DB, id, filename, mimeType string) error {
+	encrypted := false
+	if r.direct {
+		var err error
+		encrypted, err = conversationEncrypted(tx, id)
+		if err != nil {
+			return err
+		}
+	}
+	if encrypted != chat.IsEncryptedAttachment(filename, mimeType) {
+		return apperrors.New(apperrors.ErrConflict, "attachment encryption mode does not match conversation")
+	}
+	return nil
+}
+
 // InitAttachment создаёт или повторно использует ожидающие обработки метаданные вложений, чтобы
 // можно было безопасно повторить загрузку.
 //
@@ -40,6 +57,9 @@ func (r *ChatRepository) InitAttachment(ctx context.Context, userID, conferenceI
 	created := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := r.authorize(tx, userID, conferenceID, true, true); err != nil {
+			return err
+		}
+		if err := r.checkAttachmentMode(tx, conferenceID, request.Filename, request.MimeType); err != nil {
 			return err
 		}
 		err := r.attachments(tx).Where(r.sql("conference_id=? AND owner_user_id=? AND client_request_id=?"), conferenceID, userID, request.ClientRequestID).Take(&attachment).Error
@@ -105,6 +125,9 @@ func (r *ChatRepository) attachmentOwned(tx *gorm.DB, userID, conferenceID, id s
 	}
 	if attachment.OwnerID != userID {
 		return attachment, apperrors.ErrForbidden
+	}
+	if err := r.checkAttachmentMode(tx, conferenceID, attachment.Filename, attachment.MimeType); err != nil {
+		return chat.Attachment{}, err
 	}
 	return attachment, nil
 }

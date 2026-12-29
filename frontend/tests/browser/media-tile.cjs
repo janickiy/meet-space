@@ -85,7 +85,11 @@ test("successful playback clears the previous autoplay warning", async () => {
 test("conference updates preserve one active shortcut listener", async () => {
   const page = await browser.newPage();
   try {
-    await page.route("**/api/**", (route) => route.fulfill({ status: 204 }));
+    await page.route("**/api/**", (route) =>
+      route.request().url().endsWith("/test-conference/e2ee")
+        ? route.fulfill({ json: { enabled: false } })
+        : route.fulfill({ status: 204 }),
+    );
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.mediaFixture?.conferenceFixture);
     await page.evaluate(() => {
@@ -94,6 +98,7 @@ test("conference updates preserve one active shortcut listener", async () => {
     await page
       .getByRole("button", { name: "Подключиться без камеры и микрофона" })
       .click();
+    await page.waitForFunction(() => window.conferenceFixture.joined());
     await page.evaluate(() => window.conferenceFixture.join());
     await page.waitForFunction(() => window.conferenceFixture.listeners.added);
     assert.deepEqual(
@@ -122,6 +127,28 @@ test("conference updates preserve one active shortcut listener", async () => {
       window.conferenceFixture.unmount(),
     );
     assert.equal(listeners.added, listeners.removed);
+  } finally {
+    await page.close();
+  }
+});
+
+test("missing media policy never sends an unprotected join", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.mediaFixture?.conferenceFixture);
+    await page.evaluate(() => {
+      window.conferenceFixture = window.mediaFixture.conferenceFixture();
+    });
+    await page
+      .getByRole("button", { name: "Подключиться без камеры и микрофона" })
+      .click();
+    await page.getByText(/Не удалось подтвердить ключи участников/).waitFor();
+    assert.equal(
+      await page.evaluate(() => window.conferenceFixture.joined()),
+      false,
+    );
   } finally {
     await page.close();
   }

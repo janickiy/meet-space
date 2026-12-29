@@ -72,30 +72,53 @@ type authenticationConnection interface {
 	Search(*ldap.SearchRequest) (*ldap.SearchResult, error)
 }
 
-func authenticateConnection(conn authenticationConnection, cfg directory.Config, attribute, login, password string) (directory.Entry, error) {
-	if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
-		return directory.Entry{}, unavailable(err)
+// LookupAllowed checks an existing account against the live directory with a
+// service bind. It cannot authenticate an arbitrary login or create an account.
+func (c *Client) LookupAllowed(ctx context.Context, cfg directory.Config, email string) (directory.Entry, error) {
+	if err := directory.Validate(cfg); err != nil {
+		return directory.Entry{}, err
 	}
-	filter := identityFilter(cfg, attribute, login, false)
+	conn, done, err := open(ctx, cfg)
+	if err != nil {
+		return directory.Entry{}, err
+	}
+	defer done()
+	entry, _, err := lookupIdentity(conn, cfg, cfg.EmailAttribute, email, true)
+	return entry, err
+}
+
+func lookupIdentity(conn authenticationConnection, cfg directory.Config, attribute, login string, membership bool) (directory.Entry, string, error) {
+	if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
+		return directory.Entry{}, "", unavailable(err)
+	}
+	filter := identityFilter(cfg, attribute, login, membership)
 	request := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, filter, attributes(cfg), nil)
 	request.EnforceSizeLimit = true
 	result, err := conn.Search(request)
 	if err != nil {
-		return directory.Entry{}, unavailable(err)
+		return directory.Entry{}, "", unavailable(err)
 	}
 	if result == nil || result.ResultCode != 0 || len(result.Referrals) != 0 || len(result.Entries) > 1 {
-		return directory.Entry{}, directory.ErrIncompleteScan
+		return directory.Entry{}, "", directory.ErrIncompleteScan
 	}
 	if len(result.Entries) == 0 {
-		return directory.Entry{}, directory.ErrInvalidCredentials
+		return directory.Entry{}, "", directory.ErrInvalidCredentials
 	}
 	user := result.Entries[0]
 	entry, err := parseEntry(cfg, user)
 	if err != nil {
-		return directory.Entry{}, err
+		return directory.Entry{}, "", err
 	}
 	if entry.Disabled {
-		return directory.Entry{}, directory.ErrNotAllowed
+		return directory.Entry{}, "", directory.ErrNotAllowed
+	}
+	return entry, user.DN, nil
+}
+
+func authenticateConnection(conn authenticationConnection, cfg directory.Config, attribute, login, password string) (directory.Entry, error) {
+	entry, userDN, err := lookupIdentity(conn, cfg, attribute, login, false)
+	if err != nil {
+		return directory.Entry{}, err
 	}
 	member := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, identityFilter(cfg, attribute, login, true), attributes(cfg), nil)
 	member.EnforceSizeLimit = true
@@ -107,7 +130,7 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 		if allowed == nil || allowed.ResultCode != 0 || len(allowed.Referrals) != 0 || len(allowed.Entries) > 1 {
 			return directory.Entry{}, directory.ErrIncompleteScan
 		}
-		if len(allowed.Entries) == 0 || allowed.Entries[0] == nil || !sameDN(allowed.Entries[0].DN, user.DN) {
+		if len(allowed.Entries) == 0 || allowed.Entries[0] == nil || !sameDN(allowed.Entries[0].DN, userDN) {
 			return directory.Entry{}, directory.ErrNotAllowed
 		}
 		current, err := parseEntry(cfg, allowed.Entries[0])
@@ -122,7 +145,7 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 	if _, err := checkMembership(); err != nil {
 		return directory.Entry{}, err
 	}
-	if err := conn.Bind(user.DN, password); err != nil {
+	if err := conn.Bind(userDN, password); err != nil {
 		var ldapErr *ldap.Error
 		if errors.As(err, &ldapErr) && ldapErr.ResultCode == ldap.LDAPResultInvalidCredentials {
 			return directory.Entry{}, directory.ErrInvalidCredentials

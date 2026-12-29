@@ -190,6 +190,12 @@ func (s *Service) WithSessions(repository SessionRepository) *Service {
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *Service) signIn(ctx context.Context, user users.User) (users.LoginResponse, error) {
+	return s.issueLogin(ctx, user, nil)
+}
+
+// The QR flow persists the new session and consumes its approval atomically.
+// All token generation, account policy and email checks are shared with login.
+func (s *Service) issueLogin(ctx context.Context, user users.User, create func(context.Context, users.AuthSession) error) (users.LoginResponse, error) {
 	if err := s.requireAccountMode(ctx, user); err != nil {
 		return users.LoginResponse{}, err
 	}
@@ -212,11 +218,15 @@ func (s *Service) signIn(ctx context.Context, user users.User) (users.LoginRespo
 	}
 	raw := base64.RawURLEncoding.EncodeToString(secret[:])
 	session := users.AuthSession{ID: uuid.NewString(), UserID: user.ID, TokenHash: users.TokenDigest(raw), CreatedAt: time.Now().UTC(), ExpectedPasswordHash: user.PasswordHash, ExpectedAuthSource: user.AuthSource, ExpectedAuthVersion: user.AuthVersion, ExpectedLDAPRevision: user.LDAPRevision}
+	session.Client = users.LoginClientFromContext(ctx)
 	response, err := s.sessionResponse(user, session, raw)
 	if err != nil {
 		return users.LoginResponse{}, err
 	}
-	if err := s.sessions.Create(ctx, session); err != nil {
+	if create == nil {
+		create = s.sessions.Create
+	}
+	if err := create(ctx, session); err != nil {
 		return users.LoginResponse{}, err
 	}
 	return response, nil

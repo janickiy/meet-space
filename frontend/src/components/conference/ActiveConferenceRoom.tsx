@@ -132,7 +132,7 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
                 </span>
               </button>
             )}
-          {recordingAccess && (
+          {recordingAccess && !conference.mediaE2ee && (
             <button
               className="room-header-action"
               onClick={(event) => {
@@ -187,6 +187,7 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
       <section className="conference-stage" aria-label="Активная встреча">
         <div className="conference-stage-main">
           <RealtimePanel
+            mediaE2ee={Boolean(conference.mediaE2ee)}
             conferenceId={id}
             membership={membership}
             live={live}

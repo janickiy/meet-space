@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import {
@@ -28,6 +28,7 @@ import {
   useAuthPolicy,
 } from "../components/AuthPolicy";
 import "./auth-pages.css";
+const LoginQR = lazy(() => import("../e2ee/LoginQR"));
 
 /**
  * AuthPage показывает форму входа либо регистрации и обрабатывает проверку данных и ошибки API.
@@ -48,7 +49,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const policy = useAuthPolicy();
+  const policy = useAuthPolicy(!auth.loading && !auth.user);
   const corporate = !register && policy.directoryOnly;
   const [verificationNeeded, setVerificationNeeded] = useState(false);
   const submitted = useRef(false);
@@ -225,6 +226,11 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 Отправить письмо подтверждения повторно
               </Link>
             </p>
+          )}
+          {!register && policy.ready && (
+            <Suspense fallback={null}>
+              <LoginQR />
+            </Suspense>
           )}
           <form onSubmit={submit} noValidate>
             <label className="field" htmlFor="email">

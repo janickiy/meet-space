@@ -9,9 +9,13 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
+	"net"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -219,7 +223,15 @@ func (r *ChatRepository) decorateMessages(tx *gorm.DB, items []chat.Message, cut
 	replies := map[string]chat.ReplyPreview{}
 	if len(replyIDs) > 0 {
 		var rows []chat.Message
-		if err := r.messageQuery(tx).Where(r.sql("chat_messages.conference_id=? AND chat_messages.id IN ? AND sequence>?"), r.messageScope(items[0]), replyIDs, cutoff).Find(&rows).Error; err != nil {
+		query := r.messageQuery(tx)
+		if r.direct {
+			// A preview never needs to retrieve the parent's encrypted payload.
+			query = query.Select(`conversation_messages.id,conversation_messages.sequence,conversation_messages.deleted_at,
+				COALESCE(NULLIF(u.display_name,''),'Пользователь') AS sender_name,
+				CASE WHEN conversation_messages.ciphertext IS NOT NULL THEN 'Зашифрованное сообщение'
+				ELSE conversation_messages.text END AS text`)
+		}
+		if err := query.Where(r.sql("chat_messages.conference_id=? AND chat_messages.id IN ? AND sequence>?"), r.messageScope(items[0]), replyIDs, cutoff).Find(&rows).Error; err != nil {
 			return err
 		}
 		for _, m := range rows {
@@ -236,14 +248,16 @@ func (r *ChatRepository) decorateMessages(tx *gorm.DB, items []chat.Message, cut
 			}
 		} else {
 			items[i].Text = ""
+			items[i].Ciphertext = nil
+			items[i].E2EESessionID = nil
+			items[i].E2EEDeviceID = nil
 			items[i].ForwardedFrom = nil
 		}
 		if items[i].ReplyTo != nil {
 			if reply, ok := replies[*items[i].ReplyTo]; ok {
 				items[i].ReplyPreview = &reply
 			} else if cutoff > 0 {
-				items[i].ReplyTo = nil
-				items[i].ReplyPreview = nil
+				items[i].HideReplyPreview()
 			}
 		}
 	}
@@ -337,7 +351,26 @@ func (r *ChatRepository) List(ctx context.Context, userID, conferenceID, cursor 
 		page.LastReadMessageID = state.LastReadMessageID
 		return err
 	})
-	return page, err
+	return page, chatReadError(ctx, err)
+}
+
+// chatReadError keeps the cancellation cause when database/sql rolls
+// back before Commit or pgx interrupts a pending write via SetDeadline.
+// Only use this for reads. A write can have an uncertain commit outcome.
+func chatReadError(ctx context.Context, err error) error {
+	if ctx.Err() != context.Canceled || err == nil {
+		return err
+	}
+	if err == sql.ErrTxDone {
+		return context.Canceled
+	}
+	// pgproto3 wraps the socket error in a write error with SafeToRetry.
+	if _, ok := err.(interface{ SafeToRetry() bool }); ok {
+		if op, ok := errors.Unwrap(err).(*net.OpError); ok && op.Op == "write" && op.Err == os.ErrDeadlineExceeded {
+			return context.Canceled
+		}
+	}
+	return err
 }
 
 // markImportant проецирует персональные закладки только в аутентифицированные чтения REST.  В
@@ -416,6 +449,13 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 		if _, err := r.authorize(tx, userID, conferenceID, false, true); err != nil {
 			return err
 		}
+		if r.direct {
+			if err := validateE2EESend(tx, conferenceID, userID, request.E2EEDeviceID, request.E2EESessionID); err != nil {
+				return err
+			}
+		} else if request.Ciphertext != nil {
+			return apperrors.New(apperrors.ErrInvalidInput, "conference chats do not accept MLS messages")
+		}
 		cutoff, err := r.historyCutoff(tx, userID, conferenceID)
 		if err != nil {
 			return err
@@ -423,7 +463,7 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 		var replyTo *string
 		if request.ReplyTo != "" {
 			var reply chat.Message
-			if err := r.messages(tx).Where(r.sql("id=? AND conference_id=? AND deleted_at IS NULL AND sequence>?"), request.ReplyTo, conferenceID, cutoff).Take(&reply).Error; err != nil {
+			if err := r.messages(tx).Select("id").Where(r.sql("id=? AND conference_id=? AND deleted_at IS NULL AND sequence>?"), request.ReplyTo, conferenceID, cutoff).Take(&reply).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return apperrors.New(apperrors.ErrInvalidInput, "reply target is unavailable in this conference")
 				}
@@ -443,9 +483,17 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 				if r.attachmentScope(a) != conferenceID || a.OwnerID != userID || a.Status != "ready" || !a.ExpiresAt.After(time.Now()) {
 					return apperrors.New(apperrors.ErrConflict, "attachment is unavailable or expired")
 				}
+				if chat.IsEncryptedAttachment(a.Filename, a.MimeType) != (request.Ciphertext != nil) {
+					return apperrors.New(apperrors.ErrConflict, "attachment encryption must match the message")
+				}
 			}
 		}
 		message = chat.Message{ID: uuid.NewString(), ConferenceID: conferenceID, SenderID: userID, ClientRequestID: request.ClientRequestID, RequestFingerprint: fingerprint, Text: request.Text, ReplyTo: replyTo, Version: 1}
+		if request.Ciphertext != nil {
+			message.Ciphertext = request.Ciphertext
+			message.E2EESessionID = &request.E2EESessionID
+			message.E2EEDeviceID = &request.E2EEDeviceID
+		}
 		r.setMessageScope(&message, conferenceID)
 		if err := r.messages(tx).Create(&message).Error; err != nil {
 			return err
@@ -491,13 +539,13 @@ func (r *ChatRepository) Send(ctx context.Context, userID, conferenceID string, 
 //   - userID: Идентификатор действующего аккаунта, используемый для ограничения доступа.
 //   - conferenceID: Идентификатор конференции, ограничивающий область действия операции.
 //   - id: Идентификатор ресурса, к которому обращается данная операция.
-//   - text: Текст UTF-8 для проверки, нормализации или обработки.
+//   - request: Проверенный текст или новая зашифрованная версия сообщения.
 //
 // @returns:
 //   - result1: Полученное сообщение.
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
-func (r *ChatRepository) Edit(ctx context.Context, userID, conferenceID, id, text string) (chat.Message, error) {
+func (r *ChatRepository) Edit(ctx context.Context, userID, conferenceID, id string, request chat.EditRequest) (chat.Message, error) {
 	var item chat.Message
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := r.checkConversationBlock(tx, userID, conferenceID); err != nil {
@@ -526,7 +574,29 @@ func (r *ChatRepository) Edit(ctx context.Context, userID, conferenceID, id, tex
 		if message.DeletedAt != nil {
 			return apperrors.New(apperrors.ErrConflict, "message was deleted")
 		}
-		if text == "" {
+		if (message.Ciphertext != nil) != (request.Ciphertext != nil) {
+			return apperrors.New(apperrors.ErrConflict, "message encryption mode cannot be changed")
+		}
+		if request.Ciphertext != nil {
+			// A retry after a lost response must not consume a second MLS generation
+			// or overwrite a concurrent edit from another device.
+			if request.ExpectedVersion == message.Version-1 &&
+				message.E2EEDeviceID != nil && *message.E2EEDeviceID == request.E2EEDeviceID &&
+				message.E2EESessionID != nil && *message.E2EESessionID == request.E2EESessionID &&
+				bytes.Equal(request.Ciphertext, message.Ciphertext) {
+				item, err = r.loadMessage(tx, conferenceID, id, userID)
+				return err
+			}
+			if request.ExpectedVersion != message.Version {
+				return apperrors.New(apperrors.ErrConflict, "message version changed")
+			}
+		}
+		if r.direct {
+			if err := validateE2EESend(tx, conferenceID, userID, request.E2EEDeviceID, request.E2EESessionID); err != nil {
+				return err
+			}
+		}
+		if request.Text == "" && request.Ciphertext == nil {
 			var count int64
 			if err := r.attachments(tx).Where("message_id=? AND status='attached'", id).Count(&count).Error; err != nil {
 				return err
@@ -535,7 +605,13 @@ func (r *ChatRepository) Edit(ctx context.Context, userID, conferenceID, id, tex
 				return apperrors.New(apperrors.ErrInvalidInput, "message cannot be empty")
 			}
 		}
-		if err := r.messages(tx).Where("id=?", id).Updates(map[string]any{"text": text, "version": gorm.Expr("version+1"), "updated_at": gorm.Expr("clock_timestamp()")}).Error; err != nil {
+		updates := map[string]any{"text": request.Text, "version": gorm.Expr("version+1"), "updated_at": gorm.Expr("clock_timestamp()")}
+		if request.Ciphertext != nil {
+			updates["ciphertext"] = []byte(request.Ciphertext)
+			updates["e2ee_session_id"] = request.E2EESessionID
+			updates["e2ee_device_id"] = request.E2EEDeviceID
+		}
+		if err := r.messages(tx).Where("id=?", id).Updates(updates).Error; err != nil {
 			return err
 		}
 		item, err = r.loadMessage(tx, conferenceID, id, userID)
@@ -582,7 +658,13 @@ func (r *ChatRepository) Delete(ctx context.Context, userID, conferenceID, id st
 			return apperrors.New(apperrors.ErrForbidden, "call history cannot be deleted as a message")
 		}
 		if message.DeletedAt == nil {
-			if err := r.messages(tx).Where("id=?", id).Updates(map[string]any{"text": "", "deleted_at": gorm.Expr("clock_timestamp()"), "updated_at": gorm.Expr("clock_timestamp()"), "version": gorm.Expr("version+1")}).Error; err != nil {
+			updates := map[string]any{"text": "", "deleted_at": gorm.Expr("clock_timestamp()"), "updated_at": gorm.Expr("clock_timestamp()"), "version": gorm.Expr("version+1")}
+			if r.direct {
+				updates["ciphertext"] = nil
+				updates["e2ee_session_id"] = nil
+				updates["e2ee_device_id"] = nil
+			}
+			if err := r.messages(tx).Where("id=?", id).Updates(updates).Error; err != nil {
 				return err
 			}
 			if err := tx.Exec("DELETE FROM "+r.reactionTable()+" WHERE message_id=?", id).Error; err != nil {
@@ -626,7 +708,7 @@ func (r *ChatRepository) ReadState(ctx context.Context, userID, conferenceID str
 		state.ParticipantID = p.ID
 		return err
 	})
-	return state, err
+	return state, chatReadError(ctx, err)
 }
 
 // MarkRead перемещает сохраненную границу прочитанных сообщений, не позволяя поздним или

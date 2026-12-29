@@ -1,3 +1,4 @@
+import { EncryptedRecordingControls } from "../e2ee/EncryptedRecordingControls";
 import {
   memo,
   useCallback,
@@ -309,6 +310,7 @@ export const MediaTile = memo(function MediaTile({
  * или остаются внутри панели, если контейнеры не заданы.
  */
 export function RealtimePanel({
+  mediaE2ee = false,
   conferenceId,
   membership,
   live,
@@ -319,6 +321,7 @@ export function RealtimePanel({
   controlsTarget,
   endControls,
 }: {
+  mediaE2ee?: boolean;
   conferenceId: string;
   membership: Participant;
   live: ReturnType<typeof useRealtime>;
@@ -331,10 +334,15 @@ export function RealtimePanel({
 }) {
   const { user } = useAuth();
   const openSettings = useAccountSettings();
-  const media = useMedia(live, conferenceId, {
-    ...membership,
-    version: membership.mediaPolicyVersion,
-  });
+  const media = useMedia(
+    live,
+    conferenceId,
+    {
+      ...membership,
+      version: membership.mediaPolicyVersion,
+    },
+    { required: mediaE2ee, userId: membership.userId || "" },
+  );
   const [preferences, setPreferences] = useState(() =>
     readDevicePreferences(user?.id || "guest"),
   );
@@ -578,6 +586,25 @@ export function RealtimePanel({
         <p role="status" data-testid="media-status">
           {media.view.status}
         </p>
+        {(mediaE2ee || media.view.e2ee) && (
+          <div className="media-encryption-status" role="status">
+            <ShieldCheck size={16} aria-hidden="true" />
+            {media.view.encryptionReady
+              ? "Сквозное шифрование включено"
+              : media.running
+                ? "Проверяем ключи участников…"
+                : "Встреча со сквозным шифрованием"}
+          </div>
+        )}
+        {(mediaE2ee || media.view.e2ee) && membership.userId && (
+          <EncryptedRecordingControls
+            media={media.view}
+            conferenceId={conferenceId}
+            userId={membership.userId}
+            isOwner={membership.role === "owner"}
+            participants={participants}
+          />
+        )}
         {media.view.error && <ErrorNotice>{media.view.error}</ErrorNotice>}
         {renderControls(
           <div

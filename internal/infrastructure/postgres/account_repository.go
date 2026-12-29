@@ -97,6 +97,9 @@ func (r *UserRepository) DeleteAccount(ctx context.Context, id, verifiedHash str
 		if err := tx.Exec(`UPDATE conversation_members SET left_at=clock_timestamp(),notifications_enabled=false WHERE user_id=? AND role<>'owner' AND conversation_id IN (SELECT id FROM conversations WHERE type='group')`, id).Error; err != nil {
 			return err
 		}
+		if err := eraseEncryptionDevices(tx, id); err != nil {
+			return err
+		}
 		// Пустые учетные записи физически удаляются. Аккаунты, на которые ссылается общая
 		// история, становятся анонимными «захоронениями»: от них не остается ни адреса
 		// электронной почты, ни пароля, ни имени, ни логина.

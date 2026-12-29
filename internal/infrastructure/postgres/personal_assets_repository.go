@@ -235,6 +235,31 @@ func attachedGroupAsset(tx *gorm.DB, conversation, id string) (assets.Asset, err
 	return item, nil
 }
 
+// encryptedDirectAsset keeps encrypted downloads on the application origin and
+// applies the same per-member history boundary as ordinary direct downloads.
+func encryptedDirectAsset(tx *gorm.DB, user, conversation, id string) (assets.Asset, error) {
+	var item assets.Asset
+	repo := NewDirectChatRepository(tx)
+	if _, err := repo.authorize(tx, user, conversation, false, false); err != nil {
+		return item, err
+	}
+	cutoff, err := repo.historyCutoff(tx, user, conversation)
+	if err != nil {
+		return item, err
+	}
+	result := tx.Raw(`SELECT a.object_key AS key,a.filename,a.mime_type AS content_type,a.size,a.checksum,a.conversation_id
+	 FROM conversation_attachments a JOIN conversation_messages m ON m.id=a.message_id AND m.conversation_id=a.conversation_id
+	 WHERE a.id=? AND a.conversation_id=? AND a.status='attached' AND m.deleted_at IS NULL
+	   AND m.ciphertext IS NOT NULL AND m.sequence>?`, id, conversation, cutoff).Scan(&item)
+	if result.Error != nil {
+		return item, result.Error
+	}
+	if item.Key == "" {
+		return item, apperrors.ErrNotFound
+	}
+	return item, nil
+}
+
 // GroupAttachment загружает завершенное вложение только в том случае, если на него ссылается
 // видимое групповое сообщение.
 //
@@ -259,8 +284,13 @@ func (r *PersonalAssetRepository) GroupAttachment(ctx context.Context, user, con
 			return err
 		}
 		if row.Type == "direct" {
-			handled = false
-			return nil
+			item, err = encryptedDirectAsset(tx, user, conversation, id)
+			if err == apperrors.ErrNotFound {
+				// Non-MLS files and pending drafts use the existing download path.
+				handled = false
+				return nil
+			}
+			return err
 		}
 		if err = authorizeAsset(tx, user, row, false); err != nil {
 			return err
@@ -290,6 +320,13 @@ func (r *PersonalAssetRepository) VisitAsset(ctx context.Context, user, conversa
 		row, err := lockAssetConversation(tx, conversation, "SHARE")
 		if err != nil {
 			return err
+		}
+		if row.Type == "direct" && attachment != "" {
+			item, err := encryptedDirectAsset(tx, user, conversation, attachment)
+			if err != nil {
+				return err
+			}
+			return visit(item)
 		}
 		if err = authorizeAsset(tx, user, row, false); err != nil {
 			return err

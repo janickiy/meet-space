@@ -37,6 +37,9 @@ interface Auth {
   expired: boolean;
   blocked: boolean;
   startupError: boolean;
+  loginQR: (
+    exchange: (signal: AbortSignal) => Promise<LoginResponse>,
+  ) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   switchAccount: (id: string) => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
@@ -450,7 +453,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return true;
   }
 
-  async function login(email: string, password: string) {
+  function login(email: string, password: string) {
+    return loginQR((signal) => api.login(email, password, signal));
+  }
+
+  async function loginQR(
+    exchange: (signal: AbortSignal) => Promise<LoginResponse>,
+  ) {
     const expected = ++generation.current;
     identityController.current?.abort();
     const controller = new AbortController();
@@ -458,7 +467,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     renewalController.current?.abort();
     renewal.current = null;
     try {
-      const result = await api.login(email, password, controller.signal);
+      const result = await exchange(controller.signal);
       if (await acceptSession(result, expected))
         announceAccount(result.user.id);
     } finally {
@@ -486,7 +495,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function deleteAccount(password: string) {
+    const removed = sessionRef.current?.user?.id;
     await api.deleteAccount(password);
+    if (removed)
+      void import("./e2ee/vault")
+        .then(({ withVault }) =>
+          withVault(removed, async (vault) =>
+            vault.save({}, await vault.list("")),
+          ),
+        )
+        .catch(() => {});
     // Удаление уже завершено.  При неудачном переключении система не должна его
     // восстанавливать.
     try {
@@ -583,6 +601,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.logout(token, id).catch(() => {});
   }
 
+  const accountId =
+    !loading &&
+    !startupError &&
+    !blocked &&
+    !expired &&
+    !user?.guestConferenceId
+      ? user?.id
+      : undefined;
+  useEffect(() => {
+    if (!accountId) return;
+    const controller = new AbortController();
+    void import("./e2ee/bootstrap")
+      .then(({ maintainDevices }) => {
+        if (!controller.signal.aborted)
+          maintainDevices(client, accountId, controller.signal);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          client.setQueryData(["e2ee-state", accountId], "error");
+      });
+    return () => controller.abort();
+  }, [client, accountId]);
+
   return (
     <Context.Provider
       value={{
@@ -592,6 +633,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         blocked,
         startupError,
         login,
+        loginQR,
         updateProfile,
         updateAvatar,
         switchAccount,

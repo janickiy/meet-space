@@ -81,13 +81,13 @@ type Repository interface {
 	//   доступа.
 	//   - arg3: Идентификатор конференции, ограничивающий область действия операции.
 	//   - arg4: Идентификатор ресурса, к которому обращается данная операция.
-	//   - arg5: Текст UTF-8 для проверки, нормализации или обработки.
+	//   - arg5: Текст либо зашифрованная версия сообщения.
 	//
 	// @returns:
 	//   - result1: Полученное сообщение.
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
-	Edit(context.Context, string, string, string, string) (domain.Message, error)
+	Edit(context.Context, string, string, string, domain.EditRequest) (domain.Message, error)
 	// SetReaction saves or clears the account's reaction and returns its scoped summary.
 	SetReaction(ctx context.Context, userID, scopeID, messageID, emoji string) ([]domain.MessageReaction, error)
 	// Delete удаляет запрошенное сообщение чата с учётом области видимости вызывающей стороны и
@@ -504,11 +504,11 @@ func (s *Service) Send(ctx context.Context, user, conference string, request dom
 //   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 //     передачи данных или сохранения.
 func (s *Service) Edit(ctx context.Context, user, conference, id string, request domain.EditRequest) (domain.Message, error) {
-	text, err := domain.NormalizeText(request.Text, true)
+	request, err := domain.NormalizeEdit(request)
 	if err != nil {
 		return domain.Message{}, err
 	}
-	message, err := s.repo.Edit(ctx, user, conference, id, text)
+	message, err := s.repo.Edit(ctx, user, conference, id, request)
 	if err == nil {
 		s.publish(ctx, "chat.message.updated", message)
 	}
@@ -643,8 +643,13 @@ func (s *Service) InitAttachment(ctx context.Context, user, conference string, r
 
 // validateContentLimit сверяет размер и содержимое файла с лимитом и метаданными вложения.
 func validateContentLimit(data []byte, attachment domain.Attachment, limit int64) error {
-	if int64(len(data)) != attachment.Size || len(data) == 0 || int64(len(data)) > limit {
+	if int64(len(data)) != attachment.Size || !domain.ValidAttachmentSize(attachment.Filename, attachment.MimeType, attachment.Size, limit) {
 		return apperrors.New(apperrors.ErrInvalidInput, "uploaded size differs from the declared attachment size")
+	}
+	// ClaimUpload has verified the conversation mode under lock. Only the
+	// receiving client can authenticate this payload and interpret its type.
+	if attachment.ConversationID != "" && attachment.ConferenceID == "" && domain.IsEncryptedAttachment(attachment.Filename, attachment.MimeType) {
+		return nil
 	}
 	canonical, allowed := domain.AttachmentMIMEType(attachment.Filename)
 	if !allowed || canonical != attachment.MimeType {
@@ -710,7 +715,7 @@ func (s *Service) Upload(ctx context.Context, user, conference, id string, reade
 			_ = s.repo.AbortUpload(cleanup, id, token)
 		}
 	}()
-	if a.Size < 1 || a.Size > limit {
+	if !domain.ValidAttachmentSize(a.Filename, a.MimeType, a.Size, limit) {
 		return result, apperrors.New(apperrors.ErrInvalidInput, "attachment exceeds the current size limit")
 	}
 	if err = attachmentUploadMemory.Acquire(op, a.Size+1); err != nil {
@@ -768,7 +773,7 @@ func (s *Service) FinalizeAttachment(ctx context.Context, user, conference, id s
 	if err != nil {
 		return domain.Attachment{}, apperrors.ErrUnavailable
 	}
-	if size < 1 || size > limit || size != a.Size || mime != a.MimeType || checksum != a.Checksum {
+	if !domain.ValidAttachmentSize(a.Filename, a.MimeType, size, limit) || size != a.Size || mime != a.MimeType || checksum != a.Checksum {
 		return domain.Attachment{}, apperrors.New(apperrors.ErrConflict, "stored attachment validation failed")
 	}
 	return s.repo.FinalizeAttachment(ctx, user, conference, id, a.ObjectKey)

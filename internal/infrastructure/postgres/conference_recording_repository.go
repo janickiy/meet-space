@@ -91,6 +91,9 @@ func (r *ConferenceRecordingRepository) StartMode(ctx context.Context, userID, c
 			if err != nil {
 				return err
 			}
+			if conference.MediaE2EE {
+				return apperrors.New(apperrors.ErrForbidden, "encrypted conferences require client-side recording")
+			}
 			actor, err := findMembership(tx, conferenceID, userID)
 			if err != nil {
 				return membershipError(err)
@@ -103,6 +106,9 @@ func (r *ConferenceRecordingRepository) StartMode(ctx context.Context, userID, c
 			}
 			if conference.Status != conferences.Active {
 				return apperrors.New(apperrors.ErrConflict, "conference is not active")
+			}
+			if err = lockMediaPolicy(tx, conference); err != nil {
+				return err
 			}
 			err = tx.Where("platform_conference_id = ? AND mode IN ('composite','audio_only','individual_tracks','screen_focus') AND status IN ?", conferenceID, activeRecordingStatuses()).Take(&record).Error
 			if err == nil {

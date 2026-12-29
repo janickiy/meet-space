@@ -135,6 +135,7 @@ func TestConversationMaterialsPaginationAndVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, direct.ID)
 	send := func(id, text string) chat.Message {
 		t.Helper()
 		req, fingerprint, err := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: text})
@@ -216,6 +217,7 @@ func TestConversationMaterialsPaginationAndVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, group.ID)
 	send(group.ID, "https://example.invalid/group")
 	if page, err := repo.ConversationMaterials(ctx, peer, group.ID, "link", "", 50); err != nil || len(page.Items) != 1 {
 		t.Fatal("group materials missing", page, err)

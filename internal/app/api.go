@@ -27,6 +27,7 @@ import (
 	engagementapp "github.com/janickiy/meet-space/internal/app/engagement"
 	foldersapp "github.com/janickiy/meet-space/internal/app/folders"
 	integrationsapp "github.com/janickiy/meet-space/internal/app/integrations"
+	"github.com/janickiy/meet-space/internal/app/mediacrypto"
 	notificationsapp "github.com/janickiy/meet-space/internal/app/notifications"
 	personalapp "github.com/janickiy/meet-space/internal/app/personal"
 	platformapp "github.com/janickiy/meet-space/internal/app/platform"
@@ -226,6 +227,10 @@ func RunAPI() error {
 	httptransport.RegisterPlatformRoutes(router, authapp.NewHandler(authService).WithSessionCookies(cfg.StageSeven.PublicURL, !cfg.IsLocal()).WithLDAPProviders(directoryService), conferencesapp.NewHandler(conferenceService), httpmiddleware.Authenticate(authService))
 	httptransport.RegisterControlRoutes(router, conferencesapp.NewControlHandler(controlService), httpmiddleware.Authenticate(authService))
 	httptransport.RegisterConferenceRecordingRoutes(router, recordingsapp.NewHandler(recordingService), httpmiddleware.Authenticate(authService))
+	encryptedRecordings := postgresinfra.NewMediaRecordingRepository(db, s3Client).WithSettings(settings)
+	httptransport.RegisterMediaEncryptionRoutes(router, &mediacrypto.Handler{
+		Directory: conferenceRepository, Recordings: encryptedRecordings,
+	}, httpmiddleware.Authenticate(authService), rateLimiter)
 	httptransport.RegisterChatRoutes(router, chatapp.NewHandler(chatService), httpmiddleware.Authenticate(authService), rateLimiter)
 	httptransport.RegisterAttachmentPolicyRoutes(router, settings, httpmiddleware.Authenticate(authService))
 	httptransport.RegisterChatActionRoutes(router, &chatapp.ActionHandler{Service: chatusecase.NewActionService(conferenceChatRepository, hub).WithPresence(userPresence, hub)}, httpmiddleware.Authenticate(authService), rateLimiter)
@@ -282,8 +287,9 @@ func RunAPI() error {
 	}
 	starting = false
 	ops.StartMaintenance(ctx, controlService.Run,
-		func(ctx context.Context) { runTokenRevocationCleanup(ctx, sessions) },
+		func(ctx context.Context) { runTokenRevocationCleanup(ctx, sessions, personalRepository) },
 		func(ctx context.Context) { recorder.RunRetention(ctx, repository, s3Client) },
+		func(ctx context.Context) { runEncryptedRecordingRetention(ctx, encryptedRecordings) },
 		chatService.Run, personalChat.Run, personalAssets.Run, callService.Run, notificationService.Run)
 	ops.Run(ctx)
 	go runProfiling(ctx, ops)
@@ -338,9 +344,18 @@ func rateLimitConfig(cfg config.Config) httpmiddleware.RateLimitConfig {
 	path := func(route string) string {
 		return httptransport.APIV1Prefix + route
 	}
+	qrLimit := cfg.RateLimit.AuthLoginIPRPM
+	if qrLimit <= 0 || qrLimit > 10 {
+		qrLimit = 10
+	}
 	rules := []httpmiddleware.Rule{
 		{Method: "GET", Path: path("/conference-invites/:code"), Scope: "invite_lookup_ip", Limit: 60, Window: window, Key: httpmiddleware.ClientIPKey},
 		{Method: "POST", Path: path("/auth/login"), Scope: "ip", Limit: limit(cfg.RateLimit.AuthLoginIPRPM), Window: window, Key: httpmiddleware.ClientIPKey},
+		{Method: "POST", Path: path("/auth/qr/start"), Scope: "qr_start_ip", Limit: qrLimit, Window: time.Minute, Key: httpmiddleware.ClientIPKey},
+		{Method: "POST", Path: path("/auth/qr/request"), Scope: "qr_request_ip", Limit: 240, Window: time.Minute, Key: httpmiddleware.ClientIPKey},
+		{Method: "POST", Path: path("/auth/qr/approve"), Scope: "qr_approve_ip", Limit: qrLimit, Window: time.Minute, Key: httpmiddleware.ClientIPKey},
+		{Method: "POST", Path: path("/auth/qr/preview"), Scope: "qr_preview_ip", Limit: 240, Window: time.Minute, Key: httpmiddleware.ClientIPKey},
+		{Method: "POST", Path: path("/auth/qr/finish"), Scope: "qr_finish_ip", Limit: qrLimit, Window: time.Minute, Key: httpmiddleware.ClientIPKey},
 		{Method: "POST", Path: path("/auth/ldap/login"), Scope: "ldap_login_ip", Limit: limit(cfg.RateLimit.AuthLoginIPRPM), Window: window, Key: httpmiddleware.ClientIPKey},
 		{Method: "GET", Path: path("/auth/providers"), Scope: "auth_providers_ip", Limit: 60, Window: window, Key: httpmiddleware.ClientIPKey},
 		{Method: "POST", Path: path("/auth/register"), Scope: "ip", Limit: limit(cfg.RateLimit.AuthRegisterIPRPM), Window: window, Key: httpmiddleware.ClientIPKey},
@@ -384,12 +399,12 @@ func RunMigrations() error {
 }
 
 // runTokenRevocationCleanup ограничивает работу с реестром отзыва одной пачкой в минуту.
-func runTokenRevocationCleanup(ctx context.Context, sessions *postgresinfra.AuthSessionRepository) {
+func runTokenRevocationCleanup(ctx context.Context, sessions *postgresinfra.AuthSessionRepository, personal *postgresinfra.PersonalRepository) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		batch, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := sessions.PruneExpiredRevocations(batch)
+		err := errors.Join(sessions.PruneExpiredRevocations(batch), personal.PruneExpiredEncryptionSync(batch))
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("token revocation cleanup failed", "event_type", "auth.revocation_cleanup_failed")

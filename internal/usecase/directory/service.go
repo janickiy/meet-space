@@ -110,6 +110,37 @@ func (s *Service) authenticate(ctx context.Context, identifier, password string,
 	return user, nil
 }
 
+// RecheckQRAccount only revalidates a previously linked principal. No password,
+// new directory binding or local-password fallback is involved.
+func (s *Service) RecheckQRAccount(ctx context.Context, email, externalID string) (int64, error) {
+	cfg, err := s.settings.LDAP(ctx)
+	if err != nil {
+		return 0, publicError(err)
+	}
+	if !cfg.Enabled || externalID == "" || email == "" {
+		return 0, apperrors.ErrForbidden
+	}
+	client, ok := s.client.(interface {
+		LookupAllowed(context.Context, domain.Config, string) (domain.Entry, error)
+	})
+	if !ok {
+		return 0, apperrors.ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutSeconds)*time.Second)
+	defer cancel()
+	entry, err := client.LookupAllowed(ctx, cfg, email)
+	if errors.Is(err, domain.ErrInvalidCredentials) || errors.Is(err, domain.ErrNotAllowed) {
+		return 0, apperrors.ErrForbidden
+	}
+	if err != nil {
+		return 0, publicError(err)
+	}
+	if entry.Disabled || entry.ExternalID != externalID || users.NormalizeEmail(entry.Email) != users.NormalizeEmail(email) {
+		return 0, apperrors.ErrForbidden
+	}
+	return cfg.Revision, nil
+}
+
 func (s *Service) Test(ctx context.Context, revision int64) (domain.TestResult, error) {
 	cfg, err := s.settings.LDAP(ctx)
 	if err != nil {

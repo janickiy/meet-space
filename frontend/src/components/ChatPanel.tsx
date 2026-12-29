@@ -32,6 +32,8 @@ import {
 import {
   api,
   ApiError,
+  assertPlainChat,
+  chatIsProtected,
   canPreviewChatAttachment,
   errorMessage,
   type ChatTransport,
@@ -121,6 +123,7 @@ export function MessageThread({
   readOnly = false,
   readOnlyReason,
   personal = false,
+  encrypted = false,
   composerPlaceholder = "Напишите сообщение…",
   requireAuthenticatedDownloads = false,
   onAccessDenied,
@@ -136,6 +139,7 @@ export function MessageThread({
   readOnly?: boolean;
   readOnlyReason?: string;
   personal?: boolean;
+  encrypted?: boolean;
   composerPlaceholder?: string;
   requireAuthenticatedDownloads?: boolean;
   onAccessDenied?: () => void;
@@ -152,7 +156,7 @@ export function MessageThread({
   const { user } = useAuth();
   const { textSize } = useAppearance();
   const mayBookmark = !personal && !!user && !user.guestConferenceId;
-  const mayForward = !!user && !user.guestConferenceId;
+  const mayForward = !!user && !user.guestConferenceId && !encrypted;
   const focused = focusMessageId || undefined;
   const client = useQueryClient();
   const [open, setOpen] = useState(true);
@@ -239,10 +243,23 @@ export function MessageThread({
       ? [historyKey, scopeId, user?.id, "context", focused]
       : [historyKey, scopeId, user?.id],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      focused && !pageParam
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await (focused && !pageParam
         ? transport.messageContext(scopeId, focused, signal)
-        : transport.messages(scopeId, pageParam, signal),
+        : transport.messages(scopeId, pageParam, signal));
+      if (
+        !personal ||
+        !user ||
+        !(encrypted || page.items.some((m) => m.ciphertext))
+      )
+        return page;
+      chatIsProtected(scopeId, true);
+      const { decryptRows } = await import("../e2ee/chat");
+      return {
+        ...page,
+        items: await decryptRows(user.id, scopeId, page.items),
+      };
+    },
     getNextPageParam: (last) => last.nextCursor || undefined,
     refetchInterval: 15000,
     retry: (failures, error) => !isAccessDenied(error) && failures < 3,
@@ -394,9 +411,21 @@ export function MessageThread({
       replyTo?: string;
       attachmentIds: string[];
       clientRequestId: string;
-    }) => transport.sendMessage(scopeId, body),
+    }) => {
+      if (personal && encrypted)
+        return import("../e2ee/chat").then(({ sendEncrypted }) =>
+          sendEncrypted(user!.id, scopeId, body, attachments),
+        );
+      if (personal)
+        return assertPlainChat(scopeId).then(() =>
+          transport.sendMessage(scopeId, body),
+        );
+      return transport.sendMessage(scopeId, body);
+    },
     onSuccess: ({ item }) => {
       if (!mounted.current) return;
+      if (personal && encrypted)
+        client.setQueryData(["e2ee-waiting", user?.id, scopeId], false);
       client.setQueryData<InfiniteData<ChatPage>>(
         [historyKey, scopeId, user?.id],
         (current) =>
@@ -431,8 +460,26 @@ export function MessageThread({
     },
   });
   const edit = useMutation({
-    mutationFn: () =>
-      transport.editMessage(scopeId, editing!.id, editText.trim()),
+    mutationFn: async () => {
+      const row = editing!;
+      if (personal && (encrypted || row.ciphertext)) {
+        const { sendEncrypted } = await import("../e2ee/chat");
+        return sendEncrypted(
+          user!.id,
+          scopeId,
+          {
+            text: editText.trim(),
+            clientRequestId: row.clientRequestId!,
+            replyTo: row.replyTo || undefined,
+            attachmentIds: row.attachments.map((f) => f.id),
+          },
+          row.attachments,
+          row,
+        );
+      }
+      if (personal) await assertPlainChat(scopeId);
+      return transport.editMessage(scopeId, row.id, editText.trim());
+    },
     onSuccess: () => {
       setEditing(null);
       invalidateChangedMessage();
@@ -846,6 +893,22 @@ export function MessageThread({
     const controller = new AbortController();
     downloadController.current = controller;
     try {
+      if (file.encryptedFile) {
+        const { downloadEncryptedFile } = await import("../e2ee/attachments");
+        const blob = await downloadEncryptedFile(
+          scopeId,
+          file,
+          transport,
+          controller.signal,
+        );
+        if (mounted.current && !controller.signal.aborted)
+          setDownload({
+            id: file.id,
+            url: URL.createObjectURL(blob),
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          });
+        return;
+      }
       const result = await transport.attachmentDownload(
         scopeId,
         file.id,
@@ -915,7 +978,7 @@ export function MessageThread({
       <a
         className="icon-button chat-file-download"
         href={download.url}
-        target="_blank"
+        target={file.encryptedFile ? undefined : "_blank"}
         rel="noreferrer"
         download={file.filename}
         aria-label={tile ? `Скачать ${file.filename}` : "Скачать файл"}
@@ -1226,6 +1289,14 @@ export function MessageThread({
                       <div
                         className={`chat-message-bubble${inlineMeta ? " chat-message-bubble-text" : ""}`}
                       >
+                        {encrypted &&
+                          !message.call &&
+                          !message.deletedAt &&
+                          !message.ciphertext && (
+                            <small className="muted">
+                              До включения шифрования
+                            </small>
+                          )}
                         {!message.deletedAt && message.forwardedFrom && (
                           <div className="chat-forwarded-from">
                             <Forward size={14} aria-hidden="true" />
@@ -1448,7 +1519,7 @@ export function MessageThread({
                                       },
                                     ]
                                   : []),
-                                ...(mayForward
+                                ...(mayForward && !message.ciphertext
                                   ? [
                                       {
                                         label: "Переслать",
@@ -1520,7 +1591,11 @@ export function MessageThread({
                                       },
                                     ]
                                   : []),
-                                ...(!readOnly && own && !message.forwardedFrom
+                                ...(!readOnly &&
+                                own &&
+                                !message.forwardedFrom &&
+                                !message.e2eeLocked &&
+                                (!encrypted || message.ciphertext)
                                   ? [
                                       {
                                         label: "Изменить",
@@ -1650,6 +1725,7 @@ export function MessageThread({
             <div className="chat-compose-row">
               <AttachmentUploader
                 key={composerGeneration}
+                encrypted={encrypted}
                 conferenceId={scopeId}
                 transport={transport}
                 value={attachments}

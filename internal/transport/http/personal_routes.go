@@ -32,6 +32,18 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 		Method, Path, Scope string
 		Limit               int
 	}{{"GET", "/users", "personal_search", 30}, {"GET", "/conversations", "personal_list", 120}, {"POST", "/conversations/direct", "personal_create", 30}, {"GET", "/conversations/:id", "personal_detail", 120}, {"GET", "/conversations/:id/peer-presence", "personal_peer_presence", 120}, {"POST", "/conversations/:id/read", "personal_read", 30},
+		{"GET", "/e2ee/devices", "e2ee_devices", 120},
+		{"POST", "/e2ee/devices", "e2ee_register", 10},
+		{"POST", "/e2ee/devices/:deviceId/login", "e2ee_device_login", 30},
+		{"POST", "/e2ee/devices/:deviceId/packages", "e2ee_packages", 30},
+		{"POST", "/e2ee/devices/:deviceId/revoke", "e2ee_revoke", 10},
+		{"GET", "/e2ee/sync/:kind", "e2ee_sync_list", 60},
+		{"GET", "/e2ee/sync/:kind/:id", "e2ee_sync_read", 240},
+		{"PUT", "/e2ee/sync/:kind/:id", "e2ee_sync_put", 180},
+		{"DELETE", "/e2ee/sync/:kind/:id", "e2ee_sync_delete", 180},
+		{"GET", "/conversations/:id/e2ee", "e2ee_directory", 240},
+		{"POST", "/conversations/:id/e2ee/sessions", "e2ee_create_session", 30},
+		{"GET", "/conversations/:id/e2ee/sessions/:sessionId", "e2ee_session", 240},
 		{"POST", "/conversations/group", "group_create", 20}, {"PATCH", "/conversations/:id", "group_metadata", 30}, {"DELETE", "/conversations/:id", "group_delete", 20},
 		{"GET", "/conversations/:id/members", "group_members", 120}, {"POST", "/conversations/:id/members", "group_add", 30},
 		{"GET", "/conversations/:id/profiles/:userId", "personal_profile", 120}, {"GET", "/conversations/:id/materials", "personal_materials", 60},
@@ -48,6 +60,18 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 	}
 	g := router.Group(APIV1Prefix, private, auth, h.AccountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
 	g.GET("/users", h.Search)
+	g.GET("/e2ee/devices", h.EncryptionDevices)
+	g.POST("/e2ee/devices", h.RegisterEncryptionDevice)
+	g.POST("/e2ee/devices/:deviceId/login", h.AssociateEncryptionLogin)
+	g.POST("/e2ee/devices/:deviceId/packages", h.AddEncryptionPackages)
+	g.POST("/e2ee/devices/:deviceId/revoke", h.RevokeEncryptionDevice)
+	g.GET("/e2ee/sync/:kind", h.ListEncryptionSync)
+	g.GET("/e2ee/sync/:kind/:id", h.EncryptionSync)
+	g.PUT("/e2ee/sync/:kind/:id", h.PutEncryptionSync)
+	g.DELETE("/e2ee/sync/:kind/:id", h.DeleteEncryptionSync)
+	g.GET("/conversations/:id/e2ee", h.EncryptionDirectory)
+	g.POST("/conversations/:id/e2ee/sessions", h.CreateEncryptionSession)
+	g.GET("/conversations/:id/e2ee/sessions/:sessionId", h.EncryptionSession)
 	g.GET("/conversations", h.List)
 	g.POST("/conversations/direct", h.Create)
 	g.POST("/conversations/group", h.CreateGroup)

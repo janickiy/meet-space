@@ -1,4 +1,35 @@
-import type { ConferenceChatMaterial } from "./types";
+import type { ChatMessage, ConferenceChatMaterial } from "./types";
+
+/** Формирует вкладки из расшифрованной страницы, без отправки текста и имён на сервер. */
+export function localConversationMaterials(
+  messages: ChatMessage[],
+  kind: "media" | "file" | "link",
+): ConferenceChatMaterial[] {
+  const result: ConferenceChatMaterial[] = [];
+  for (const message of messages) {
+    if (
+      message.deletedAt ||
+      message.e2eeLocked ||
+      !/^\d+$/.test(message.sequence)
+    )
+      continue;
+    if (kind === "link") {
+      for (const match of message.text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+        const url = sharedMaterialURL(match[0].replace(/[.,;:!?)]*$/, ""));
+        if (url) result.push({ message, url });
+      }
+    } else {
+      for (const attachment of message.attachments) {
+        const media = /^(image|video)\//.test(attachment.mimeType);
+        if (attachment.status === "attached" && media === (kind === "media"))
+          result.push({ message, attachment });
+      }
+    }
+  }
+  return result.sort((a, b) =>
+    Number(BigInt(b.message.sequence) - BigInt(a.message.sequence)),
+  );
+}
 
 /** Ссылки из сообщений открываются только как явные HTTP(S)-адреса. */
 export function sharedMaterialURL(value?: string): string | undefined {

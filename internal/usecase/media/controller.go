@@ -155,6 +155,7 @@ type PolicyProvider interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	MediaPolicy(context.Context, string, string) (domain.ParticipantPolicy, error)
+	LockMediaEncryption(context.Context, domain.Binding) error
 }
 
 // endpoint содержит данные об эндпоинте, используемые для управления медиакомнатами с
@@ -309,6 +310,14 @@ func (c *Controller) Handle(ctx context.Context, session realtime.Session, expir
 	}
 	binding := domain.Binding{ConferenceID: session.ConferenceID, ParticipantID: session.ParticipantID, SessionID: session.ID, ConnectionID: session.ConnectionID, UserID: session.UserID, AuthorizationExpiresAt: expiresAt}
 	if event.Type == "media.join" {
+		binding.E2EE, binding.E2EEPeerID = signal.E2EE, signal.E2EEPeerID
+		if c.policyProvider != nil {
+			if err = c.policyProvider.LockMediaEncryption(ctx, binding); err != nil {
+				return domain.ErrPolicy
+			}
+		} else if binding.E2EE {
+			return domain.ErrUnavailable
+		}
 		return c.join(ctx, binding, event.ID)
 	}
 	c.mu.Lock()
@@ -543,6 +552,9 @@ func (c *Controller) decode(kind string, raw json.RawMessage) (domain.Signal, er
 		return signal, domain.ErrInvalid
 	}
 	if kind != "media.offer" && signal.Publications != nil {
+		return signal, domain.ErrInvalid
+	}
+	if signal.E2EE && (kind != "media.join" || !validUUID(signal.E2EEPeerID)) || !signal.E2EE && signal.E2EEPeerID != "" {
 		return signal, domain.ErrInvalid
 	}
 	if kind == "media.join" {

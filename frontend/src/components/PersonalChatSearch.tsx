@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { ApiError, personalChatAPI } from "../api";
+import { ApiError, personalChatAPI, assertPlainChat } from "../api";
 import { useAuth } from "../auth";
 import { formatDate } from "../utils";
 import { Button, ErrorNotice, Modal } from "./ui";
@@ -44,6 +44,7 @@ function SearchExcerpt({ text, query }: { text: string; query: string }) {
 export function PersonalChatSearchModal({
   conversationId,
   conversationName,
+  encrypted = false,
   onClose,
   onSelect,
   onAccessDenied,
@@ -51,6 +52,7 @@ export function PersonalChatSearchModal({
 }: {
   conversationId: string;
   conversationName: string;
+  encrypted?: boolean;
   onClose: () => void;
   onSelect: (messageId: string) => void;
   onAccessDenied: () => void;
@@ -64,10 +66,33 @@ export function PersonalChatSearchModal({
     return () => window.clearTimeout(timer);
   }, [text]);
   const query = useInfiniteQuery({
-    queryKey: ["personal-chat-search", conversationId, user?.id, search],
+    queryKey: [
+      "personal-chat-search",
+      conversationId,
+      user?.id,
+      search,
+      encrypted,
+    ],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      personalChatAPI.searchMessages(conversationId, search, pageParam, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      if (encrypted) {
+        const { searchHistory } = await import("../e2ee/search");
+        return searchHistory(
+          user!.id,
+          conversationId,
+          search,
+          pageParam,
+          signal,
+        );
+      }
+      await assertPlainChat(conversationId, signal);
+      return personalChatAPI.searchMessages(
+        conversationId,
+        search,
+        pageParam,
+        signal,
+      );
+    },
     enabled: !!user && Array.from(search).length >= 2,
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
@@ -90,7 +115,7 @@ export function PersonalChatSearchModal({
       : [];
   return (
     <Modal
-      title="Поиск в чате"
+      title={encrypted ? "Поиск на устройстве" : "Поиск в чате"}
       className="personal-chat-search-modal"
       onClose={onClose}
       returnFocus={returnFocus}
@@ -159,7 +184,11 @@ export function PersonalChatSearchModal({
               ))}
             </ul>
             {!messages.length && !query.isError && (
-              <p role="status">Сообщения не найдены.</p>
+              <p role="status">
+                {encrypted && query.hasNextPage
+                  ? "В проверенной части истории совпадений нет."
+                  : "Сообщения не найдены."}
+              </p>
             )}
             {query.hasNextPage && !query.isError && (
               <Button
@@ -167,7 +196,7 @@ export function PersonalChatSearchModal({
                 busy={query.isFetchingNextPage}
                 onClick={() => void query.fetchNextPage()}
               >
-                Ещё сообщения
+                {encrypted ? "Искать дальше на устройстве" : "Ещё сообщения"}
               </Button>
             )}
           </>

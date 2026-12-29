@@ -1,3 +1,4 @@
+import type { MediaPolicyOptions, connectMediaKeys } from "./e2ee/mediaKeys";
 import type { ClientRealtimeType } from "./realtime";
 import type { RealtimeEvent } from "./types";
 import { MicrophoneGain } from "./microphoneGain";
@@ -93,6 +94,8 @@ export interface RemoteMedia {
  *   - error — пойманная ошибка API или сети.
  */
 export interface MediaView {
+  e2ee: boolean;
+  encryptionReady: boolean;
   active: boolean;
   status: string;
   localStream: MediaStream | null;
@@ -132,6 +135,8 @@ const uuid =
  * @returns MediaView — новое исходное состояние без активного подключения.
  */
 const initial = (): MediaView => ({
+  e2ee: false,
+  encryptionReady: false,
   active: false,
   status: "Камера и микрофон выключены",
   localStream: null,
@@ -292,6 +297,9 @@ function videoCapture(value: unknown) {
  */
 export class ConferenceMediaClient {
   private view = initial();
+  private privacy?: MediaPolicyOptions & { conferenceId: string };
+  private protection: Awaited<ReturnType<typeof connectMediaKeys>>;
+  private lifetime = new AbortController();
   private disposed = false;
   private started = false;
   private pc: RTCPeerConnection | null = null;
@@ -354,7 +362,12 @@ export class ConferenceMediaClient {
    *
    * @returns инициализированный экземпляр текущего класса.
    */
-  constructor(send: Send, onChange: (view: MediaView) => void) {
+  constructor(
+    send: Send,
+    onChange: (view: MediaView) => void,
+    privacy?: MediaPolicyOptions & { conferenceId: string },
+  ) {
+    this.privacy = privacy;
     this.send = send;
     this.onChange = onChange;
   }
@@ -424,6 +437,8 @@ export class ConferenceMediaClient {
   stop() {
     if (this.disposed) return;
     this.disposed = true;
+    this.lifetime.abort();
+    this.protection = undefined;
     clearTimeout(this.timer);
     clearTimeout(this.disconnectedTimer);
     for (const timer of this.readyRequests.values()) clearTimeout(timer);
@@ -463,6 +478,7 @@ export class ConferenceMediaClient {
     this.localICE = [];
     this.update({
       active: false,
+      encryptionReady: false,
       localStream: null,
       localScreen: null,
       microphoneEnabled: false,
@@ -505,6 +521,7 @@ export class ConferenceMediaClient {
       !this.policy.cameraBlocked;
     this.update({
       active: true,
+      e2ee: Boolean(this.privacy?.required),
       status:
         microphone || camera
           ? "Запрашиваем доступ к выбранным устройствам…"
@@ -631,10 +648,44 @@ export class ConferenceMediaClient {
         ),
         status: "Подключаемся к media-worker…",
       });
+      if (this.privacy) {
+        this.update({ status: "Проверяем настройки шифрования…" });
+        try {
+          const { connectMediaKeys } = await import("./e2ee/mediaKeys");
+          if (this.disposed) return;
+          this.protection = await connectMediaKeys(
+            this.privacy.conferenceId,
+            this.privacy,
+            this.lifetime.signal,
+            (ready) => {
+              if (!this.disposed && this.view.encryptionReady !== ready)
+                this.update({ encryptionReady: ready });
+            },
+            (message) => this.fail(message),
+          );
+        } catch (error) {
+          this.fail(
+            error instanceof Error && !(error instanceof TypeError)
+              ? error.message
+              : "Не удалось проверить настройки шифрования встречи.",
+          );
+          return;
+        }
+        if (this.disposed) return;
+        this.update({
+          e2ee: Boolean(this.protection),
+          status: "Подключаемся к media-worker…",
+        });
+      }
       this.deadline(
         "Media-worker не ответил. Проверьте сервис и повторите подключение.",
       );
-      this.joinedRequest = this.send("media.join", {});
+      this.joinedRequest = this.send(
+        "media.join",
+        this.protection
+          ? { e2ee: true, e2eePeerId: this.protection.peerId }
+          : {},
+      );
     } catch (error) {
       const info = record(error);
       const name = typeof info?.name === "string" ? info.name : "";
@@ -1697,6 +1748,7 @@ export class ConferenceMediaClient {
         direction: track ? "sendrecv" : "recvonly",
         ...(track ? { streams: [this.local!] } : {}),
       });
+      this.protection?.transform.send(transceiver.sender, source);
       this.sources.set(source, {
         sender: transceiver.sender,
         transceiver,
@@ -1711,6 +1763,7 @@ export class ConferenceMediaClient {
       pc.addTransceiver("video", { direction: "recvonly" });
     }
     for (const transceiver of pc.getTransceivers()) {
+      this.protection?.transform.receive(transceiver.receiver);
       const kind = transceiver.receiver.track.kind;
       const codecs = RTCRtpReceiver.getCapabilities?.(kind)?.codecs.filter(
         /**
@@ -1725,6 +1778,12 @@ export class ConferenceMediaClient {
           codec.mimeType.toLowerCase() ===
           (kind === "audio" ? "audio/opus" : "video/vp8"),
       );
+      if (
+        this.protection &&
+        (!codecs?.length ||
+          typeof transceiver.setCodecPreferences !== "function")
+      )
+        throw new Error("Unsupported E2EE codec");
       if (
         codecs?.length &&
         typeof transceiver.setCodecPreferences === "function"

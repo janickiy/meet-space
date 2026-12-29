@@ -101,19 +101,23 @@ func NewAuthSessionRepository(db *gorm.DB) *AuthSessionRepository {
 //     передачи данных или сохранения.
 func (r *AuthSessionRepository) Create(ctx context.Context, session users.AuthSession) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if session.ExpectedAuthSource == "ldap" {
-			if err := lockLDAPSettings(tx, session.ExpectedLDAPRevision); err != nil {
-				return err
-			}
-		}
-		if err := lockSessionAccount(tx, session.UserID, session.CreatedAt, false, &session); err != nil {
-			return err
-		}
-		if err := tx.Create(&session).Error; err != nil {
-			return err
-		}
-		return tx.Create(&authSessionToken{TokenHash: session.TokenHash, SessionID: session.ID}).Error
+		return createAuthSession(tx, session)
 	})
+}
+
+func createAuthSession(tx *gorm.DB, session users.AuthSession) error {
+	if session.ExpectedAuthSource == "ldap" {
+		if err := lockLDAPSettings(tx, session.ExpectedLDAPRevision); err != nil {
+			return err
+		}
+	}
+	if err := lockSessionAccount(tx, session.UserID, session.CreatedAt, false, &session); err != nil {
+		return err
+	}
+	if err := tx.Create(&session).Error; err != nil {
+		return err
+	}
+	return tx.Create(&authSessionToken{TokenHash: session.TokenHash, SessionID: session.ID}).Error
 }
 
 // GetByHash загружает постоянную серверную сессию по дайджесту секрета обновления.
@@ -330,6 +334,11 @@ func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID s
 // PruneExpiredRevocations очищает один пакет. Несколько реплик могут выполнять
 // запрос одновременно. Строки со сроком, неизвестным до миграции, сохраняются.
 func (r *AuthSessionRepository) PruneExpiredRevocations(ctx context.Context) error {
+	if err := r.db.WithContext(ctx).Exec(`DELETE FROM auth_qr_requests WHERE id IN (
+		SELECT id FROM auth_qr_requests WHERE expires_at <= now()
+		ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED)`).Error; err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).Exec(`DELETE FROM auth_legacy_tokens WHERE token_hash IN (
 		SELECT token_hash FROM auth_legacy_tokens WHERE revoked_at IS NOT NULL AND expires_at <= ?
 		ORDER BY expires_at, token_hash LIMIT 1000 FOR UPDATE SKIP LOCKED)`, time.Now().UTC()).Error

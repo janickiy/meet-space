@@ -244,6 +244,11 @@ func (r *ConferenceRepository) Join(ctx context.Context, id string, user users.U
 			if conference.Status != conferences.Created && conference.Status != conferences.Active && conference.Status != conferences.Scheduled {
 				return apperrors.New(apperrors.ErrConflict, "conference is closed")
 			}
+			if conference.MediaE2EE {
+				if err = requireMediaAccount(tx, user.ID); err != nil {
+					return err
+				}
+			}
 			participant, err = findMembership(tx, id, user.ID)
 			missing := errors.Is(err, apperrors.ErrNotFound)
 			if err != nil && !missing {

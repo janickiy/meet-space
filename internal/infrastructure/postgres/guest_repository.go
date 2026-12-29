@@ -58,6 +58,9 @@ func (r *GuestRepository) JoinGuest(ctx context.Context, code, name, resumeUserI
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("invite_code = ? AND kind = 'meeting'", code).Take(&conference).Error; err != nil {
 			return mapNotFound(err)
 		}
+		if conference.MediaE2EE {
+			return apperrors.New(apperrors.ErrForbidden, "encrypted conferences require a registered account")
+		}
 		if conference.Status != conferences.Created && conference.Status != conferences.Active {
 			return apperrors.New(apperrors.ErrConflict, "conference is not open for joining")
 		}

@@ -57,9 +57,9 @@ func (r *ChatRepository) messages(tx *gorm.DB) *gorm.DB {
 	if r.direct {
 		return tx.Model(&chat.Message{}).Table("conversation_messages").Omit("ConferenceID", "SenderName")
 	}
-	// CallID относится только к conversation_messages; SELECTs, основанный на модели, не должен
-	// проецировать его из chat_messages, в котором нет такого столбца.
-	return tx.Model(&chat.Message{}).Omit("ConversationID", "SenderName", "CallID", "ForwardedSenderName")
+	// Эти поля хранятся только в conversation_messages.
+	return tx.Model(&chat.Message{}).Omit("ConversationID", "SenderName", "CallID", "ForwardedSenderName",
+		"Ciphertext", "E2EESessionID", "E2EEDeviceID")
 }
 
 // attachments возвращает отношение вложений для области видимости диалога в репозитории.

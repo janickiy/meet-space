@@ -19,6 +19,7 @@ type Peer struct {
 type Conversation struct {
 	ID                    string     `json:"id"`
 	Type                  string     `json:"type"`
+	E2EEEnabled           bool       `json:"e2eeEnabled"`
 	Peer                  *Peer      `json:"peer,omitempty"`
 	Name                  string     `json:"name,omitempty"`
 	Description           string     `json:"description"`

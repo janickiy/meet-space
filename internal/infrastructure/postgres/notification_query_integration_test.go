@@ -53,6 +53,7 @@ func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, conversation.ID)
 	exec(`INSERT INTO conversation_messages(id,conversation_id,sender_user_id,client_request_id,request_fingerprint,text)
  SELECT md5('audit-message-'||g)::uuid,?,?,md5('audit-request-'||g)::uuid,repeat('0',64),'Message '||g FROM generate_series(1,30000) g`, conversation.ID, peer)
 	exec(`INSERT INTO notifications(id,user_id,type,payload,dedup_key)
@@ -240,6 +241,7 @@ func TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, conversation.ID)
 	message := "abcdefab-cdef-4abc-8def-abcdefabcdef"
 	exec("INSERT INTO conversation_messages(id,conversation_id,sender_user_id,client_request_id,request_fingerprint,text) VALUES(?,?,?,gen_random_uuid(),repeat('0',64),'Hi')", message, conversation.ID, peer)
 	nid := uuid.NewString()
@@ -296,6 +298,7 @@ func TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, group.ID)
 	gm := uuid.NewString()
 	exec("INSERT INTO conversation_messages(id,conversation_id,sender_user_id,client_request_id,request_fingerprint) VALUES(?,?,?,gen_random_uuid(),repeat('0',64))", gm, group.ID, peer)
 	set(map[string]any{"conversationId": group.ID, "messageId": gm})

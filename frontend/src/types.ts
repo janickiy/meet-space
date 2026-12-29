@@ -74,6 +74,7 @@ export type ConferenceStatus =
  *   - plannedDurationMin — длительность в минутах либо null, если она не указана.
  */
 export interface Conference {
+  mediaE2ee?: boolean;
   id: string;
   ownerId: string;
   title: string;
@@ -220,6 +221,7 @@ export interface ConferenceRecording {
  *   - waitingRoomEnabled — требует допуска перед входом в комнату.
  */
 export interface Invite {
+  mediaE2ee?: boolean;
   id: string;
   title: string;
   status: ConferenceStatus;
@@ -345,6 +347,7 @@ export interface ConferenceFilters {
  *   - plannedDurationMin — длительность в минутах либо null, если она не указана.
  */
 export interface ConferenceInput {
+  mediaE2ee?: boolean;
   title: string;
   waitingRoomEnabled?: boolean;
   scheduledAt?: string | null;
@@ -392,6 +395,9 @@ export interface ConferenceHistory {
  */
 export interface ChatAttachment {
   id: string;
+  conversationId?: string;
+  /** Только на устройстве. Включать в сообщение исключительно внутри MLS. */
+  encryptedFile?: import("./e2ee/attachments").EncryptedFile;
   filename: string;
   mimeType: string;
   size: number;
@@ -416,6 +422,10 @@ export interface ChatAttachment {
  *   - attachments — метаданные прикреплённых файлов.
  */
 export interface ChatMessage {
+  ciphertext?: string;
+  e2eeSessionId?: string;
+  e2eeDeviceId?: string;
+  e2eeLocked?: boolean;
   id: string;
   sequence: string;
   conferenceId?: string;
@@ -668,6 +678,7 @@ export interface PersonalPeerPresence {
   online: boolean;
 }
 interface ConversationSummary {
+  e2eeEnabled?: boolean;
   id: string;
   createdAt: string;
   lastMessageAt: string | null;

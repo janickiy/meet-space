@@ -557,7 +557,7 @@ const folderPersonalJSON = `jsonb_build_object('id',p.id,'type',p.type,'peer',CA
  'name',p.name,'description',p.description,'createdBy',p.created_by,'updatedAt',p.updated_at,'memberCount',p.member_count,'myRole',CASE WHEN p.type='group' THEN p.my_role ELSE '' END,
  'avatarVersion',p.avatar_version,'lastSender',CASE WHEN p.last_sender_id IS NULL THEN NULL ELSE jsonb_build_object('id',p.last_sender_id,'displayName',p.last_sender_name) END,
  'createdAt',p.created_at,'lastMessageAt',p.last_message_at,'lastMessageId',p.last_message_id,'preview',p.preview,'unreadCount',p.unread_count,
- 'notificationsEnabled',p.notifications_enabled,'historyClearedThrough',p.history_cleared_through)`
+ 'notificationsEnabled',p.notifications_enabled,'historyClearedThrough',p.history_cleared_through,'e2eeEnabled',p.e2ee_enabled)`
 const folderConferenceJSON = `jsonb_build_object('id',c.id,'ownerId',c.owner_id,'title',c.title,'inviteCode','','inviteUrl','','status',c.status,
  'createdAt',c.created_at,'updatedAt',c.updated_at,'startedAt',c.started_at,'finishedAt',c.finished_at,'waitingRoomEnabled',c.waiting_room_enabled,
  'scheduledAt',c.scheduled_at,'plannedDurationMin',c.planned_duration_min,'participantCount',CASE WHEN p.admission_state='admitted' AND p.status IN('joined','left') THEN

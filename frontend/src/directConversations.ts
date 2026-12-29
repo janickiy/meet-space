@@ -208,6 +208,13 @@ export function resetDirectConversationHistory(
   userId: string,
 ) {
   purgePersonalConversationSearch(client, id, userId);
+  const cutoff = directConversationHistoryCutoff(client, id, userId);
+  if (cutoff && globalThis.indexedDB)
+    void import("./e2ee/vault")
+      .then(({ clearHistoryThrough }) =>
+        clearHistoryThrough(userId, id, cutoff),
+      )
+      .catch(() => {});
   for (const key of [
     "personal-chat",
     "personal-chat-read",

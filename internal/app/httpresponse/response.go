@@ -9,6 +9,7 @@
 package httpresponse
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,6 +23,45 @@ import (
 // InternalErrorMessage безопасное публичное сообщение о непредвиденных ошибках сервера.
 const InternalErrorMessage = "internal server error"
 
+// 499 records a client disconnect in Gin's access log and request metrics.
+// The peer has already left, so there is no error payload to send.
+const statusClientClosedRequest = 499
+
+// AbortIfClientClosed stops a request only when its own cancellation caused
+// the failure. A cancelled child operation on a live request is still an error.
+func AbortIfClientClosed(c *gin.Context, err error) bool {
+	if c.Request == nil || c.Request.Context().Err() != context.Canceled || !onlyCancellation(err) {
+		return false
+	}
+	if c.Writer.Written() {
+		c.Abort()
+	} else {
+		c.AbortWithStatus(statusClientClosedRequest)
+	}
+	return true
+}
+
+// pgx may join errors across connection attempts. Each cause must be a
+// cancellation. Preserve explicit application errors and mixed failures.
+func onlyCancellation(err error) bool {
+	switch e := err.(type) {
+	case nil, *apperrors.Error:
+		return false
+	case interface{ Unwrap() []error }:
+		causes := e.Unwrap()
+		for _, cause := range causes {
+			if !onlyCancellation(cause) {
+				return false
+			}
+		}
+		return len(causes) > 0
+	case interface{ Unwrap() error }:
+		return onlyCancellation(e.Unwrap())
+	default:
+		return errors.Is(err, context.Canceled)
+	}
+}
+
 // Fail преобразует ошибку приложения в безопасный HTTP-статус и тело ответа, не раскрывая
 // внутреннюю диагностику.
 //
@@ -29,6 +69,9 @@ const InternalErrorMessage = "internal server error"
 //   - c: контекст запроса и ответа Gin, включая аутентифицированные данные.
 //   - err: ошибка, которую нужно классифицировать, обернуть или безопасно сообщить о ней.
 func Fail(c *gin.Context, err error) {
+	if AbortIfClientClosed(c, err) {
+		return
+	}
 	status, message := http.StatusInternalServerError, InternalErrorMessage
 	switch apperrors.Classify(err) {
 	case apperrors.Validation:
@@ -67,10 +110,15 @@ func Fail(c *gin.Context, err error) {
 //   - result1: выполняется ли задокументированное условие операции или ее условное состояние
 //     изменено успешно.
 func BindJSON(c *gin.Context, target any, optional bool) bool {
+	return BindJSONLimit(c, target, optional, 32*1024)
+}
+
+// BindJSONLimit applies the same strict JSON rules to routes with a larger binary envelope.
+func BindJSONLimit(c *gin.Context, target any, optional bool, limit int64) bool {
 	if c.Request.Body == nil {
 		c.Request.Body = http.NoBody
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32*1024)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(target)

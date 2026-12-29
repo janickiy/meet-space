@@ -46,6 +46,9 @@ type Message struct {
 	ClientRequestID     string         `json:"clientRequestId"`
 	RequestFingerprint  string         `json:"-"`
 	Text                string         `json:"text"`
+	Ciphertext          []byte         `json:"ciphertext,omitempty" gorm:"type:bytea"`
+	E2EESessionID       *string        `json:"e2eeSessionId,omitempty" gorm:"column:e2ee_session_id;type:uuid"`
+	E2EEDeviceID        *string        `json:"e2eeDeviceId,omitempty" gorm:"column:e2ee_device_id;type:uuid"`
 	ReplyTo             *string        `json:"replyTo" gorm:"column:reply_to_id"`
 	ReplyPreview        *ReplyPreview  `json:"replyPreview,omitempty" gorm:"-"`
 	Version             int64          `json:"version"`
@@ -160,15 +163,22 @@ func (a Attachment) Prefix() string {
 // SendRequest содержит текст сообщения, ссылку на ответ, идентификаторы вложений и ключ
 // идемпотентности повторных попыток.
 type SendRequest struct {
-	ClientRequestID string   `json:"clientRequestId"`
-	Text            string   `json:"text"`
-	ReplyTo         string   `json:"replyTo,omitempty"`
-	AttachmentIDs   []string `json:"attachmentIds,omitempty"`
+	ClientRequestID string     `json:"clientRequestId"`
+	Text            string     `json:"text"`
+	ReplyTo         string     `json:"replyTo,omitempty"`
+	AttachmentIDs   []string   `json:"attachmentIds,omitempty"`
+	Ciphertext      Ciphertext `json:"ciphertext,omitempty"`
+	E2EESessionID   string     `json:"e2eeSessionId,omitempty"`
+	E2EEDeviceID    string     `json:"e2eeDeviceId,omitempty"`
 }
 
 // EditRequest содержит текст для замены существующего сообщения.
 type EditRequest struct {
-	Text string `json:"text"`
+	Text            string     `json:"text"`
+	Ciphertext      Ciphertext `json:"ciphertext,omitempty"`
+	E2EESessionID   string     `json:"e2eeSessionId,omitempty"`
+	E2EEDeviceID    string     `json:"e2eeDeviceId,omitempty"`
+	ExpectedVersion int64      `json:"expectedVersion,omitempty"`
 }
 
 // InitRequest описывает будущее вложение до выделения ключа для загрузки, принадлежащего
@@ -249,7 +259,8 @@ func NormalizeText(text string, allowEmpty bool) (string, error) {
 //     передачи данных или сохранения.
 func NormalizeSend(request SendRequest) (SendRequest, string, error) {
 	var err error
-	request.ClientRequestID, err = UUID(request.ClientRequestID)
+	protected := request.Ciphertext != nil
+	request.ClientRequestID, err = messageUUID(request.ClientRequestID, protected)
 	if err != nil {
 		return request, "", err
 	}
@@ -259,7 +270,7 @@ func NormalizeSend(request SendRequest) (SendRequest, string, error) {
 	request.AttachmentIDs = append([]string(nil), request.AttachmentIDs...)
 	seen := map[string]bool{}
 	for i, id := range request.AttachmentIDs {
-		id, err = UUID(id)
+		id, err = messageUUID(id, protected)
 		if err != nil {
 			return request, "", err
 		}
@@ -271,12 +282,15 @@ func NormalizeSend(request SendRequest) (SendRequest, string, error) {
 	}
 	sort.Strings(request.AttachmentIDs)
 	if request.ReplyTo != "" {
-		request.ReplyTo, err = UUID(request.ReplyTo)
+		request.ReplyTo, err = messageUUID(request.ReplyTo, protected)
 		if err != nil {
 			return request, "", err
 		}
 	}
-	request.Text, err = NormalizeText(request.Text, len(request.AttachmentIDs) > 0)
+	if err := validateEnvelope(request.Text, request.Ciphertext, request.E2EESessionID, request.E2EEDeviceID); err != nil {
+		return request, "", err
+	}
+	request.Text, err = NormalizeText(request.Text, len(request.AttachmentIDs) > 0 || protected)
 	if err != nil {
 		return request, "", err
 	}
@@ -301,11 +315,13 @@ func NormalizeInitWithLimit(request InitRequest, limit int64) (InitRequest, erro
 			return request, apperrors.New(apperrors.ErrInvalidInput, "invalid filename")
 		}
 	}
-	request.MimeType, err = normalizeAttachmentMIME(request.Filename, request.MimeType)
-	if err != nil {
-		return request, err
+	if !IsEncryptedAttachment(request.Filename, request.MimeType) {
+		request.MimeType, err = normalizeAttachmentMIME(request.Filename, request.MimeType)
+		if err != nil {
+			return request, err
+		}
 	}
-	if request.Size < 1 || request.Size > limit || limit < 1 || limit > AbsoluteMaxAttachmentBytes {
+	if !ValidAttachmentSize(request.Filename, request.MimeType, request.Size, limit) {
 		return request, apperrors.New(apperrors.ErrInvalidInput, fmt.Sprintf("attachment size must be between 1 and %d bytes", limit))
 	}
 	return request, nil

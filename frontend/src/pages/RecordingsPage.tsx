@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -36,6 +36,9 @@ import {
 import "./recordings.css";
 import "./recordings-list-layout.css";
 
+const EncryptedRecordingList = lazy(
+  () => import("../e2ee/EncryptedRecordingList"),
+);
 const peopleLabel = new Intl.PluralRules("ru-RU");
 const numberLabel = new Intl.NumberFormat("ru-RU");
 
@@ -296,6 +299,11 @@ export function RecordingsPage() {
           <p>Записи и материалы выбранной встречи.</p>
         </div>
       </section>
+      {user && !user.guestConferenceId && (
+        <Suspense fallback={null}>
+          <EncryptedRecordingList key={user.id} userId={user.id} />
+        </Suspense>
+      )}
       <div className="recordings-selection-toolbar">
         <div
           className="recordings-meeting-views"

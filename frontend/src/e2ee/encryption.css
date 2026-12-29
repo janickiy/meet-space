@@ -1,0 +1,232 @@
+.encryption-panel,
+.encryption-members[open],
+.security-row-content {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+}
+.encryption-panel {
+  container-type: inline-size;
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+.encryption-panel :is(p, h3) {
+  margin: 0;
+}
+.encryption-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.encryption-panel summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.encryption-panel .button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+.security-status {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.security-status.is-protected,
+.security-notice {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.encryption-panel .security-notice {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+}
+.security-status > svg {
+  margin-top: 2px;
+}
+.security-row > summary strong,
+.security-status strong {
+  display: block;
+  text-wrap: balance;
+}
+.security-status strong {
+  font-size: calc(16px * var(--text-scale));
+}
+.security-status p {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.security-fingerprint {
+  margin-top: 6px;
+  font-size: var(--text-sm);
+}
+.security-fingerprint summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+}
+.security-fingerprint code {
+  margin-top: 8px;
+}
+.security-fingerprint summary::-webkit-details-marker,
+.security-row summary::-webkit-details-marker {
+  display: none;
+}
+.security-fingerprint[open] > summary svg,
+.security-row[open] .security-chevron {
+  transform: rotate(180deg);
+}
+.security-recovery {
+  margin-top: 10px;
+}
+.encryption-panel .security-recovery h3 {
+  font-size: calc(16px * var(--text-scale));
+  font-weight: 600;
+}
+.security-recovery p,
+.encryption-panel .security-description {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.security-group {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+.security-row + .security-row {
+  border-top: 1px solid var(--border);
+}
+.security-row > summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 15px 16px;
+  border-radius: inherit;
+  list-style: none;
+}
+.security-row:first-child > summary {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.security-row:last-child:not([open]) > summary {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+.security-row > summary:hover {
+  background: var(--canvas);
+}
+.security-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 50%;
+}
+.security-chevron {
+  color: var(--muted);
+}
+.security-row-content {
+  gap: 12px;
+  padding: 0 20px 18px 70px;
+  font-size: var(--text-sm);
+}
+.encryption-panel label:not(.encryption-confirm) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.encryption-panel input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+}
+.encryption-device,
+.encryption-code,
+.encryption-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.encryption-panel .encryption-confirm {
+  align-items: flex-start;
+}
+.encryption-panel .encryption-confirm input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+.encryption-device,
+.encryption-code {
+  justify-content: space-between;
+}
+.encryption-device {
+  flex-wrap: wrap;
+}
+.encryption-device span {
+  flex: 1 1 160px;
+}
+.encryption-panel select {
+  min-width: 0;
+  max-width: 100%;
+}
+.encryption-device .button {
+  padding: 6px 12px;
+}
+.encryption-panel code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.encryption-code {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.backup-import[open] > * + *,
+.encryption-members[open] > * + * {
+  margin-top: 12px;
+}
+@container (max-width: 440px) {
+  .security-status {
+    gap: 10px;
+    padding: 14px;
+  }
+  .security-status > svg {
+    width: 26px;
+    height: 26px;
+  }
+  .security-row > summary {
+    gap: 10px;
+    padding: 14px 12px;
+  }
+  .security-row-content {
+    padding: 0 12px 14px;
+  }
+  .security-icon {
+    width: 35px;
+    height: 35px;
+  }
+  .security-row-content .button,
+  .devices-panel > .button {
+    width: 100%;
+  }
+  .encryption-device span {
+    flex-basis: 100%;
+  }
+  .encryption-device .button {
+    width: auto;
+  }
+}

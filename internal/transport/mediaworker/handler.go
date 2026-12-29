@@ -483,7 +483,7 @@ func validUUID(id string) bool {
 //   - result1: Указывает, выполняется ли задокументированное условие операции и произошло
 //     ли успешное изменение ее условного состояния.
 func sameBinding(a, b media.Binding) bool {
-	return a.ConferenceID == b.ConferenceID && a.ParticipantID == b.ParticipantID && a.SessionID == b.SessionID && a.ConnectionID == b.ConnectionID && a.UserID == b.UserID && a.AuthorizationExpiresAt.Equal(b.AuthorizationExpiresAt)
+	return a.ConferenceID == b.ConferenceID && a.ParticipantID == b.ParticipantID && a.SessionID == b.SessionID && a.ConnectionID == b.ConnectionID && a.UserID == b.UserID && a.AuthorizationExpiresAt.Equal(b.AuthorizationExpiresAt) && a.E2EE == b.E2EE && a.E2EEPeerID == b.E2EEPeerID
 }
 
 // sameRoute сравнивает владельца медиакомнаты и версию ограждения в двух записях маршрутизации.

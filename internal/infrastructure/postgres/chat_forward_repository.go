@@ -70,6 +70,13 @@ func (r *ChatRepository) authorizeForward(tx *gorm.DB, user, target string, requ
 			return nil, err
 		}
 	}
+	encrypted, err := conversationEncrypted(tx, target)
+	if err != nil {
+		return nil, err
+	}
+	if encrypted {
+		return nil, apperrors.New(apperrors.ErrConflict, "the destination requires client-side encryption")
+	}
 	return source, nil
 }
 
@@ -91,13 +98,16 @@ func (r *ChatRepository) forwardSources(tx *gorm.DB, user string, request chat.F
 	var bytes int64
 	count := 0
 	for _, m := range messages {
+		if len(m.Ciphertext) > 0 {
+			return nil, apperrors.New(apperrors.ErrConflict, "cannot forward an encrypted message on the server")
+		}
 		if m.DeletedAt != nil || m.CallID != nil || m.Call != nil {
 			return nil, apperrors.New(apperrors.ErrConflict, "deleted messages and call events cannot be forwarded")
 		}
 		for _, a := range m.Attachments {
 			count++
 			bytes += a.Size
-			if a.Status != "attached" || a.ObjectKey == "" || len(a.Checksum) != 64 || a.Size < 1 || a.Size > chat.AbsoluteMaxAttachmentBytes {
+			if chat.IsEncryptedAttachment(a.Filename, a.MimeType) || a.Status != "attached" || a.ObjectKey == "" || len(a.Checksum) != 64 || a.Size < 1 || a.Size > chat.AbsoluteMaxAttachmentBytes {
 				return nil, apperrors.New(apperrors.ErrConflict, "source attachment is unavailable")
 			}
 		}

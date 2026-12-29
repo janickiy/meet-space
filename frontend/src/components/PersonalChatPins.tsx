@@ -13,7 +13,15 @@ export function usePersonalChatPins(scopeId: string, enabled: boolean) {
   const queryKey = ["personal-chat-pins", scopeId, user?.id];
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => api.personalChatPins(scopeId, signal),
+    queryFn: async ({ signal }) => {
+      const page = await api.personalChatPins(scopeId, signal);
+      if (!user || !page.items.some((item) => item.ciphertext)) return page;
+      const { decryptRows } = await import("../e2ee/chat");
+      return {
+        ...page,
+        items: await decryptRows(user.id, scopeId, page.items),
+      };
+    },
     enabled,
     refetchInterval: enabled ? 15000 : false,
     retry: (failures, error) =>

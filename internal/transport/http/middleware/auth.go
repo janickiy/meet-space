@@ -19,6 +19,7 @@ import (
 )
 
 const authenticatedUserIDKey = "authenticated_user_id"
+const authenticatedSessionIDKey = "authenticated_session_id"
 
 type SessionVerifier interface {
 	// VerifySession проверяет JWT и возвращает утверждения о принадлежности к учётной записи,
@@ -118,10 +119,10 @@ func Authenticate(tokens TokenVerifier) gin.HandlerFunc {
 			httpresponse.Fail(c, apperrors.ErrUnauthorized)
 			return
 		}
-		var id, conferenceID string
+		var id, conferenceID, sessionID string
 		var err error
 		if durable, ok := tokens.(AuthorizationVerifier); ok {
-			id, conferenceID, _, _, err = durable.VerifyAuthorization(c.Request.Context(), header[1])
+			id, conferenceID, sessionID, _, err = durable.VerifyAuthorization(c.Request.Context(), header[1])
 		} else if scoped, ok := tokens.(SessionVerifier); ok {
 			id, conferenceID, _, err = scoped.VerifySession(header[1])
 		} else {
@@ -140,6 +141,7 @@ func Authenticate(tokens TokenVerifier) gin.HandlerFunc {
 			return
 		}
 		c.Set(authenticatedUserIDKey, id)
+		c.Set(authenticatedSessionIDKey, sessionID)
 		c.Next()
 	}
 }
@@ -153,3 +155,7 @@ func Authenticate(tokens TokenVerifier) gin.HandlerFunc {
 // @returns:
 //   - result1: Идентификатор аутентифицированной учетной записи из контекста запроса.
 func UserID(c *gin.Context) string { return c.GetString(authenticatedUserIDKey) }
+
+// SessionID is empty for legacy and guest credentials. Only the server-verified
+// session may authorize an additional login.
+func SessionID(c *gin.Context) string { return c.GetString(authenticatedSessionIDKey) }

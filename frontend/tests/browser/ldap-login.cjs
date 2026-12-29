@@ -14,10 +14,17 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
     createdAt: "2026-11-07T10:00:00Z",
     updatedAt: "2026-11-07T10:00:00Z",
   };
+  const session = {
+    accessToken: "synthetic-directory-access-token",
+    tokenType: "Bearer",
+    expiresIn: 900,
+    user,
+  };
   async function fixture(options = {}) {
     const state = {
       mode: "ldap",
       requests: [],
+      providerCalls: 0,
       providerFailure: false,
       ...options,
     };
@@ -40,6 +47,7 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
           body: JSON.stringify(data),
         });
       if (endpoint === "/auth/providers") {
+        state.providerCalls++;
         providerSeen();
         const reply = () =>
           send(
@@ -74,16 +82,13 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
         ].includes(endpoint)
       ) {
         state.requests.push({ endpoint, body: request.postDataJSON() });
+        if (endpoint === "/auth/login" && state.loginSuccess)
+          return send(session);
         return send({ message: "invalid credentials" }, 401);
       }
       if (endpoint === "/auth/refresh")
         return state.authenticated
-          ? send({
-              accessToken: "synthetic-directory-access-token",
-              tokenType: "Bearer",
-              expiresIn: 900,
-              user,
-            })
+          ? send(session)
           : send({ message: "unauthorized" }, 401);
       if (endpoint === "/auth/me") return send({ user });
       if (endpoint === "/auth/accounts/list") return send({ items: [user] });
@@ -155,10 +160,26 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
         "prohibited forms must never issue requests",
       );
     }
+    const login = await fixture({ loginSuccess: true });
+    const loginURL = server.url + "/login?next=%2Fapp%2Fsettings";
+    await login.page.goto(loginURL);
+    await login.page.getByLabel("Email", { exact: true }).fill(user.email);
+    await login.page.locator("#password").fill(directoryPassword);
+    assert.equal(login.state.providerCalls, 1, "guest needs the login policy");
+    await login.page
+      .getByRole("button", { name: "Войти", exact: true })
+      .click();
+    await login.page.getByLabel("Имя для встреч", { exact: true }).waitFor();
+    assert.equal(login.state.providerCalls, 1, "no policy reload after login");
     const managed = await fixture({ authenticated: true });
-    await managed.page.goto(server.url + "/app/settings");
+    await managed.page.goto(loginURL);
     const name = managed.page.getByLabel("Имя для встреч", { exact: true });
     await name.waitFor();
+    assert.equal(
+      managed.state.providerCalls,
+      0,
+      "restored session skips login policy",
+    );
     assert.equal(await name.getAttribute("readonly"), "");
     assert(
       await managed.page
@@ -186,6 +207,11 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
       .getByLabel("Email", { exact: true })
       .fill("second@example.test");
     await noLocalActions(managed.page);
+    assert.equal(
+      managed.state.providerCalls,
+      1,
+      "adding an account needs the policy",
+    );
     await managed.page
       .getByLabel("Пароль", { exact: true })
       .fill(directoryPassword);

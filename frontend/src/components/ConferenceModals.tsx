@@ -7,6 +7,7 @@ import {
   CalendarDays,
   DoorOpen,
   Info,
+  Lock,
   Mail,
   Video,
 } from "lucide-react";
@@ -92,6 +93,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
   const [validation, setValidation] = useState("");
   const [created, setCreated] = useState<Conference | null>(null);
   const [waitingRoom, setWaitingRoom] = useState(false);
+  const [mediaE2ee, setMediaE2ee] = useState(false);
   const [planned, setPlanned] = useState(
     !onClose && params.get("scheduled") === "1",
   );
@@ -120,6 +122,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
       api.create({
         title: title.trim(),
         waitingRoomEnabled: waitingRoom,
+        mediaE2ee,
         ...(planned
           ? {
               scheduledAt: localSchedule(scheduledAt),
@@ -251,12 +254,30 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
             <p className="field-hint meeting-waiting-policy">
               Участники с действующей ссылкой-приглашением входят без ожидания.
             </p>
+            <label className="meeting-option-row">
+              <span className="meeting-option-icon">
+                <Lock size={21} aria-hidden="true" />
+              </span>
+              <span className="meeting-option-copy">
+                <strong>Сквозное шифрование</strong>
+                <small>
+                  Звук, видео и экран. Только для участников с подключёнными
+                  устройствами, без гостей.
+                </small>
+              </span>
+              <Switch
+                checked={mediaE2ee}
+                onChange={(event) => setMediaE2ee(event.target.checked)}
+                disabled={mutation.isPending}
+              />
+            </label>
           </div>
           <p className="meeting-inline-note">
             <Info size={18} aria-hidden="true" />
             <span>
-              Встречу запускает организатор. Запись можно включить после начала
-              встречи.
+              {mediaE2ee
+                ? "Организатор сможет записать встречу в своём браузере. На сервер попадёт зашифрованная запись."
+                : "Встречу запускает организатор. Запись можно включить после начала встречи."}
             </span>
           </p>
         </div>

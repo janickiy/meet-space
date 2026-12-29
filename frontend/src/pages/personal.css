@@ -578,6 +578,23 @@
   background: #42371e;
   color: #eed48d;
 }
+.personal-reconnect > svg {
+  flex: none;
+}
+.personal-reconnect .button {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: inherit;
+}
+.personal-recovery {
+  justify-content: center;
+  padding: 8px 12px;
+}
+.personal-recovery .icon-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
 .personal-confirm-symbol {
   display: grid;
   place-items: center;
@@ -685,4 +702,22 @@
 }
 [data-large-text="true"] .personal-header .personal-back {
   display: flex;
+}
+@media (max-width: 520px) {
+  .personal-page .personal-header {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .personal-page .personal-header .personal-peer-button {
+    gap: 6px;
+  }
+  .personal-page .personal-header .icon-button {
+    width: 36px;
+    min-width: 36px;
+  }
+}
+@media (max-width: 360px) {
+  .personal-page .personal-header .personal-avatar {
+    display: none;
+  }
 }

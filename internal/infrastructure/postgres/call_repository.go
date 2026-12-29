@@ -289,8 +289,8 @@ func (r *CallRepository) Change(ctx context.Context, actor, id, action, clientID
 			// Случайное неиспользуемое приглашение соответствует схеме конференции; публичный
 			// доступ явно запрещён для kind=direct_call на протяжении всей конференции APIs.
 			invite := strings.ReplaceAll(uuid.NewString(), "-", "")
-			if err := tx.Exec(`INSERT INTO conferences(id,owner_id,title,invite_code,status,kind,started_at,waiting_room_enabled)
-    VALUES(?,?,'Личный звонок',?,'active','direct_call',?,false)`, conference, c.CallerUserID, invite, now).Error; err != nil {
+			if err := tx.Exec(`INSERT INTO conferences(id,owner_id,title,invite_code,status,kind,started_at,waiting_room_enabled,media_e2ee)
+    VALUES(?,?,'Личный звонок',?,'active','direct_call',?,false,true)`, conference, c.CallerUserID, invite, now).Error; err != nil {
 				return err
 			}
 			if err := tx.Exec(`INSERT INTO conference_participants(id,conference_id,user_id,display_name,role,status,joined_at,admission_state)

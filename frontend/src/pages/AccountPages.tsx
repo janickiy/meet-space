@@ -1,7 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { KeyboardEvent, SubmitEvent } from "react";
 import {
   Bell,
+  LockKeyhole,
+  MonitorSmartphone,
   ArrowLeft,
   CalendarDays,
   ChevronRight,
@@ -25,10 +35,21 @@ import { TEXT_SIZE_OPTIONS, useAppearance } from "../appearance";
 import type { TextSize } from "../appearance";
 import "./history-notifications.css";
 
+const EncryptionPanel = lazy(() => import("../e2ee/EncryptionPanel"));
 const profileBioLimit = 1000;
 
+function securitySection(hash: string) {
+  if (hash === "#devices") return "devices";
+  if (
+    hash === "#encryption" ||
+    hash.startsWith("#ms-request=") ||
+    hash.startsWith("#ms-pair=")
+  )
+    return "encryption";
+}
+
 /** Показывает вкладки профиля, устройств, уведомлений и оформления внутри диалога аккаунта.
- * @return Содержимое настроек без интеграций и неподдерживаемого раздела безопасности.
+ * @return Содержимое настроек вместе с управлением шифрованием чатов.
  */
 export function SettingsPage() {
   const { user, updateProfile } = useAuth();
@@ -50,6 +71,8 @@ export function SettingsPage() {
       ? [
           { id: "profile", label: "Профиль", Icon: UserRound },
           { id: "accounts", label: "Аккаунты", Icon: UsersRound },
+          { id: "encryption", label: "Шифрование", Icon: LockKeyhole },
+          { id: "devices", label: "Мои устройства", Icon: MonitorSmartphone },
         ]
       : []),
     { id: "audio", label: "Аудио", Icon: Mic },
@@ -59,8 +82,11 @@ export function SettingsPage() {
       : []),
     { id: "appearance", label: "Оформление", Icon: Palette },
   ] as const;
+  const [startPairing, setStartPairing] = useState(false);
   const [activeSection, setActiveSection] = useState<string>(() => {
     const section = window.location.hash;
+    const security = !guest && securitySection(section);
+    if (security) return security;
     if (section === "#accounts" && !guest) return "accounts";
     return ["#audio-video", "#audio-settings"].includes(section)
       ? "audio"
@@ -83,10 +109,26 @@ export function SettingsPage() {
     Boolean(window.location.hash),
   );
   const panel = useRef<HTMLDivElement>(null);
+  const [securityVisit, setSecurityVisit] = useState(0);
+  useEffect(() => {
+    if (guest) return;
+    // A camera may open the QR link in the existing settings tab.
+    function openSecurityLink() {
+      const section = securitySection(window.location.hash);
+      if (!section) return;
+      setStartPairing(false);
+      setActiveSection(section);
+      setMobileSectionOpen(true);
+      setSecurityVisit((visit) => visit + 1);
+      requestAnimationFrame(() => panel.current?.focus());
+    }
+    window.addEventListener("hashchange", openSecurityLink);
+    return () => window.removeEventListener("hashchange", openSecurityLink);
+  }, [guest]);
   // Новый раздел начинается с заголовка, а не с прокрутки предыдущей вкладки.
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
-  }, [activeSection, mobileSectionOpen]);
+  }, [activeSection, mobileSectionOpen, securityVisit]);
   useEffect(
     () => setName(user?.displayName || ""),
     [user?.id, user?.displayName],
@@ -114,6 +156,7 @@ export function SettingsPage() {
     else if (event.key === "End") next = tabs.length - 1;
     else return;
     event.preventDefault();
+    setStartPairing(false);
     setActiveSection(tabs[next].id);
     tabButtons.current[next]?.focus();
   }
@@ -174,6 +217,7 @@ export function SettingsPage() {
               tabButtons.current[index] = node;
             }}
             onClick={() => {
+              setStartPairing(false);
               setActiveSection(id);
               setMobileSectionOpen(true);
               if (horizontalTabs)
@@ -297,6 +341,33 @@ export function SettingsPage() {
           </section>
         )}
         {activeSection === "accounts" && !guest && <AccountManagement />}
+        {(activeSection === "encryption" || activeSection === "devices") &&
+          (!horizontalTabs || mobileSectionOpen) &&
+          !guest &&
+          user && (
+            <section aria-labelledby="security-settings-heading">
+              <div className="account-settings-section-heading">
+                <h2 id="security-settings-heading">
+                  {activeSection === "devices"
+                    ? "Мои устройства"
+                    : "Сквозное шифрование"}
+                </h2>
+              </div>
+              <Suspense fallback={<p role="status">Загрузка…</p>}>
+                <EncryptionPanel
+                  key={user.id + activeSection + securityVisit}
+                  userId={user.id}
+                  section={activeSection}
+                  startPairing={startPairing}
+                  onOpenEncryption={() => {
+                    setStartPairing(true);
+                    setActiveSection("encryption");
+                    requestAnimationFrame(() => panel.current?.focus());
+                  }}
+                />
+              </Suspense>
+            </section>
+          )}
         {activeSection === "audio" && <AudioSettings />}
         {activeSection === "video" && <VideoSettings />}
         {activeSection === "notifications" && (

@@ -4,11 +4,19 @@ import { createPortal } from "react-dom";
 import { Paperclip, X } from "lucide-react";
 import {
   api,
+  assertPlainChat,
+  personalChatAPI,
   errorMessage,
   uploadAttachment,
   type ChatTransport,
 } from "../api";
 import { formatBytes } from "../collaboration";
+import {
+  opaqueAttachment,
+  restoreFiles,
+  sealAttachment,
+  validateEncryptedFile,
+} from "../e2ee/attachments";
 import type { ChatAttachment } from "../types";
 import { Button, ErrorNotice } from "./ui";
 import {
@@ -31,6 +39,8 @@ export { attachmentLimit, validateAttachment } from "../attachmentPolicy";
 interface UploadRow {
   key: string;
   file: File;
+  encrypted: boolean;
+  prepared?: Awaited<ReturnType<typeof sealAttachment>>;
   progress: number;
   state: "uploading" | "ready" | "failed";
   error?: string;
@@ -51,6 +61,7 @@ export function AttachmentUploader({
   onChange,
   onBusy,
   disabled = false,
+  encrypted = false,
   compact = false,
   detailsTarget,
 }: {
@@ -67,6 +78,7 @@ export function AttachmentUploader({
    * @returns void — значение не возвращается; функция выполняет описанные действия.
    */ (busy: boolean) => void;
   disabled?: boolean;
+  encrypted?: boolean;
   /** Показывает только скрепку в компактной строке ввода, сохраняя очередь и ошибки загрузки. */
   compact?: boolean;
   /** Область прокрутки очереди над строкой ввода; сами кнопки остаются доступными внизу. */
@@ -78,6 +90,9 @@ export function AttachmentUploader({
   const [policyError, setPolicyError] = useState("");
   const [policyAttempt, setPolicyAttempt] = useState(0);
   const controllers = useRef(new Map<string, AbortController>());
+  // Web Crypto processes a complete buffer; avoid encrypting five large files at once.
+  const encryptionQueue = useRef(Promise.resolve());
+  const validate = encrypted ? validateEncryptedFile : validateAttachment;
   const mounted = useRef(true);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -203,7 +218,7 @@ export function AttachmentUploader({
     const validation =
       maxBytes === null
         ? "Сначала загрузите ограничение вложений."
-        : validateAttachment(row.file, maxBytes);
+        : validate(row.file, maxBytes);
     if (validation) {
       update(row.key, { state: "failed", error: validation });
       return;
@@ -212,17 +227,49 @@ export function AttachmentUploader({
     controllers.current.set(row.key, controller);
     update(row.key, { state: "uploading", progress: 0, error: undefined });
     try {
+      if (row.encrypted !== encrypted)
+        throw new Error("Режим защиты изменился. Прикрепите файл заново.");
+      if (!encrypted && transport === personalChatAPI)
+        await assertPlainChat(conferenceId, controller.signal);
       const result = await transport.initAttachment(conferenceId, {
         clientRequestId: row.key,
-        filename: row.file.name,
-        size: row.file.size,
-        mimeType: row.file.type || "application/octet-stream",
+        ...(encrypted
+          ? opaqueAttachment(row.file.size)
+          : {
+              filename: row.file.name,
+              size: row.file.size,
+              mimeType: row.file.type || "application/octet-stream",
+            }),
       });
       if (controller.signal.aborted) return;
+      let prepared = row.prepared;
+      if (encrypted && !prepared) {
+        const job = encryptionQueue.current.then(() =>
+          sealAttachment(
+            conferenceId,
+            result.item.id,
+            row.file,
+            controller.signal,
+          ),
+        );
+        encryptionQueue.current = job.then(
+          () => {},
+          () => {},
+        );
+        prepared = await job;
+        if (controller.signal.aborted) return;
+        // A retry can reuse a previously received upload even after a network error.
+        // Keep exactly the same ciphertext and key until finalization succeeds.
+        update(row.key, { prepared });
+      }
+      if (prepared && prepared.metadata.id !== result.item.id)
+        throw new Error(
+          "Идентификатор вложения изменился. Прикрепите файл заново.",
+        );
       if (result.item.status === "pending")
         await uploadAttachment(
           result.uploadUrl,
-          row.file,
+          prepared ? prepared.file : row.file,
           /**
            * Обработчик uploadAttachment выполняет переданный шаг вызова uploadAttachment в чате, файлах и совместной работе.
            *
@@ -240,6 +287,9 @@ export function AttachmentUploader({
         result.item.id,
       );
       if (!mounted.current || controller.signal.aborted) return;
+      const attachment = prepared
+        ? restoreFiles(conferenceId, [finalized.item], [prepared.metadata])[0]
+        : finalized.item;
       onChange(
         /**
          * Обработчик onChange выполняет переданный шаг вызова onChange в чате, файлах и совместной работе.
@@ -260,10 +310,11 @@ export function AttachmentUploader({
              */ (item) => item.id === finalized.item.id,
           )
             ? current
-            : [...current, finalized.item],
+            : [...current, attachment],
       );
       update(row.key, {
         state: "ready",
+        prepared: undefined,
         progress: 100,
         attachmentId: finalized.item.id,
       });
@@ -306,7 +357,7 @@ export function AttachmentUploader({
               return;
             }
             const validation = files
-              .map((file) => validateAttachment(file, maxBytes))
+              .map((file) => validate(file, maxBytes))
               .find(Boolean);
             if (validation) {
               setError(validation);
@@ -322,6 +373,7 @@ export function AttachmentUploader({
                * @returns UploadRow — преобразованное значение текущего элемента для результирующего набора.
                */ (file): UploadRow => ({
                 key: crypto.randomUUID(),
+                encrypted,
                 file,
                 progress: 0,
                 state: "uploading",

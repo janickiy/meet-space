@@ -102,6 +102,7 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, source.ID, target.ID)
 	store := &forwardAuditStorage{objects: map[string]forwardAuditObject{}}
 	repo := NewDirectChatRepository(db)
 	svc, err := chatusecase.NewService(ctx, repo, store, nil)
@@ -152,7 +153,7 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	if forwarded[0].Text != "first" || forwarded[1].Text != "second" || forwarded[0].ForwardedFrom == nil || forwarded[0].ForwardedFrom.SenderName != "Original author" || forwarded[0].SenderID != owner {
 		t.Fatal("wrong order/provenance", forwarded)
 	}
-	if _, err = repo.Edit(ctx, owner, target.ID, forwarded[0].ID, "changed attribution"); !errors.Is(err, apperrors.ErrForbidden) {
+	if _, err = repo.Edit(ctx, owner, target.ID, forwarded[0].ID, chat.EditRequest{Text: "changed attribution"}); !errors.Is(err, apperrors.ErrForbidden) {
 		t.Fatal("forwarded text can be edited under original author attribution", err)
 	}
 	if len(forwarded[1].Attachments) != 1 || forwarded[1].Attachments[0].ObjectKey == second.Attachments[0].ObjectKey || forwarded[1].Attachments[0].ID == a.ID {
@@ -287,7 +288,7 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.Edit(ctx, author, source.ID, fresh.ID, "after"); err != nil {
+	if _, err = repo.Edit(ctx, author, source.ID, fresh.ID, chat.EditRequest{Text: "after"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err = repo.CommitForward(ctx, owner, target.ID, editReq, fp, plan.Messages, nil); !errors.Is(err, apperrors.ErrConflict) {
@@ -360,6 +361,7 @@ func TestAuditForwardFinishedConferenceAndHistoryBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	legacyChatFixture(t, db, target.ID)
 	svc, err := chatusecase.NewService(ctx, NewDirectChatRepository(db), &forwardAuditStorage{objects: map[string]forwardAuditObject{}}, nil)
 	if err != nil {
 		t.Fatal(err)

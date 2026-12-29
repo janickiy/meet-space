@@ -412,3 +412,10 @@
   font-size: 13px;
   text-align: center;
 }
+.direct-call-meta .direct-call-privacy {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  font-size: 13px;
+}

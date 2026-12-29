@@ -29,6 +29,14 @@ type Handler struct {
 	groupDownloads GroupDownloads
 }
 
+// The message body includes a base64-encoded MLS frame and a bounded set of UUIDs.
+func (h *Handler) bindMessage(c *gin.Context, request any) bool {
+	if h.namespace == "conversations" {
+		return httpresponse.BindJSONLimit(c, request, false, 4*chat.MaxCiphertextBytes/3+4096)
+	}
+	return httpresponse.BindJSON(c, request, false)
+}
+
 // NewHandler создает обработчик с зависимостями и ограничениями, необходимыми для постоянных сообщений в чате и приватных вложений.
 //
 // @Parameters:
@@ -96,7 +104,7 @@ func (h *Handler) Send(c *gin.Context) {
 		return
 	}
 	var request chat.SendRequest
-	if !httpresponse.BindJSON(c, &request, false) {
+	if !h.bindMessage(c, &request) {
 		return
 	}
 	item, created, err := h.service.Send(c.Request.Context(), httpmiddleware.UserID(c), id, request)
@@ -125,7 +133,7 @@ func (h *Handler) Edit(c *gin.Context) {
 		return
 	}
 	var request chat.EditRequest
-	if !httpresponse.BindJSON(c, &request, false) {
+	if !h.bindMessage(c, &request) {
 		return
 	}
 	item, err := h.service.Edit(c.Request.Context(), httpmiddleware.UserID(c), id, messageID, request)
@@ -273,7 +281,7 @@ func (h *Handler) Upload(c *gin.Context) {
 	controller := http.NewResponseController(c.Writer)
 	_ = controller.SetReadDeadline(time.Now().Add(60 * time.Second))
 	defer controller.SetReadDeadline(time.Time{})
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, chat.AbsoluteMaxAttachmentBytes+1)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, chat.AbsoluteMaxAttachmentBytes+chat.EncryptedAttachmentTagBytes+1)
 	item, err := h.service.Upload(c.Request.Context(), httpmiddleware.UserID(c), id, attachmentID, c.Request.Body)
 	if err != nil {
 		httpresponse.Fail(c, err)

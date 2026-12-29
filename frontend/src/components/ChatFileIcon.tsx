@@ -58,7 +58,7 @@ export function ChatFileIcon({
   const icon = useRef<HTMLSpanElement>(null);
   const [url, setURL] = useState<string>();
   const previewable = canPreviewChatAttachment(file);
-  const { id, mimeType, size, status } = file;
+  const { id, mimeType, size, status, encryptedFile } = file;
 
   useEffect(() => {
     const element = icon.current;
@@ -77,7 +77,7 @@ export function ChatFileIcon({
       void loadPrivateImage(async () => {
         const source = await transport.attachmentPreview(
           scopeId,
-          { id, mimeType, size, status },
+          { id, mimeType, size, status, encryptedFile },
           authenticated,
           signal,
         );
@@ -105,6 +105,7 @@ export function ChatFileIcon({
     };
   }, [
     authenticated,
+    encryptedFile,
     id,
     mimeType,
     previewable,
