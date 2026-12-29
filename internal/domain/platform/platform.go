@@ -15,7 +15,8 @@ import "time"
 // Capabilities описывает функции сервера без указания адресов провайдеров, токенов или
 // секретных данных.
 type Capabilities struct {
-	RecordingModes []string `json:"recordingModes"`
+	RecordingModes      []string `json:"recordingModes"`
+	DirectCallMediaE2EE bool     `json:"directCallMediaE2ee"`
 }
 
 // Failure — это ограниченное операционное событие без идентификаторов пользователя или

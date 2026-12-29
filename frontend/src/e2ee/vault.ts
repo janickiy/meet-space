@@ -120,67 +120,82 @@ export function withVault<T>(
       "Для E2EE нужен современный браузер с HTTPS и локальным хранилищем.",
     );
   const prefix = vaultScope(userId) + "/";
-  return navigator.locks.request("meetspace-e2ee-v1/" + vaultScope(userId), async () => {
-    const keyName = prefix + "key";
-    let key: CryptoKey = await transaction("readonly", (store) =>
-      store.get(keyName),
-    );
-    if (!key) {
-      key = await crypto.subtle.generateKey(
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["encrypt", "decrypt"],
+  return navigator.locks.request(
+    "meetspace-e2ee-v1/" + vaultScope(userId),
+    async () => {
+      const keyName = prefix + "key";
+      let key: CryptoKey = await transaction("readonly", (store) =>
+        store.get(keyName),
       );
-      await transaction("readwrite", (store) => store.add(key, keyName));
-    }
-    return fn({
-      async get<T>(name: string) {
-        const record = await transaction("readonly", (store) =>
-          store.get(prefix + name),
+      if (!key) {
+        key = await crypto.subtle.generateKey(
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"],
         );
-        return record ? unseal<T>(key, prefix + name, record) : undefined;
-      },
-      async save(entries, remove = []) {
-        // Commit the change token in the same transaction as the history
-        // records, so a failed write cannot make a backup look up to date.
-        // A reserved outgoing generation has no server message ID yet and
-        // cannot enter a backup until the send has been acknowledged.
-        const history = (name: string) => name.startsWith("history/");
-        const acknowledged = Object.entries(entries).some(
-          ([name, value]) =>
-            history(name) &&
-            value &&
-            typeof value === "object" &&
-            "messageId" in value &&
-            value.messageId,
-        );
-        if (acknowledged || remove.some(history))
-          entries = { ...entries, historyVersion: crypto.randomUUID() };
-        const records = await Promise.all(
-          Object.entries(entries).map(
-            async ([name, value]) =>
-              [prefix + name, await seal(key, prefix + name, value)] as const,
-          ),
-        );
-        if (!records.length && !remove.length) return;
-        await transaction("readwrite", (store) => {
-          for (const [name, value] of records) store.put(value, name);
-          for (const name of remove) store.delete(prefix + name);
-          return store.count(keyName);
-        });
-      },
-      async list(start) {
-        const range = IDBKeyRange.bound(
-          prefix + start,
-          prefix + start + "\uffff",
-        );
-        const names = await transaction("readonly", (store) =>
-          store.getAllKeys(range),
-        );
-        return names.map((name) => String(name).slice(prefix.length));
-      },
-    });
-  });
+        await transaction("readwrite", (store) => store.add(key, keyName));
+      }
+      return fn({
+        async get<T>(name: string) {
+          const record = await transaction("readonly", (store) =>
+            store.get(prefix + name),
+          );
+          return record ? unseal<T>(key, prefix + name, record) : undefined;
+        },
+        async save(entries, remove = []) {
+          // Commit the change token in the same transaction as the history
+          // records, so a failed write cannot make a backup look up to date.
+          // A reserved outgoing generation has no server message ID yet and
+          // cannot enter a backup until the send has been acknowledged.
+          const history = (name: string) => name.startsWith("history/");
+          const acknowledged = Object.entries(entries).some(
+            ([name, value]) =>
+              history(name) &&
+              value &&
+              typeof value === "object" &&
+              "messageId" in value &&
+              value.messageId,
+          );
+          if (acknowledged || remove.some(history))
+            entries = { ...entries, historyVersion: crypto.randomUUID() };
+          const records = await Promise.all(
+            Object.entries(entries).map(
+              async ([name, value]) =>
+                [prefix + name, await seal(key, prefix + name, value)] as const,
+            ),
+          );
+          if (!records.length && !remove.length) return;
+          await transaction("readwrite", (store) => {
+            for (const [name, value] of records) store.put(value, name);
+            for (const name of remove) store.delete(prefix + name);
+            return store.count(keyName);
+          });
+        },
+        async list(start) {
+          const range = IDBKeyRange.bound(
+            prefix + start,
+            prefix + start + "\uffff",
+          );
+          const names = await transaction("readonly", (store) =>
+            store.getAllKeys(range),
+          );
+          return names.map((name) => String(name).slice(prefix.length));
+        },
+      });
+    },
+  );
+}
+
+// Installed apps call this only after confirmed account deletion. Delete
+// exactly one namespace, including the wrapping key, in a single transaction.
+export async function eraseAccountVault(userId: string) {
+  if (!userId) throw new Error("Не указан аккаунт.");
+  const scope = vaultScope(userId);
+  await navigator.locks.request("meetspace-e2ee-v1/" + scope, () =>
+    transaction("readwrite", (store) =>
+      store.delete(IDBKeyRange.bound(scope + "/", scope + "/\uffff")),
+    ),
+  );
 }
 
 // A stale clear-history event must not remove messages received after its cutoff.

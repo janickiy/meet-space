@@ -69,6 +69,8 @@ type Service struct {
 func (s *Service) Capabilities(ctx context.Context) domain.Capabilities {
 	return domain.Capabilities{
 		RecordingModes: []string{records.ModeComposite, records.ModeAudioOnly, records.ModeIndividualTracks, records.ModeScreenFocus},
+		// Native clients can check this before ringing or accepting a call.
+		DirectCallMediaE2EE: true,
 	}
 }
 
