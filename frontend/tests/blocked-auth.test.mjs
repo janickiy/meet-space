@@ -9,6 +9,12 @@ import {
 } from "../src/api.ts";
 const originalFetch = globalThis.fetch;
 let rejected;
+/**
+ * Формирует ответ API с JSON-описанием ошибки.
+ *
+ * @param status — код HTTP.
+ * @param message — текст ошибки.
+ */
 const response = (status, message) =>
   new Response(JSON.stringify({ message }), {
     status,
@@ -27,6 +33,7 @@ afterEach(() => {
 });
 test("protected blocked response rejects only the token used by the request", async () => {
   configureAuth("current-token");
+  /** Имитирует отказ в защищённом запросе из-за блокировки аккаунта. */
   globalThis.fetch = async () => response(403, "account blocked");
   await assert.rejects(
     api.me(),
@@ -37,6 +44,7 @@ test("protected blocked response rejects only the token used by the request", as
 });
 test("ordinary permission failure never rejects an active account", async () => {
   configureAuth("current-token");
+  /** Возвращает отказ в доступе без признака блокировки аккаунта. */
   globalThis.fetch = async () => response(403, "access denied");
   await assert.rejects(
     api.me(),
@@ -48,6 +56,7 @@ test("ordinary permission failure never rejects an active account", async () => 
 test("response from an account switched away cannot reject the new account", async () => {
   configureAuth("old-token");
   let finish;
+  /** Откладывает ответ до смены активного аккаунта. */
   globalThis.fetch = () =>
     new Promise((resolve) => {
       finish = resolve;
@@ -65,6 +74,7 @@ test("response from an account switched away cannot reject the new account", asy
 });
 test("public auth forms translate blocked and duplicate email without rejecting another session", async () => {
   configureAuth("other-account");
+  /** Имитирует ответ о блокировке для публичной формы входа. */
   globalThis.fetch = async () => response(403, "account blocked");
   await assert.rejects(
     api.login("blocked@example.test", "synthetic-password"),
@@ -74,6 +84,7 @@ test("public auth forms translate blocked and duplicate email without rejecting 
     api.recoverPassword("blocked@example.test"),
     isAccountBlocked,
   );
+  /** Возвращает конфликт при регистрации уже занятого адреса почты. */
   globalThis.fetch = async () => response(409, "email is already registered");
   await assert.rejects(
     api.register("blocked@example.test", "synthetic-password", "QA"),
@@ -83,6 +94,7 @@ test("public auth forms translate blocked and duplicate email without rejecting 
   assert.deepEqual(rejected, []);
 });
 test("unavailable recovery describes the current service capability", async () => {
+  /** Имитирует недоступную службу восстановления пароля. */
   globalThis.fetch = async () => response(503, "password recovery unavailable");
   await assert.rejects(
     api.recoverPassword("active@example.test"),
@@ -93,6 +105,7 @@ test("unavailable recovery describes the current service capability", async () =
 });
 test("blocked file request uses the same scoped session rejection", async () => {
   configureAuth("file-token");
+  /** Возвращает отказ в загрузке файла из-за блокировки аккаунта. */
   globalThis.fetch = async () => response(403, "account blocked");
   await assert.rejects(api.userAvatar("synthetic-user"), isAccountBlocked);
   assert.deepEqual(rejected, [{ token: "file-token", reason: "blocked" }]);

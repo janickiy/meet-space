@@ -71,9 +71,12 @@ func NewPostProcessor(ffmpegPath string) *PostProcessor {
 	}
 }
 
-// FinalizeComposite joins validated SFU recording segments and creates a preview.
-// ctx bounds FFmpeg operations; recordDir contains the completed local segments.
-// It returns artifact metadata only after output validation succeeds.
+// FinalizeComposite объединяет сегменты записи SFU и создаёт превью. Возвращает метаданные только
+// после проверки результата.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - recordDir: локальный каталог завершённых сегментов записи.
 func (p *PostProcessor) FinalizeComposite(ctx context.Context, recordDir string) (Result, error) {
 	segments, err := findSegments(recordDir)
 	if err != nil {
@@ -239,6 +242,10 @@ func (p *PostProcessor) durationFloat(ctx context.Context, path string) (float64
 }
 
 // checkSegments проверяет каждый завершённый сегмент перед сборкой итогового файла.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - segments: пути к завершённым сегментам записи.
 func (p *PostProcessor) checkSegments(ctx context.Context, segments []string) error {
 	for _, segment := range segments {
 		duration, err := p.durationFloat(ctx, segment)

@@ -22,6 +22,12 @@ export { defaultLabel };
 
 // The first root must survive both a crash before POST and a lost response after it.
 // An existing server identity always requires a device certificate or explicit recovery.
+/**
+ * Сопоставляет локальное устройство с реестром и оформляет первое подключение.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function ensureDevice(userId: string, signal?: AbortSignal) {
   if (!navigator.locks || !globalThis.isSecureContext || !globalThis.indexedDB)
     throw new Error(
@@ -155,6 +161,13 @@ export async function ensureDevice(userId: string, signal?: AbortSignal) {
   );
 }
 
+/**
+ * Обновляет состояние шифрования после изменения устройства.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param state — Новое состояние подключения устройства.
+ */
 export async function deviceChanged(
   client: QueryClient,
   userId: string,
@@ -174,6 +187,13 @@ export async function deviceChanged(
 }
 
 // Only public status is cached in React Query. Credentials stay in the local vault.
+/**
+ * Запускает фоновое обслуживание устройства до отмены.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 export function maintainDevices(
   client: QueryClient,
   userId: string,
@@ -184,6 +204,7 @@ export function maintainDevices(
   let busy = false;
   let nextCheck = 0;
   let ready = false;
+  /** Проверяет устройство, ожидающие передачи истории и резервное копирование. */
   async function check() {
     if (signal.aborted || busy) return;
     busy = true;
@@ -225,7 +246,7 @@ export function maintainDevices(
               await withVault(userId, (v) => v.save({}, ["transfer"]));
               client.setQueryData(
                 status,
-                "Копия истории больше недоступна. Восстановите историю из резервной копии.",
+                "Копия истории для переноса больше недоступна.",
               );
             } else
               client.setQueryData(
@@ -237,7 +258,7 @@ export function maintainDevices(
         }
         const { runAutoBackup } = await import("./autoBackup");
         await runAutoBackup(userId, signal).catch(() => {
-          /* The settings panel shows backup errors separately. */
+          /* A failed background backup must not interrupt device synchronization. */
         });
       }
     } catch {
@@ -247,6 +268,7 @@ export function maintainDevices(
       busy = false;
     }
   }
+  /** Запрашивает внеочередную проверку устройства. */
   function refresh() {
     nextCheck = 0;
     void check();

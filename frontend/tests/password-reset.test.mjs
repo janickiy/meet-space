@@ -18,6 +18,12 @@ afterEach(() => {
 
 test("reset posts credentials only in the body without using another active session", async () => {
   const controller = new AbortController();
+  /**
+   * Проверяет публичный POST-запрос сброса пароля без отправки cookie.
+   *
+   * @param url — адрес перехваченного запроса.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "/api/v1/auth/reset-password");
     assert.equal(options.method, "POST");
@@ -42,6 +48,7 @@ test("reset posts credentials only in the body without using another active sess
 });
 
 test("expired or reused links have an actionable message", async () => {
+  /** Возвращает сообщение о неверной или просроченной ссылке сброса пароля. */
   globalThis.fetch = async () =>
     new Response(
       JSON.stringify({ message: "invalid or expired password reset link" }),
@@ -59,6 +66,7 @@ test("expired or reused links have an actionable message", async () => {
 });
 
 test("blocked reset does not revoke an unrelated browser account", async () => {
+  /** Имитирует блокировку аккаунта при восстановлении пароля. */
   globalThis.fetch = async () =>
     new Response(JSON.stringify({ message: "account blocked" }), {
       status: 403,

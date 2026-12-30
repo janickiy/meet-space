@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -32,10 +40,17 @@ import (
 
 type qrLDAPSettings struct{ cfg directory.Config }
 
+// LDAP возвращает конфигурацию временного LDAP-каталога.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (s qrLDAPSettings) LDAP(context.Context) (directory.Config, error) { return s.cfg, nil }
 
-// Run a private, loopback-only slapd with a disposable trust anchor. No existing
-// LDAP URL, account, client configuration or database is used.
+// startQRDirectory запускает отдельный локальный slapd с временным корневым сертификатом, не
+// затрагивая существующие аккаунты, настройки и базы LDAP.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func startQRDirectory(t *testing.T) (*ldap.Conn, directory.Config) {
 	t.Helper()
 	bin, schema := os.Getenv("MEETSPACE_QR_SLAPD"), os.Getenv("MEETSPACE_QR_LDAP_SCHEMA")
@@ -46,6 +61,11 @@ func startQRDirectory(t *testing.T) (*ldap.Conn, directory.Config) {
 		t.Fatal("expected absolute slapd and schema paths")
 	}
 	dir := t.TempDir()
+
+	// must останавливает тест при ошибке операции с каталогом LDAP.
+	//
+	// @Parameters:
+	//   - err: Ошибка выполненной операции.
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -108,6 +128,12 @@ overlay memberof
 	t.Cleanup(func() { _ = conn.Close() })
 	conn.SetTimeout(3 * time.Second)
 	must(conn.Bind(admin, password))
+
+	// add добавляет запись с заданными атрибутами в тестовый каталог LDAP.
+	//
+	// @Parameters:
+	//   - dn: Полное имя записи в каталоге.
+	//   - attrs: Имена атрибутов и их значения.
 	add := func(dn string, attrs map[string][]string) {
 		t.Helper()
 		req := ldap.NewAddRequest(dn, nil)
@@ -133,6 +159,11 @@ overlay memberof
 	}
 }
 
+// TestAuditQRLiveOpenLDAP проверяет отказ во входе после исключения пользователя из
+// группы в тестовом OpenLDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditQRLiveOpenLDAP(t *testing.T) {
 	db := auditDatabase(t)
 	conn, cfg := startQRDirectory(t)

@@ -27,6 +27,11 @@ const staticRoutes = new Set([
   "/errors",
 ]);
 
+/**
+ * Определяет раздел панели без передачи личных данных из URL.
+ *
+ * @param pathname — Путь текущей страницы.
+ */
 export function telemetryRoute(pathname: string): string {
   const path = pathname.split(/[?#]/, 1)[0];
   return staticRoutes.has(path) ? path : "unknown";
@@ -105,6 +110,11 @@ export interface ReporterOptions {
 }
 
 // Reports are bounded and never persist raw errors, URLs, credentials or bodies.
+/**
+ * Создаёт обработчик ошибок панели с ограничением частоты отчётов.
+ *
+ * @param options — Настройки отбора и отправки событий диагностики.
+ */
 export function createAdminErrorReporter(options: ReporterOptions) {
   const now = options.now || Date.now;
   const recent = new Map<string, number>();
@@ -114,6 +124,12 @@ export function createAdminErrorReporter(options: ReporterOptions) {
   let total = 0;
   let closed = false;
   return {
+    /**
+     * Отправляет обезличенное описание ошибки активного сеанса.
+     *
+     * @param code — Категория клиентской ошибки.
+     * @param error — Ошибка операции.
+     */
     report(code: ClientErrorCode, error: unknown): void {
       try {
         if (closed || !options.isActive() || total >= 20) return;
@@ -151,6 +167,7 @@ export function createAdminErrorReporter(options: ReporterOptions) {
         // Telemetry failure must not affect the application or recurse.
       }
     },
+    /** Останавливает отправку отчётов. */
     close() {
       closed = true;
       for (const controller of pending) controller.abort();
@@ -161,15 +178,36 @@ export function createAdminErrorReporter(options: ReporterOptions) {
 }
 
 let reporter: ReturnType<typeof createAdminErrorReporter> | undefined;
+/**
+ * Передаёт ошибку установленному обработчику панели.
+ *
+ * @param code — Категория клиентской ошибки.
+ * @param error — Ошибка операции.
+ */
 export function reportAdminError(code: ClientErrorCode, error: unknown) {
   reporter?.report(code, error);
 }
+/**
+ * Подключает перехват ошибок браузера и возвращает функцию очистки.
+ *
+ * @param options — Настройки отбора и отправки событий диагностики.
+ */
 export function installAdminTelemetry(options: ReporterOptions): () => void {
   if (reporter) return () => {};
   const current = createAdminErrorReporter(options);
   reporter = current;
+  /**
+   * Регистрирует необработанную ошибку страницы.
+   *
+   * @param event — Событие с необработанной ошибкой страницы.
+   */
   const onError = (event: ErrorEvent) =>
     current.report("uncaught_error", event.error);
+  /**
+   * Регистрирует необработанную ошибку Promise.
+   *
+   * @param event — Событие с причиной отклонения Promise.
+   */
   const onRejection = (event: PromiseRejectionEvent) =>
     current.report("unhandled_rejection", event.reason);
   window.addEventListener("error", onError);

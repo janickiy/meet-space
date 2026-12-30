@@ -24,10 +24,20 @@ ORIGIN = 'https://localhost:18081'
 TLS = ssl._create_unverified_context()  # Fixed loopback synthetic fixture only.
 
 
+# docker запускает Docker и сохраняет вывод команды.
+#
+# @args
+#   - args: аргументы командной строки Docker.
+#   - check: завершать ли проверку при ошибке команды.
+#   - timeout: предельная длительность в секундах.
 def docker(*args, check=True, timeout=20):
     return subprocess.run(['docker', *args], check=check, capture_output=True, timeout=timeout)
 
 
+# owned проверяет имя и метки контейнера перед изменением состояния тестового стенда.
+#
+# @args
+#   - name: имя контейнера из разрешённого списка.
 def owned(name):
     if name not in {PREFIX + v for v in ('api', 'proxy', 'postgres', 'redis', 'storage')}:
         raise RuntimeError('container is not in the fixed disposable allowlist')
@@ -37,10 +47,22 @@ def owned(name):
     return labels
 
 
+# connection создаёт соединение с локальной панелью администратора.
+#
+# @args
+#   - timeout: тайм-аут соединения в секундах.
 def connection(timeout=12):
     return http.client.HTTPSConnection('localhost', 18081, context=TLS, timeout=timeout)
 
 
+# request отправляет запрос к административному API и возвращает метрики, ответ и cookie.
+#
+# @args
+#   - path: относительный путь API.
+#   - cookie: cookie сеанса.
+#   - credentials: данные авторизации для тела запроса.
+#   - csrf: токен защиты от подделки запроса.
+#   - method: HTTP-метод.
 def request(path, *, cookie='', credentials=None, csrf='', method='GET'):
     conn = connection()
     headers = {'Cookie': cookie} if cookie else {}
@@ -72,6 +94,10 @@ def request(path, *, cookie='', credentials=None, csrf='', method='GET'):
     return result, payload, session
 
 
+# login входит в тестовую панель и возвращает cookie и токен CSRF.
+#
+# @args
+#   - credentials: учётные данные тестового администратора.
 def login(credentials):
     result, data, cookie = request('/auth/login', credentials=credentials, method='POST')
     if result['status'] != 200 or not cookie:
@@ -79,6 +105,10 @@ def login(credentials):
     return cookie, data['csrfToken']
 
 
+# snapshot сохраняет профили API и сведения о состоянии Redis.
+#
+# @args
+#   - prefix: префикс путей к файлам снимка.
 def snapshot(prefix):
     owned(PREFIX + 'api')
     owned(PREFIX + 'redis')
@@ -93,6 +123,7 @@ def snapshot(prefix):
     Path(str(prefix) + '-redis-clients.txt').write_bytes(clients)
 
 
+# readiness получает HTTP-статус готовности API внутри контейнера.
 def readiness():
     result = docker('exec', PREFIX + 'api', 'wget', '-S', '-O', '/dev/null', '-T', '4',
                     'http://127.0.0.1:8085/health/ready', check=False, timeout=8)
@@ -100,6 +131,12 @@ def readiness():
     return int(statuses[-1]) if statuses else 'transport_error'
 
 
+# outages проверяет поведение API при отключении зависимостей и после их восстановления.
+#
+# @args
+#   - credentials: учётные данные тестового администратора.
+#   - output: путь для отчёта.
+#   - dependencies: службы стенда, отключаемые по очереди.
 def outages(credentials, output, dependencies):
     for service in ('api', 'postgres', 'redis'):
         owned(PREFIX + service)
@@ -137,6 +174,10 @@ def outages(credentials, output, dependencies):
     return report
 
 
+# cancellation проверяет отмену чтения при блокировке в тестовой базе данных.
+#
+# @args
+#   - credentials: учётные данные тестового администратора.
 def cancellation(credentials):
     """Cancel a real blocked read, holding a lock only in audit_preview."""
     owned(PREFIX + 'postgres')
@@ -147,6 +188,7 @@ def cancellation(credentials):
     conn = connection()
     query = ("SELECT count(*) FROM pg_stat_activity WHERE datname='audit_preview' "
              "AND wait_event_type='Lock' AND query ILIKE '%users%'")
+    # waiters подсчитывает запросы PostgreSQL, ожидающие освобождения блокировки.
     def waiters():
         return int(subprocess.run(command + ['-c', query], capture_output=True, check=True, timeout=5).stdout)
     try:
@@ -186,6 +228,7 @@ def cancellation(credentials):
     return result
 
 
+# main выбирает сценарий диагностики административного API и сохраняет результаты.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('snapshot', 'login-burst', 'outages', 'cancellation'))
@@ -208,6 +251,10 @@ def main():
     else:
         barrier = threading.Barrier(8)
         sessions = []
+        # one выполняет один вход одновременно с остальными потоками и учитывает созданный сеанс.
+        #
+        # @args
+        #   - _: неиспользуемый номер параллельного запроса.
         def one(_):
             barrier.wait(timeout=5)
             result, data, cookie = request('/auth/login', credentials=credentials, method='POST')

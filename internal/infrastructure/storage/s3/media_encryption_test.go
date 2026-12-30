@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package s3
 
 import (
@@ -12,6 +20,11 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+// TestEncryptedMediaPartUsesPrivateAuthenticatedS3 проверяет авторизованную отправку и чтение
+// закрытых частей зашифрованной записи в S3.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptedMediaPartUsesPrivateAuthenticatedS3(t *testing.T) {
 	const bucket = "private-bucket"
 	key := "e2ee-recordings/" + uuid.NewString() + "/00000.bin"

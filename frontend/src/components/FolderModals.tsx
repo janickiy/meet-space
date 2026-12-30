@@ -14,6 +14,15 @@ import type { PersonalFolder } from "../types";
 import { Button, ErrorNotice, Modal } from "./ui";
 import "./folders.css";
 
+/**
+ * Создаёт или переименовывает личную папку.
+ *
+ * @param folder — Данные выбранной папки.
+ * @param onSaved — Обработчик успешного сохранения.
+ * @param onCancel — Отмена действия и возврат из формы.
+ * @param busyGate — Блокировка повторной отправки формы.
+ * @param onUnavailable — Обработчик недоступности выбранной папки.
+ */
 export function FolderNameForm({
   folder,
   onSaved,
@@ -37,6 +46,7 @@ export function FolderNameForm({
   const gate = busyGate || ownGate;
   useEffect(() => input.current?.focus(), []);
   const mutation = useMutation({
+    /** Отправляет имя новой или существующей папки. */
     mutationFn: () =>
       folder
         ? api.renameFolder(
@@ -45,16 +55,32 @@ export function FolderNameForm({
             request.signal(),
           )
         : api.createFolder(name.trim().normalize("NFC"), request.signal()),
+    /**
+     * Передаёт сохранённую папку вызывающей форме.
+     *
+     * @param item — Обновлённая сервером папка.
+     */
     onSuccess: ({ item }) => {
       if (!request.mounted.current || !user) return;
       void invalidateFolders(client, user.id);
       gate.current = false;
       onSaved(item);
     },
+    /**
+     * Показывает причину отказа в сохранении папки.
+     *
+     * @param error — Ошибка операции.
+     */
     onError: (error) => {
       if (folder && request.mounted.current && folderAccessDenied(error))
         onUnavailable?.();
     },
+    /**
+     * Завершает обработку формы папки.
+     *
+     * @param _ — Неиспользуемый результат операции.
+     * @param error — Ошибка операции.
+     */
     onSettled: (_, error) => {
       if (error) gate.current = false;
     },
@@ -116,6 +142,15 @@ export function FolderNameForm({
   );
 }
 
+/**
+ * Открывает окно управления папкой.
+ *
+ * @param mode — Действие с папкой.
+ * @param folder — Данные выбранной папки.
+ * @param onClose — Обработчик закрытия.
+ * @param onDeleted — Обработчик подтверждённого удаления.
+ * @param returnFocus — Элемент для возврата фокуса после закрытия.
+ */
 export function FolderManageModal({
   mode,
   folder,
@@ -141,6 +176,15 @@ export function FolderManageModal({
     />
   );
 }
+/**
+ * Показывает форму нужного действия с папкой.
+ *
+ * @param mode — Действие с папкой.
+ * @param folder — Данные выбранной папки.
+ * @param onClose — Обработчик закрытия.
+ * @param onDeleted — Обработчик подтверждённого удаления.
+ * @param returnFocus — Элемент для возврата фокуса после закрытия.
+ */
 function FolderManageModalContent({
   mode,
   folder,
@@ -158,6 +202,7 @@ function FolderManageModalContent({
   const client = useQueryClient();
   const request = useFolderRequest();
   const gate = useRef(false);
+  /** Закрывает окно для недоступной папки. */
   const unavailable = () => {
     if (!request.mounted.current || !user || !folder) return;
     purgeFolder(client, user.id, folder.id);
@@ -166,7 +211,9 @@ function FolderManageModalContent({
     onDeleted?.();
   };
   const remove = useMutation({
+    /** Удаляет текущую папку. */
     mutationFn: () => api.deleteFolder(folder!.id, request.signal()),
+    /** Обновляет навигацию после удаления папки. */
     onSuccess: () => {
       if (!request.mounted.current || !user) return;
       purgeFolder(client, user.id, folder!.id);
@@ -174,9 +221,15 @@ function FolderManageModalContent({
       onClose();
       onDeleted?.();
     },
+    /**
+     * Обрабатывает отказ в удалении папки.
+     *
+     * @param error — Ошибка операции.
+     */
     onError: (error) => {
       if (folderAccessDenied(error)) unavailable();
     },
+    /** Освобождает блокировку действий с папкой. */
     onSettled: () => {
       gate.current = false;
     },

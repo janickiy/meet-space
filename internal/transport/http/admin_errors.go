@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -15,11 +23,26 @@ import (
 // ErrorResources is optional so the technical log does not change the boundary
 // used by the existing administrative resource endpoints or their consumers.
 type ErrorResources interface {
+	// ListErrors возвращает администратору страницу журнала ошибок.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: фильтры журнала ошибок и параметры страницы.
 	ListErrors(context.Context, errorlogs.Query) (errorlogs.Page, error)
+	// ErrorDetail возвращает подробности одной ошибки для панели администратора.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор события в журнале ошибок.
 	ErrorDetail(context.Context, string) (errorlogs.Event, error)
 }
 
+// errorQuery разбирает фильтры и курсор страницы журнала ошибок.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func errorQuery(c *gin.Context) (errorlogs.Query, error) {
+	// invalid возвращает пустой запрос к журналу ошибок вместе с ошибкой проверки параметров.
 	invalid := func() (errorlogs.Query, error) {
 		return errorlogs.Query{}, apperrors.New(apperrors.ErrInvalidInput, "Некорректные параметры журнала ошибок")
 	}
@@ -55,6 +78,10 @@ func errorQuery(c *gin.Context) (errorlogs.Query, error) {
 	return errorlogs.ValidateQuery(query)
 }
 
+// errorList возвращает страницу ошибок для административной панели.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) errorList(c *gin.Context) {
 	query, err := errorQuery(c)
 	if err != nil {
@@ -70,6 +97,10 @@ func (h *adminHandler) errorList(c *gin.Context) {
 	adminResult(c, page, err)
 }
 
+// errorDetail возвращает подробности выбранной записи журнала ошибок.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) errorDetail(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil || id.String() != c.Param("id") {

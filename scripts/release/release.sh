@@ -39,6 +39,10 @@ start_dependencies() {
 }
 
 # drain_service закрывает приём работы и ждёт нулевой активности до пересоздания контейнера.
+#
+# @args
+#   - $1: имя службы в Compose.
+#   - $2: порт служебного HTTP-интерфейса внутри контейнера.
 drain_service() {
   local service="$1" port="$2" id response start=$SECONDS timeout="${RELEASE_DRAIN_TIMEOUT:-300}"
   [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || fail "Invalid drain timeout"
@@ -54,7 +58,8 @@ drain_service() {
   fail "$service is still active and remains draining; no forced restart performed"
 }
 
-# До возобновления проверяем весь установленный набор, включая остановленные контейнеры.
+# check_resume_images сверяет образы всех установленных служб перед возобновлением, включая
+#   остановленные контейнеры.
 check_resume_images() {
   local service id desired current
   for service in "${RELEASE_APPLICATIONS[@]}" proxy; do
@@ -67,6 +72,9 @@ check_resume_images() {
 }
 
 # deploy_apps обновляет службы последовательно; совместимость БД проверяется до вызова.
+#
+# @args
+#   - $1: true для принудительного пересоздания контейнеров, по умолчанию false.
 deploy_apps() {
   local service port id desired current current_hash desired_hash force="${1:-false}"
   retire_legacy_services --check-migration --retire-queue

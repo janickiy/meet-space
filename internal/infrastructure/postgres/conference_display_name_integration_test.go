@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -11,6 +19,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
+// TestConferenceDisplaysRenamedAccountInExistingMeetingAndChat проверяет обновление имени аккаунта
+// в существующей конференции и её чате.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConferenceDisplaysRenamedAccountInExistingMeetingAndChat(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -40,6 +53,13 @@ func TestConferenceDisplaysRenamedAccountInExistingMeetingAndChat(t *testing.T) 
 	}
 
 	meetingChat := NewChatRepository(db)
+
+	// send отправляет в чат конференции сообщение или ответ на другое сообщение.
+	//
+	// @Parameters:
+	//   - senderID: Идентификатор отправителя.
+	//   - body: Текст сообщения.
+	//   - replyTo: Идентификатор исходного сообщения или пустая строка.
 	send := func(senderID, body, replyTo string) chat.Message {
 		t.Helper()
 		request, fingerprint, err := chat.NormalizeSend(chat.SendRequest{
@@ -73,6 +93,13 @@ func TestConferenceDisplaysRenamedAccountInExistingMeetingAndChat(t *testing.T) 
 	if err != nil || membership.ID != ownerMembershipID || membership.DisplayName != newName {
 		t.Fatalf("existing membership: id=%q name=%q error=%v", membership.ID, membership.DisplayName, err)
 	}
+
+	// checkNames сверяет обновлённое имя владельца и псевдоним гостя в списке участников.
+	//
+	// @Parameters:
+	//   - source: Название проверяемого источника данных.
+	//   - people: Полученные участники конференции.
+	//   - err: Ошибка получения списка.
 	checkNames := func(source string, people []conferences.Participant, err error) {
 		t.Helper()
 		if err != nil {

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package conferencesapp
 
 import (
@@ -19,7 +27,13 @@ type timelineCapture struct {
 	query  conferences.TimelineQuery
 }
 
-// Timeline records the validated filters without invoking other service methods.
+// Timeline сохраняет проверенные фильтры и возвращает пустую страницу конференций без
+// вызова других методов сервиса.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - query: Фильтры, порядок и границы страницы.
 func (s *timelineCapture) Timeline(_ context.Context, _ string, query conferences.TimelineQuery) (conferences.TimelinePage, error) {
 	s.called, s.query = true, query
 	page := conferences.TimelinePage{Items: []conferences.View{}}
@@ -30,7 +44,11 @@ func (s *timelineCapture) Timeline(_ context.Context, _ string, query conference
 	return page, nil
 }
 
-// TestTimelineSortQuery verifies HTTP defaults, explicit orders and cursor validation.
+// TestTimelineSortQuery проверяет стандартную и явную сортировку конференций, а также
+// отклонение неверных курсоров.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTimelineSortQuery(t *testing.T) {
 	meeting := conferences.Conference{ID: "00000000-0000-4000-8000-000000000001", CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
 	oldestCursor := conferences.EncodeTimelineCursor(meeting, "oldest")
@@ -67,6 +85,10 @@ func TestTimelineSortQuery(t *testing.T) {
 	}
 }
 
+// TestTimelineOffsetQuery проверяет разбор смещения страницы конференций из параметров запроса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTimelineOffsetQuery(t *testing.T) {
 	meeting := conferences.Conference{ID: "00000000-0000-4000-8000-000000000001", CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
 	cursor := conferences.EncodeTimelineCursor(meeting, "newest")

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -35,9 +43,31 @@ type PasswordRecoveryDelivery struct {
 	Email string
 }
 type PasswordRecoveryRepository interface {
+	// Request сохраняет одноразовый запрос на сброс пароля вместе с заданием для отправки письма.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: данные проверяемого аккаунта.
+	//   - arg3: данные одноразового сброса пароля.
 	Request(context.Context, users.User, PasswordRecovery) error
+	// Consume погашает одноразовый токен, заменяет хеш пароля и отзывает прежние сеансы.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: хеш одноразового токена восстановления пароля.
+	//   - arg3: хеш нового пароля пользователя.
 	Consume(context.Context, string, string) (string, error)
+	// Delivery получает данные для отправки ссылки сброса пароля по заданию очереди.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание на отправку уведомления по почте.
 	Delivery(context.Context, jobs.Job) (PasswordRecoveryDelivery, error)
+	// ChangedDelivery находит адрес получателя уведомления о смене пароля.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание на отправку уведомления по почте.
 	ChangedDelivery(context.Context, jobs.Job) (string, error)
 }
 type passwordRecoveryOptions struct {
@@ -47,25 +77,43 @@ type passwordRecoveryOptions struct {
 	onReset func(string)
 }
 
+// WithPasswordRecovery подключает настройки, хранилище и защиту токенов восстановления пароля.
+//
+// @Parameters:
+//   - reader: источник действующих настроек приложения.
+//   - repo: хранилище запросов восстановления пароля.
+//   - cipher: компонент шифрования и расшифровки служебных секретов.
 func (s *Service) WithPasswordRecovery(reader platformsettings.Reader, repo PasswordRecoveryRepository, cipher VerificationCipher) *Service {
 	s.recovery = &passwordRecoveryOptions{reader: reader, repo: repo, cipher: cipher}
 	return s
 }
 
-// WithPasswordResetObserver closes this replica's sockets immediately. Other
-// replicas enforce the same durable revocation during authorization checks.
+// WithPasswordResetObserver подключает немедленное закрытие локальных сокетов при сбросе пароля.
+// Другие экземпляры учитывают отзыв при следующей проверке доступа.
+//
+// @Parameters:
+//   - observer: обработчик завершения соединений после сброса пароля.
 func (s *Service) WithPasswordResetObserver(observer func(string)) *Service {
 	if s.recovery != nil {
 		s.recovery.onReset = observer
 	}
 	return s
 }
+
+// recoverySMTPReady проверяет комплектность настроек SMTP для восстановления паролей.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func recoverySMTPReady(v platformsettings.Values) bool {
 	return v.SMTPEnabled && v.SMTPHost != "" && v.SMTPUsername != "" && v.SMTPFrom != "" && v.SMTPPasswordConfigured && v.SMTPPort > 0 && v.SMTPPort <= 65535 && (v.SMTPTLSMode == "tls" || v.SMTPTLSMode == "starttls")
 }
 
-// PasswordRecovery queues a durable email without disclosing whether a normal
-// account exists. Blocked accounts keep their explicitly requested 403 response.
+// PasswordRecovery ставит письмо в очередь без раскрытия существования обычного аккаунта. Для
+// заблокированного аккаунта сохраняется ответ 403.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - email: адрес электронной почты пользователя.
 func (s *Service) PasswordRecovery(ctx context.Context, email string) error {
 	if err := s.requireLocalAuthentication(ctx); err != nil {
 		return err
@@ -110,6 +158,13 @@ func (s *Service) PasswordRecovery(ctx context.Context, email string) error {
 	}
 	return s.recovery.repo.Request(ctx, user, value)
 }
+
+// ResetPassword задаёт новый пароль по одноразовому токену.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - token: одноразовый токен сброса пароля.
+//   - password: новый пароль аккаунта.
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
 	if err := s.requireLocalAuthentication(ctx); err != nil {
 		return err
@@ -154,6 +209,11 @@ type PasswordRecoverySender struct {
 	PublicURL string
 }
 
+// Handle обрабатывает задание на отправку ссылки сброса или уведомления о смене пароля.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание на отправку уведомления по почте.
 func (s PasswordRecoverySender) Handle(ctx context.Context, job jobs.Job) error {
 	values, err := s.Reader.Snapshot(ctx)
 	if err != nil {

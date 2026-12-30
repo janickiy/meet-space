@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package profile
 
 import (
@@ -21,7 +29,20 @@ type avatarRepo struct {
 	savedID string
 }
 
+// GetByID возвращает тестовый профиль для операций с аватаром.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (r *avatarRepo) GetByID(context.Context, string) (users.User, error) { return r.user, nil }
+
+// SaveAvatar сверяет версию авторизации и сохраняет аватар в тестовом профиле.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор владельца.
+//   - data: Нормализованное изображение.
+//   - expectedAuthVersion: Ожидаемая версия авторизации.
 func (r *avatarRepo) SaveAvatar(_ context.Context, id string, data []byte, expectedAuthVersion int64) (users.User, error) {
 	if expectedAuthVersion != r.user.AuthVersion {
 		return users.User{}, apperrors.ErrUnauthorized
@@ -30,13 +51,28 @@ func (r *avatarRepo) SaveAvatar(_ context.Context, id string, data []byte, expec
 	r.data = data
 	return r.user, nil
 }
+
+// ReadAvatar возвращает сохранённые данные аватара.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор инициатора.
+//   - arg3: Идентификатор владельца аватара.
 func (r *avatarRepo) ReadAvatar(context.Context, string, string) ([]byte, error) { return r.data, nil }
 
 type forbiddenBody struct{ reads int }
 
+// Read учитывает попытку чтения и сразу сообщает о конце потока.
+//
+// @Parameters:
+//   - arg1: Буфер для данных изображения.
 func (b *forbiddenBody) Read([]byte) (int, error) { b.reads++; return 0, io.EOF }
 
-// TestAvatarChangesOwnAccount verifies mutation scope, normalization and deletion.
+// TestAvatarChangesOwnAccount проверяет изменение, нормализацию и удаление
+// аватара только своего аккаунта.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAvatarChangesOwnAccount(t *testing.T) {
 	repo := &avatarRepo{user: users.User{ID: testActor, PasswordHash: "synthetic", AuthVersion: 7}}
 	s := NewAvatarService(repo)
@@ -58,7 +94,11 @@ func TestAvatarChangesOwnAccount(t *testing.T) {
 	}
 }
 
-// TestAvatarDeniedBeforeDecode ensures guest and canceled requests cannot decode.
+// TestAvatarDeniedBeforeDecode проверяет отказ гостям и отменённым
+// запросам до декодирования аватара.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAvatarDeniedBeforeDecode(t *testing.T) {
 	conference := "00000000-0000-4000-8000-000000000002"
 	for _, guest := range []bool{true, false} {
@@ -82,7 +122,11 @@ func TestAvatarDeniedBeforeDecode(t *testing.T) {
 	}
 }
 
-// TestAvatarDecodeBudget rejects excess work rather than accumulating uploads.
+// TestAvatarDecodeBudget проверяет отклонение лишних загрузок при исчерпании лимита
+// одновременного декодирования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAvatarDecodeBudget(t *testing.T) {
 	s := NewAvatarService(&avatarRepo{user: users.User{ID: testActor, PasswordHash: "synthetic"}})
 	s.uploads <- struct{}{}

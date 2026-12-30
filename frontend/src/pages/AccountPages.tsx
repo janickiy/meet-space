@@ -38,14 +38,19 @@ import "./history-notifications.css";
 const EncryptionPanel = lazy(() => import("../e2ee/EncryptionPanel"));
 const profileBioLimit = 1000;
 
+/**
+ * Определяет раздел настроек по фрагменту ссылки.
+ *
+ * @param hash — Фрагмент адреса после символа решётки.
+ */
 function securitySection(hash: string) {
-  if (hash === "#devices") return "devices";
+  if (hash === "#encryption") return "encryption";
   if (
-    hash === "#encryption" ||
+    hash === "#devices" ||
     hash.startsWith("#ms-request=") ||
     hash.startsWith("#ms-pair=")
   )
-    return "encryption";
+    return "devices";
 }
 
 /** Показывает вкладки профиля, устройств, уведомлений и оформления внутри диалога аккаунта.
@@ -82,7 +87,6 @@ export function SettingsPage() {
       : []),
     { id: "appearance", label: "Оформление", Icon: Palette },
   ] as const;
-  const [startPairing, setStartPairing] = useState(false);
   const [activeSection, setActiveSection] = useState<string>(() => {
     const section = window.location.hash;
     const security = !guest && securitySection(section);
@@ -113,10 +117,10 @@ export function SettingsPage() {
   useEffect(() => {
     if (guest) return;
     // A camera may open the QR link in the existing settings tab.
+    /** Открывает раздел настроек, указанный в адресе. */
     function openSecurityLink() {
       const section = securitySection(window.location.hash);
       if (!section) return;
-      setStartPairing(false);
       setActiveSection(section);
       setMobileSectionOpen(true);
       setSecurityVisit((visit) => visit + 1);
@@ -137,6 +141,7 @@ export function SettingsPage() {
   useEffect(() => {
     const media = window.matchMedia?.("(max-width: 767px)");
     if (!media) return;
+    /** Меняет расположение вкладок при изменении ширины окна. */
     const update = () => setHorizontalTabs(media.matches);
     media.addEventListener?.("change", update);
     return () => media.removeEventListener?.("change", update);
@@ -156,12 +161,15 @@ export function SettingsPage() {
     else if (event.key === "End") next = tabs.length - 1;
     else return;
     event.preventDefault();
-    setStartPairing(false);
     setActiveSection(tabs[next].id);
     tabButtons.current[next]?.focus();
   }
 
-  /** Проверяет изменённые поля и сохраняет их в текущем профиле. */
+  /**
+   * Проверяет изменённые поля и сохраняет их в текущем профиле.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function saveProfile(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || bioTooLong || (!nameChanged && !bioChanged)) return;
@@ -217,7 +225,6 @@ export function SettingsPage() {
               tabButtons.current[index] = node;
             }}
             onClick={() => {
-              setStartPairing(false);
               setActiveSection(id);
               setMobileSectionOpen(true);
               if (horizontalTabs)
@@ -358,9 +365,7 @@ export function SettingsPage() {
                   key={user.id + activeSection + securityVisit}
                   userId={user.id}
                   section={activeSection}
-                  startPairing={startPairing}
                   onOpenEncryption={() => {
-                    setStartPairing(true);
                     setActiveSection("encryption");
                     requestAnimationFrame(() => panel.current?.focus());
                   }}

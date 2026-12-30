@@ -19,12 +19,18 @@ type SafetyReport = {
   reviewedAt: string | null;
 };
 
+/** Показывает жалобы пользователей на нарушения. */
 export function SafetyReports() {
   const list = useList<SafetyReport>("safety-reports");
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [error, setError] = useState("");
   const reviewed = list.status === "reviewed";
 
+  /**
+   * Отмечает жалобу как рассмотренную.
+   *
+   * @param report — Выбранная жалоба пользователя.
+   */
   async function review(report: SafetyReport) {
     setReviewing(report.id);
     setError("");

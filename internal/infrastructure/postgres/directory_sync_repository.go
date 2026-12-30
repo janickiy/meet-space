@@ -24,10 +24,22 @@ import (
 // DirectorySyncRepository хранит очередь и результаты отдельно от содержимого каталога.
 type DirectorySyncRepository struct{ db *gorm.DB }
 
+// NewDirectorySyncRepository создаёт репозиторий заданий синхронизации LDAP.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewDirectorySyncRepository(db *gorm.DB) *DirectorySyncRepository {
 	return &DirectorySyncRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
 
+// Enqueue планирует синхронизацию каталога с учётом интервала, ручного запуска и текущего задания.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - revision: ожидаемая версия настроек каталога.
+//   - interval: интервал между запланированными синхронизациями.
+//   - manual: инициирована ли синхронизация вручную.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *DirectorySyncRepository) Enqueue(ctx context.Context, revision int64, interval time.Duration, manual bool, audit admin.AuditInput) (bool, error) {
 	queued := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -83,6 +95,11 @@ func (r *DirectorySyncRepository) Enqueue(ctx context.Context, revision int64, i
 	return queued, err
 }
 
+// checkDirectoryJobLease проверяет, что исполнитель ещё владеет арендой задания LDAP.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - job: задание очереди с данными действующей аренды.
 func checkDirectoryJobLease(tx *gorm.DB, job jobs.Job) error {
 	var id string
 	result := tx.Raw(`SELECT id FROM background_jobs WHERE id=?::uuid AND kind=? AND state='processing'
@@ -97,6 +114,10 @@ func checkDirectoryJobLease(tx *gorm.DB, job jobs.Job) error {
 }
 
 // Succeeded читает результат того же задания после повторного получения аренды.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (r *DirectorySyncRepository) Succeeded(ctx context.Context, job jobs.Job) (bool, error) {
 	var succeeded bool
 	result := r.db.WithContext(ctx).Raw(`SELECT s.status='succeeded' FROM ldap_sync_runs s
@@ -112,6 +133,11 @@ func (r *DirectorySyncRepository) Succeeded(ctx context.Context, job jobs.Job) (
 	return succeeded, nil
 }
 
+// Begin отмечает начало синхронизации и возвращает время запуска по часам БД.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (r *DirectorySyncRepository) Begin(ctx context.Context, job jobs.Job) (time.Time, error) {
 	var started time.Time
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -132,6 +158,14 @@ func (r *DirectorySyncRepository) Begin(ctx context.Context, job jobs.Job) (time
 	return started, err
 }
 
+// Complete завершает синхронизацию каталога с сохранением счётчиков и кода результата.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
+//   - counts: счётчики результатов применения снимка каталога.
+//   - total: общее число записей в снимке каталога.
+//   - code: код ошибки синхронизации или пустая строка при успехе.
 func (r *DirectorySyncRepository) Complete(ctx context.Context, job jobs.Job, counts directory.LDAPApplyResult, total int, code string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := checkDirectoryJobLease(tx, job); err != nil {
@@ -142,6 +176,13 @@ func (r *DirectorySyncRepository) Complete(ctx context.Context, job jobs.Job, co
 }
 
 // completeDirectorySync применяется под блокировкой строки задания.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - job: задание очереди с данными действующей аренды.
+//   - counts: счётчики результатов применения снимка каталога.
+//   - total: общее число записей в снимке каталога.
+//   - code: код ошибки синхронизации или пустая строка при успехе.
 func completeDirectorySync(tx *gorm.DB, job jobs.Job, counts directory.LDAPApplyResult, total int, code string) error {
 	status := "succeeded"
 	if code != "" {
@@ -160,6 +201,12 @@ func completeDirectorySync(tx *gorm.DB, job jobs.Job, counts directory.LDAPApply
 	return directorySyncTransitionError(tx, job)
 }
 
+// directorySyncTransitionError отличает уже завершённую синхронизацию от потери права обновить
+// задание.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - job: задание очереди с данными действующей аренды.
 func directorySyncTransitionError(tx *gorm.DB, job jobs.Job) error {
 	var succeeded bool
 	if err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM ldap_sync_runs WHERE singleton AND job_id=?::uuid AND status='succeeded')`, job.ID).Scan(&succeeded).Error; err != nil {
@@ -171,6 +218,10 @@ func directorySyncTransitionError(tx *gorm.DB, job jobs.Job) error {
 	return jobs.ErrLeaseLost
 }
 
+// Status возвращает состояние синхронизации с каталогом LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *DirectorySyncRepository) Status(ctx context.Context) (directory.SyncStatus, error) {
 	var status directory.SyncStatus
 	err := r.db.WithContext(ctx).Raw(`SELECT status,last_started_at,last_completed_at,last_succeeded_at,error_code,

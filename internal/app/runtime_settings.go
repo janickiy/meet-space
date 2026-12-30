@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -10,6 +18,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// newRuntimeSettings создаёт службу изменяемых настроек приложения.
+//
+// @Parameters:
+//   - cfg: исходные настройки приложения.
+//   - db: подключение к PostgreSQL через GORM.
 func newRuntimeSettings(cfg config.Config, db *gorm.DB) (*settingsusecase.Service, error) {
 	media, err := config.LoadMedia()
 	if err != nil {
@@ -17,6 +30,14 @@ func newRuntimeSettings(cfg config.Config, db *gorm.DB) (*settingsusecase.Servic
 	}
 	return runtimeSettingsWithMedia(cfg, media, db)
 }
+
+// runtimeSettingsWithMedia создаёт службу настроек с исходными значениями приложения и
+// медиасервера.
+//
+// @Parameters:
+//   - cfg: исходные настройки приложения.
+//   - media: конфигурация медиасервера.
+//   - db: подключение к PostgreSQL через GORM.
 func runtimeSettingsWithMedia(cfg config.Config, media config.MediaConfig, db *gorm.DB) (*settingsusecase.Service, error) {
 	protector, err := security.NewProviderTokens(cfg.StageSeven.EncryptionKey)
 	if err != nil {

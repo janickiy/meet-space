@@ -26,9 +26,13 @@ func (r *Runtime) ConfigureDrain(begin func(), active func() int) {
 	r.beginDrain, r.activeWork = begin, active
 }
 
-// StartMaintenance запускает периодические задачи до Run и открытия HTTP.
-// Отдельный контекст позволяет остановить планировщики, пока завершаются
-// ранее принятые задания и пользовательские запросы.
+// StartMaintenance запускает периодические задачи до Run и открытия HTTP. Отдельный контекст
+// позволяет остановить планировщики, пока завершаются ранее принятые задания и пользовательские
+// запросы.
+//
+// @Parameters:
+//   - parent: родительский контекст фоновых задач процесса.
+//   - loops: фоновые циклы, останавливаемые по отмене контекста.
 func (r *Runtime) StartMaintenance(parent context.Context, loops ...func(context.Context)) {
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
@@ -44,6 +48,9 @@ func (r *Runtime) StartMaintenance(parent context.Context, loops ...func(context
 }
 
 // WaitMaintenance ожидает остановки задач перед закрытием их зависимостей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *Runtime) WaitMaintenance(ctx context.Context) error {
 	if r.maintenanceDone == nil {
 		return nil
@@ -56,8 +63,11 @@ func (r *Runtime) WaitMaintenance(ctx context.Context) error {
 	}
 }
 
-// AdminHandler учитывает второй HTTP-сервер в общем счётчике API.
-// Проверка доступности процесса остаётся доступной при остановке.
+// AdminHandler учитывает второй HTTP-сервер в общем счётчике API. Проверка доступности процесса
+// остаётся доступной при остановке.
+//
+// @Parameters:
+//   - next: обработчик запросов административного сервера.
 func (r *Runtime) AdminHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodGet || req.URL.Path != "/health" {

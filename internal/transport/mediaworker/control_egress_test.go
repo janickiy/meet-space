@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package mediaworker
 
 import (
@@ -12,6 +20,8 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
+// testRecordingEgressRequest формирует корректный запрос потока записи с
+// уникальными идентификаторами.
 func testRecordingEgressRequest() media.EgressRequest {
 	return media.EgressRequest{
 		RequestID: uuid.NewString(), ConferenceID: uuid.NewString(), RecordingID: uuid.NewString(),
@@ -20,6 +30,10 @@ func testRecordingEgressRequest() media.EgressRequest {
 	}
 }
 
+// TestEgressRejectsRemovedPurpose проверяет отклонение запроса медиапотока с устаревшей целью.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEgressRejectsRemovedPurpose(t *testing.T) {
 	for _, purpose := range []string{"captions", "recording", ""} {
 		t.Run(purpose, func(t *testing.T) {
@@ -43,6 +57,10 @@ func TestEgressRejectsRemovedPurpose(t *testing.T) {
 	}
 }
 
+// TestRecordingEgressRequestStillDecodes проверяет разбор поддерживаемого запроса потока записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingEgressRequestStillDecodes(t *testing.T) {
 	want := testRecordingEgressRequest()
 	raw, err := json.Marshal(want)

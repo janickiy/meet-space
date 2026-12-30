@@ -16,12 +16,23 @@ import {
 } from "ts-mls";
 import { string, bytes, base64, utf8 } from "./vault";
 import type { LocalDevice, Device } from "./devices";
+/** Возвращает набор алгоритмов, используемый группами MLS. */
 export const suite = () =>
   getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+/**
+ * Кодирует идентификаторы владельца и устройства для MLS.
+ *
+ * @param d — Данные устройства и его ключей.
+ */
 export function deviceIdentity(d: Pick<Device, "userId" | "deviceId">) {
   return d.userId + "/" + d.deviceId;
 }
 
+/**
+ * Формирует удостоверение участника из данных устройства.
+ *
+ * @param device — Данные устройства.
+ */
 export function credential(device: LocalDevice) {
   return {
     credentialType: defaultCredentialTypes.basic,
@@ -29,6 +40,11 @@ export function credential(device: LocalDevice) {
   };
 }
 
+/**
+ * Создаёт пакет ключей MLS устройства.
+ *
+ * @param device — Данные устройства.
+ */
 export async function generatePackage(device: LocalDevice) {
   const now = BigInt(Math.floor(Date.now() / 1000));
   return generateKeyPackageWithKey({
@@ -42,6 +58,11 @@ export async function generatePackage(device: LocalDevice) {
   });
 }
 
+/**
+ * Извлекает данные участника из удостоверения.
+ *
+ * @param credential — Удостоверение устройства MLS.
+ */
 export function identity(credential: Credential) {
   if (
     credential.credentialType !== defaultCredentialTypes.basic ||
@@ -51,6 +72,11 @@ export function identity(credential: Credential) {
   return string(credential.identity);
 }
 
+/**
+ * Готовит контекст библиотеки MLS для операций с ключами.
+ *
+ * @param keys — Ключи устройства для контекста MLS.
+ */
 export async function makeContext(
   keys: Map<string, string>,
 ): Promise<MlsContext> {
@@ -58,6 +84,11 @@ export async function makeContext(
     cipherSuite: await suite(),
     authService: {
       batchSize: 100,
+      /**
+       * Проверяет наборы удостоверений устройств.
+       *
+       * @param batches — Наборы пакетов ключей участников.
+       */
       async validateCredentialBatch(batches) {
         for (const entry of batches.flat()) {
           if (
@@ -83,9 +114,20 @@ export async function makeContext(
     },
   };
 }
+/**
+ * Связывает идентификатор группы MLS с чатом и сеансом.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param id — Идентификатор сеанса MLS.
+ */
 export function groupId(conversation: string, id: string) {
   return "meetspace/v1/" + conversation + "/" + id;
 }
+/**
+ * Декодирует пакет ключей MLS.
+ *
+ * @param data — Байты пакета ключей.
+ */
 export function decodePackage(data: string) {
   const frame = decode(mlsMessageDecoder, bytes(data));
   if (frame?.wireformat !== wireformats.mls_key_package)
@@ -93,6 +135,15 @@ export function decodePackage(data: string) {
   return frame.keyPackage;
 }
 
+/**
+ * Проверяет соответствие состояния группы ожидаемому составу.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param id — Идентификатор сеанса MLS.
+ * @param state — Состояние подключения к комнате.
+ * @param local — Данные локального устройства.
+ * @param expected — Ожидаемые данные для сверки.
+ */
 export function checkState(
   conversation: string,
   id: string,

@@ -1,6 +1,15 @@
 import type { ChatMessage, ChatPage } from "../types";
 import { readHistoryPage } from "./chat";
 
+/**
+ * Ищет сообщения в доступной локальной истории чата.
+ *
+ * @param user — Идентификатор локального пользователя.
+ * @param id — Идентификатор переписки.
+ * @param q — Текст поискового запроса.
+ * @param before — Курсор для загрузки более ранних элементов.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function searchHistory(
   user: string,
   id: string,
@@ -33,7 +42,13 @@ export async function searchHistory(
     );
     signal.throwIfAborted();
     const ids = await new Promise<string[]>((resolve, reject) => {
+      /**
+       * Возвращает результаты локального поиска.
+       *
+       * @param event — Ответ рабочего потока с найденными сообщениями.
+       */
       worker.onmessage = (event) => resolve(event.data);
+      /** Отклоняет запрос поиска при ошибке рабочего потока. */
       worker.onerror = () =>
         reject(new Error("Не удалось выполнить локальный поиск."));
       worker.postMessage({

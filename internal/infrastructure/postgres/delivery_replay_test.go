@@ -23,11 +23,27 @@ import (
 
 type countingDelivery struct{ count int }
 
+// Send подсчитывает отправки писем при повторной обработке задания.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Письмо из задания доставки.
 func (m *countingDelivery) Send(context.Context, api.EmailMessage) error { m.count++; return nil }
 
+// TestDeliveryFencesExpiredAndCompletedAttempts проверяет защиту от повторной доставки по
+// истёкшим и завершённым попыткам.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDeliveryFencesExpiredAndCompletedAttempts(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := t.Context()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - sql: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if err := db.Exec(sql, args...).Error; err != nil {
@@ -42,6 +58,8 @@ func TestDeliveryFencesExpiredAndCompletedAttempts(t *testing.T) {
 	exec("INSERT INTO notifications(id,user_id,type,payload,dedup_key) VALUES(?,?,'conference.soon',jsonb_build_object('conferenceId',?::uuid),?)", notification, user, meeting, notification)
 	exec("UPDATE background_jobs SET available_at=now()+interval '1 hour' WHERE kind='integrations.delivery' AND payload->>'channel'='push'")
 	repo := NewJobRepository(db)
+
+	// claim берёт из очереди задание доставки уведомления с арендой на одну минуту.
 	claim := func() jobs.Job {
 		t.Helper()
 		j, ok, err := repo.Claim(ctx, "integrations.delivery", time.Minute)
@@ -50,6 +68,11 @@ func TestDeliveryFencesExpiredAndCompletedAttempts(t *testing.T) {
 		}
 		return j
 	}
+
+	// expire переносит срок окончания аренды задания в прошлое для проверки повторной выдачи.
+	//
+	// @Parameters:
+	//   - j: Выданное задание.
 	expire := func(j jobs.Job) {
 		t.Helper()
 		exec("UPDATE background_jobs SET lease_until=now()-interval '1 second' WHERE id=?", j.ID)
@@ -89,6 +112,11 @@ func TestDeliveryFencesExpiredAndCompletedAttempts(t *testing.T) {
 	}
 }
 
+// TestInvitationReplayPreservesStatusAndManualRetry проверяет сохранение статуса приглашения и
+// ручного повтора при повторной обработке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestInvitationReplayPreservesStatusAndManualRetry(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := t.Context()
@@ -101,6 +129,8 @@ func TestInvitationReplayPreservesStatusAndManualRetry(t *testing.T) {
 	}
 	invitations := NewConferenceInvitationRepository(db)
 	request := conferences.InvitationRequest{Emails: []string{"guest@example.invalid"}}
+
+	// invite приглашает участника в конференцию и возвращает статус приглашения.
 	invite := func() string {
 		t.Helper()
 		results, err := invitations.Invite(ctx, owner, room, request)
@@ -110,6 +140,8 @@ func TestInvitationReplayPreservesStatusAndManualRetry(t *testing.T) {
 		return results[0].Status
 	}
 	queue := NewJobRepository(db)
+
+	// claim берёт из очереди задание отправки приглашения с арендой на одну минуту.
 	claim := func() jobs.Job {
 		t.Helper()
 		j, ok, err := queue.Claim(ctx, "integrations.invitation", time.Minute)
@@ -118,6 +150,11 @@ func TestInvitationReplayPreservesStatusAndManualRetry(t *testing.T) {
 		}
 		return j
 	}
+
+	// expire переносит срок окончания аренды задания в прошлое для проверки повторной выдачи.
+	//
+	// @Parameters:
+	//   - j: Выданное задание.
 	expire := func(j jobs.Job) {
 		t.Helper()
 		if err := db.Exec("UPDATE background_jobs SET lease_until=now()-interval '1 second' WHERE id=?", j.ID).Error; err != nil {

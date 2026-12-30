@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,6 +23,10 @@ import (
 
 type ErrorLogsRepository struct{ db *gorm.DB }
 
+// NewErrorLogsRepository создаёт репозиторий журнала ошибок.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewErrorLogsRepository(db *gorm.DB) *ErrorLogsRepository {
 	return &ErrorLogsRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
@@ -24,15 +36,22 @@ type errorLogRow struct {
 	StackJSON       json.RawMessage `gorm:"column:stack;type:jsonb"`
 }
 
+// TableName возвращает имя таблицы error_events для сопоставления модели в GORM.
 func (errorLogRow) TableName() string { return "error_events" }
+
+// event восстанавливает событие и его стек вызовов из строки БД.
 func (r errorLogRow) event() errorlogs.Event {
 	e := r.Event
 	_ = json.Unmarshal(r.StackJSON, &e.Stack)
 	return e
 }
 
-// WriteBatch serializes only this small journal's mutation. Receipt insertion,
-// aggregation and pruning commit together, so a retry never counts twice.
+// WriteBatch записывает пакет событий с агрегированием и очисткой в одной транзакции. Повторная
+// доставка не увеличивает счётчики дважды.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - batch: пакет событий с идентификатором для защиты от повторов.
 func (r *ErrorLogsRepository) WriteBatch(ctx context.Context, batch errorlogs.Batch) error {
 	if len(batch.Events) > errorlogs.MaxBatchSize {
 		return apperrors.ErrInvalidInput
@@ -121,6 +140,12 @@ ON CONFLICT(fingerprint) DO UPDATE SET
 		return tx.Exec(`DELETE FROM error_event_batches WHERE id IN (SELECT id FROM error_event_batches ORDER BY created_at DESC,id DESC OFFSET 20000)`).Error
 	})
 }
+
+// errorLogQuery применяет фильтры журнала ошибок к запросу БД.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
+//   - q: фильтры и границы страницы журнала ошибок.
 func errorLogQuery(db *gorm.DB, q errorlogs.Query) *gorm.DB {
 	db = db.Where("first_seen >= clock_timestamp()-interval '14 days'")
 	if q.Service != "" {
@@ -145,6 +170,12 @@ func errorLogQuery(db *gorm.DB, q errorlogs.Query) *gorm.DB {
 	}
 	return db
 }
+
+// List возвращает страницу сгруппированных ошибок по фильтрам журнала.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: фильтры и границы страницы журнала ошибок.
 func (r *ErrorLogsRepository) List(ctx context.Context, q errorlogs.Query) (errorlogs.Page, error) {
 	out := errorlogs.Page{Items: []errorlogs.Event{}, RetentionDays: errorlogs.RetentionDays, MaxRecords: errorlogs.MaxRecords}
 	q, err := errorlogs.ValidateQuery(q)
@@ -176,6 +207,12 @@ func (r *ErrorLogsRepository) List(ctx context.Context, q errorlogs.Query) (erro
 	}
 	return out, nil
 }
+
+// Get находит запись журнала ошибок по идентификатору.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор события в журнале ошибок.
 func (r *ErrorLogsRepository) Get(ctx context.Context, id string) (errorlogs.Event, error) {
 	parsed, err := uuid.Parse(id)
 	if err != nil {

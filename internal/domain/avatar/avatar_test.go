@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package avatar
 
 import (
@@ -13,7 +21,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
-// TestNormalize validates format, crop, dimensions and removal of trailing data.
+// TestNormalize проверяет формат, обрезку, размеры аватара и удаление данных после изображения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNormalize(t *testing.T) {
 	for _, format := range []string{"png", "jpeg"} {
 		t.Run(format, func(t *testing.T) {
@@ -42,7 +53,11 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-// TestLargeAvatar exercises a valid PNG larger than the old 1 MiB proxy cap.
+// TestLargeAvatar проверяет загрузку корректного PNG размером выше
+// старого лимита прокси в один МиБ.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLargeAvatar(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 900, 600))
 	random := rand.New(rand.NewPCG(1, 2))
@@ -64,7 +79,11 @@ func TestLargeAvatar(t *testing.T) {
 	}
 }
 
-// TestNormalizeRejectsUntrustedInputs prevents unsupported or oversized decoding.
+// TestNormalizeRejectsUntrustedInputs проверяет отклонение слишком больших изображений
+// и неподдерживаемых форматов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNormalizeRejectsUntrustedInputs(t *testing.T) {
 	var oversized bytes.Buffer
 	if err := png.Encode(&oversized, image.NewRGBA(image.Rect(0, 0, 2049, 1))); err != nil {

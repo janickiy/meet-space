@@ -1,7 +1,3 @@
-// Copyright 2026 Alexander Yanitskiy
-// Контакты автора: см. NOTICE в корне проекта.
-// SPDX-License-Identifier: Apache-2.0
-
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
@@ -14,6 +10,12 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 10000,
+      /**
+       * Определяет, следует ли повторить запрос рабочего пространства.
+       *
+       * @param count — Число предыдущих неудачных попыток.
+       * @param error — Ошибка операции.
+       */
       retry: (count, error) =>
         !(
           error instanceof ApiError &&
@@ -25,6 +27,7 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Подключает контексты приложения и маршруты рабочего пространства. */
 export default function WorkspaceApp() {
   useEffect(installRecordingAudioUnlock, []);
 

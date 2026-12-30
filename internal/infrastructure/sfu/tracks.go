@@ -138,7 +138,12 @@ func (m *Manager) receive(p *peer, remote *pion.TrackRemote, transport *pion.RTP
 	}
 }
 
-// distribute ставит один неизменяемый пакет в ограниченные очереди. Сетевые записи выполняют подписчики.
+// distribute ставит один неизменяемый пакет в ограниченные очереди. Сетевые записи выполняют
+// подписчики.
+//
+// @Parameters:
+//   - t: исходная опубликованная медиадорожка.
+//   - packet: пакет RTP исходной дорожки.
 func (m *Manager) distribute(t *publishedTrack, packet *rtp.Packet) {
 	m.recordPacket(t, packet)
 	t.mu.Lock()

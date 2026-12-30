@@ -95,7 +95,13 @@ func (e *Events) Broadcast(ctx context.Context, event realtime.Envelope) error {
 	return e.PublishConversation(ctx, m.ConversationID, strings.TrimPrefix(event.Type, "chat."), map[string]any{"conversationId": m.ConversationID, "type": kind, "message": m})
 }
 
-// BroadcastMessageReactionsUpdated invalidates a message for its conversation members.
+// BroadcastMessageReactionsUpdated уведомляет участников переписки об изменении реакций на
+// сообщение.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - conversationID: идентификатор переписки.
+//   - messageID: идентификатор сообщения, реакции на которое изменились.
 func (e *Events) BroadcastMessageReactionsUpdated(ctx context.Context, conversationID, messageID string) error {
 	return e.PublishConversation(ctx, conversationID, realtime.MessageReactionsUpdated, realtime.MessageReactionsUpdate{
 		ConversationID: conversationID,

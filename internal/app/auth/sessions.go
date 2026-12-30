@@ -89,6 +89,10 @@ func (h *Handler) WithSessionCookies(publicURL string, secure bool) *Handler {
 //   - result1: выполняется ли описанное в документации условие операции или произошло ли успешное изменение ее условного состояния.
 func (h *Handler) PersistentSessionsEnabled() bool { return h.persistentSessions }
 
+// requestOrigin выбирает публичный адрес сервера или определяет его по HTTPS и заголовку Host.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) requestOrigin(c *gin.Context) string {
 	if h.publicOrigin != "" {
 		return h.publicOrigin

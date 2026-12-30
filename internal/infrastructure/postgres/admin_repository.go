@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -21,19 +29,40 @@ import (
 // AdminRepository shares the existing database but never user authentication state.
 type AdminRepository struct{ db *gorm.DB }
 
+// NewAdminRepository создаёт репозиторий администрирования на базе PostgreSQL.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewAdminRepository(db *gorm.DB) *AdminRepository {
 	return &AdminRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
+
+// ByUsername ищет администратора по логину.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - u: нормализованный логин администратора.
 func (r *AdminRepository) ByUsername(ctx context.Context, u string) (admin.Administrator, error) {
 	var a admin.Administrator
 	err := r.db.WithContext(ctx).Where("username = ?", u).Take(&a).Error
 	return a, mapNotFound(err)
 }
+
+// ByID ищет администратора по идентификатору.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
 func (r *AdminRepository) ByID(ctx context.Context, id string) (admin.Administrator, error) {
 	var a admin.Administrator
 	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&a).Error
 	return a, mapNotFound(err)
 }
+
+// Status возвращает состояние инициализации административных аккаунтов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *AdminRepository) Status(ctx context.Context) (*admin.Administrator, error) {
 	var a admin.Administrator
 	err := r.db.WithContext(ctx).Order("CASE WHEN status='active' THEN 0 ELSE 1 END, created_at, id").Take(&a).Error
@@ -42,14 +71,20 @@ func (r *AdminRepository) Status(ctx context.Context) (*admin.Administrator, err
 	}
 	return &a, err
 }
+
+// adminLock сериализует изменения административных аккаунтов до конца транзакции.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
 func adminLock(tx *gorm.DB) error { return tx.Exec("SELECT pg_advisory_xact_lock(748239106)").Error }
 
-// adminMutationGuard rechecks the authenticated HTTP capability inside the write
-// transaction. A request waiting for its body, password work, or a database lock
-// cannot commit after logout, account blocking, or password reset has committed.
-// Lock order is administrator -> session -> mutation target. Administrator CRUD
-// takes the existing advisory lock first; unrelated record/user writes need no
-// global lock. Trusted server-only CLI calls have no HTTP authorization context.
+// adminMutationGuard повторно проверяет права внутри транзакции записи, чтобы учесть выход из
+// сеанса, блокировку или сброс пароля за время ожидания. Сначала блокирует администратора, затем
+// сеанс и объект изменения. Изменения администраторов требуют предварительного adminLock. У
+// доверенных команд сервера нет контекста HTTP-авторизации.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
 func adminMutationGuard(tx *gorm.DB) error {
 	auth, present := admin.AuthorizationFromContext(tx.Statement.Context)
 	if !present {
@@ -74,6 +109,10 @@ func adminMutationGuard(tx *gorm.DB) error {
 	return err
 }
 
+// adminError преобразует конфликт логина и отсутствие записи в прикладные ошибки.
+//
+// @Parameters:
+//   - err: ошибка при обращении к PostgreSQL.
 func adminError(err error) error {
 	var p *pgconn.PgError
 	if errors.As(err, &p) && p.Code == "23505" {
@@ -81,6 +120,12 @@ func adminError(err error) error {
 	}
 	return mapNotFound(err)
 }
+
+// auditInsert добавляет событие аудита в текущей транзакции.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - a: сведения о событии для записи в журнал аудита.
 func auditInsert(tx *gorm.DB, a admin.AuditInput) error {
 	// All caller-supplied metadata is allowlisted. Passwords, cookies and tokens have no audit representation.
 	safe := map[string]any{}
@@ -103,6 +148,12 @@ func auditInsert(tx *gorm.DB, a admin.AuditInput) error {
 	event := admin.AuditEvent{ID: uuid.NewString(), AdministratorID: actor, Username: truncateAdmin(a.Username, 40), Action: truncateAdmin(a.Action, 80), ObjectType: truncateAdmin(a.ObjectType, 60), ObjectID: truncateAdmin(a.ObjectID, 100), IP: truncateAdmin(a.IP, 64), UserAgent: truncateAdmin(a.UserAgent, 500), Metadata: metadata, CreatedAt: time.Now().UTC()}
 	return tx.Create(&event).Error
 }
+
+// truncateAdmin обрезает строку до заданного числа символов Unicode.
+//
+// @Parameters:
+//   - v: строка для ограничения длины.
+//   - n: предельное число символов Unicode.
 func truncateAdmin(v string, n int) string {
 	r := []rune(v)
 	if len(r) > n {
@@ -110,9 +161,21 @@ func truncateAdmin(v string, n int) string {
 	}
 	return v
 }
+
+// Audit добавляет событие в журнал административных действий.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - a: сведения о событии для записи в журнал аудита.
 func (r *AdminRepository) Audit(ctx context.Context, a admin.AuditInput) error {
 	return auditInsert(r.db.WithContext(ctx), a)
 }
+
+// Bootstrap создаёт первого администратора в неинициализированной системе.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - a: данные создаваемого администратора.
 func (r *AdminRepository) Bootstrap(ctx context.Context, a admin.Administrator) (admin.Administrator, error) {
 	var out admin.Administrator
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -134,6 +197,13 @@ func (r *AdminRepository) Bootstrap(ctx context.Context, a admin.Administrator) 
 	})
 	return out, err
 }
+
+// Create создаёт администратора и регистрирует действие в журнале аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - a: данные создаваемого администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) Create(ctx context.Context, a admin.Administrator, audit admin.AuditInput) (admin.Administrator, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := adminLock(tx); err != nil {
@@ -152,6 +222,12 @@ func (r *AdminRepository) Create(ctx context.Context, a admin.Administrator, aud
 	})
 	return a, err
 }
+
+// activeAdminGuard не позволяет отключить или удалить последнего активного администратора.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - target: администратор, которого отключают или удаляют.
 func activeAdminGuard(tx *gorm.DB, target admin.Administrator) error {
 	if target.Status != "active" {
 		return nil
@@ -165,6 +241,14 @@ func activeAdminGuard(tx *gorm.DB, target admin.Administrator) error {
 	}
 	return nil
 }
+
+// Update обновляет указанные поля администратора и записывает событие аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - input: изменяемые поля административного аккаунта.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) Update(ctx context.Context, id string, input admin.UpdateRequest, audit admin.AuditInput) (admin.Administrator, error) {
 	var a admin.Administrator
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -229,6 +313,13 @@ func (r *AdminRepository) Update(ctx context.Context, id string, input admin.Upd
 	})
 	return a, err
 }
+
+// Delete удаляет администратора с проверкой сохранения действующего доступа к панели.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) Delete(ctx context.Context, id string, audit admin.AuditInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := adminLock(tx); err != nil {
@@ -257,7 +348,15 @@ func (r *AdminRepository) Delete(ctx context.Context, id string, audit admin.Aud
 	})
 }
 
-// expectedHash binds a self-service password change to the password verified before hashing.
+// ChangePassword меняет хеш пароля администратора с проверкой ранее подтверждённого хеша при
+// самостоятельной смене.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - hash: новый хеш пароля администратора.
+//   - expectedHash: хеш пароля, с которым сверялись учётные данные до начала транзакции.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) ChangePassword(ctx context.Context, id, hash, expectedHash string, audit admin.AuditInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := adminLock(tx); err != nil {
@@ -294,6 +393,14 @@ func (r *AdminRepository) ChangePassword(ctx context.Context, id, hash, expected
 		return auditInsert(tx, audit)
 	})
 }
+
+// CreateSession открывает сеанс администратора после проверки актуальности хеша пароля.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - s: сведения о новом административном сеансе.
+//   - expectedHash: хеш пароля, с которым сверялись учётные данные до начала транзакции.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) CreateSession(ctx context.Context, s admin.Session, expectedHash string, audit admin.AuditInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var a admin.Administrator
@@ -328,6 +435,12 @@ func (r *AdminRepository) CreateSession(ctx context.Context, s admin.Session, ex
 		return auditInsert(tx, audit)
 	})
 }
+
+// Authenticate находит администратора по хешу действующего сеанса.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - hash: хеш токена административного сеанса.
 func (r *AdminRepository) Authenticate(ctx context.Context, hash string) (admin.Administrator, error) {
 	var a admin.Administrator
 	err := r.db.WithContext(ctx).Model(&admin.Administrator{}).Select("administrators.*").Joins("JOIN administrator_sessions s ON s.administrator_id=administrators.id").Where("s.token_hash=? AND s.expires_at>now() AND administrators.status='active'", hash).Take(&a).Error
@@ -336,6 +449,13 @@ func (r *AdminRepository) Authenticate(ctx context.Context, hash string) (admin.
 	}
 	return a, err
 }
+
+// RevokeSession отзывает административный сеанс и фиксирует выход.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - hash: хеш токена административного сеанса.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) RevokeSession(ctx context.Context, hash string, audit admin.AuditInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Serialize session deletion with administrative account mutations and
@@ -355,6 +475,13 @@ func (r *AdminRepository) RevokeSession(ctx context.Context, hash string, audit 
 		return auditInsert(tx, audit)
 	})
 }
+
+// LoginAllowed проверяет возможность входа по истории попыток с данного IP и логина.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - ip: адрес клиента при попытке входа.
+//   - username: логин администратора.
 func (r *AdminRepository) LoginAllowed(ctx context.Context, ip, username string) (bool, error) {
 	allowed := true
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -381,6 +508,13 @@ func (r *AdminRepository) LoginAllowed(ctx context.Context, ip, username string)
 	})
 	return allowed, err
 }
+
+// adminOrder выбирает разрешённое поле сортировки и добавляет устойчивый порядок по ID.
+//
+// @Parameters:
+//   - q: параметры отбора, сортировки и пагинации.
+//   - allowed: соответствие имён параметров сортировки разрешённым столбцам БД.
+//   - def: столбец сортировки по умолчанию.
 func adminOrder(q admin.Query, allowed map[string]string, def string) string {
 	column := allowed[q.Sort]
 	if column == "" {
@@ -388,6 +522,12 @@ func adminOrder(q admin.Query, allowed map[string]string, def string) string {
 	}
 	return column + " " + q.Normalized().Order + ", id " + q.Normalized().Order
 }
+
+// List возвращает страницу списка администраторов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: параметры отбора, сортировки и пагинации.
 func (r *AdminRepository) List(ctx context.Context, q admin.Query) (admin.Page[admin.Administrator], error) {
 	q = q.Normalized()
 	out := admin.NewPage[admin.Administrator](q)
@@ -405,9 +545,20 @@ func (r *AdminRepository) List(ctx context.Context, q admin.Query) (admin.Page[a
 	err := db.Order(adminOrder(q, map[string]string{"username": "username", "name": "name", "createdAt": "created_at", "lastLoginAt": "last_login_at", "status": "status"}, "created_at")).Offset(q.Offset()).Limit(q.PageSize).Find(&out.Items).Error
 	return out, err
 }
+
+// escapeAdminLike экранирует специальные символы для поиска по шаблону LIKE.
+//
+// @Parameters:
+//   - s: текст запроса для поиска без шаблонных подстановок.
 func escapeAdminLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
 }
+
+// Users возвращает страницу пользователей с учётом фильтров панели.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: параметры отбора, сортировки и пагинации.
 func (r *AdminRepository) Users(ctx context.Context, q admin.Query) (admin.Page[admin.UserView], error) {
 	q = q.Normalized()
 	out := admin.NewPage[admin.UserView](q)
@@ -433,6 +584,14 @@ func (r *AdminRepository) Users(ctx context.Context, q admin.Query) (admin.Page[
 	err := db.Select("id,COALESCE(display_name,'') AS name,NULLIF(email,'') AS email,CASE WHEN is_blocked OR ldap_disabled THEN 'blocked' ELSE 'active' END AS status,created_at").Order(adminOrder(q, map[string]string{"name": "display_name", "email": "email", "createdAt": "created_at", "status": "(is_blocked OR ldap_disabled)"}, "created_at")).Offset(q.Offset()).Limit(q.PageSize).Scan(&out.Items).Error
 	return out, err
 }
+
+// SetUserStatus меняет статус пользовательского аккаунта с записью в журнал аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор пользовательского аккаунта.
+//   - status: новый статус аккаунта пользователя.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) SetUserStatus(ctx context.Context, id, status string, audit admin.AuditInput) (admin.UserView, error) {
 	var out admin.UserView
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -483,6 +642,12 @@ func (r *AdminRepository) SetUserStatus(ctx context.Context, id, status string, 
 	})
 	return out, err
 }
+
+// AuditLog возвращает страницу журнала действий администраторов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: параметры отбора, сортировки и пагинации.
 func (r *AdminRepository) AuditLog(ctx context.Context, q admin.Query) (admin.Page[admin.AuditEvent], error) {
 	q = q.Normalized()
 	out := admin.NewPage[admin.AuditEvent](q)

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -14,11 +22,22 @@ import (
 
 type keywordSearchStub struct{ calls int }
 
+// Search подсчитывает обращения к поиску и возвращает пустую страницу результатов.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Поисковый запрос с фильтрами.
 func (s *keywordSearchStub) Search(context.Context, string, domain.Query) (domain.Page, error) {
 	s.calls++
 	return domain.Page{EffectiveMode: "keyword", Items: []domain.Result{}, Limit: 20}, nil
 }
 
+// TestSearchRoutePreservesPrivateResponseAndRemovedRoutesAreAbsent проверяет приватность ответа
+// поиска и недоступность удалённых маршрутов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSearchRoutePreservesPrivateResponseAndRemovedRoutesAreAbsent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -26,7 +45,10 @@ func TestSearchRoutePreservesPrivateResponseAndRemovedRoutesAreAbsent(t *testing
 	RegisterSearchRoutes(router, &searchapp.Handler{Service: service}, func(c *gin.Context) { c.Next() })
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, APIV1Prefix+"/search?q=meeting", nil))
-	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "private, no-store" || service.calls != 1 {
+	if response.Code != http.StatusOK || service.calls != 1 ||
+		response.Header().Get("Cache-Control") != "private, no-store" ||
+		response.Header().Get("Pragma") != "no-cache" ||
+		response.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("search status=%d headers=%v calls=%d", response.Code, response.Header(), service.calls)
 	}
 	var body map[string]json.RawMessage
@@ -52,6 +74,10 @@ func TestSearchRoutePreservesPrivateResponseAndRemovedRoutesAreAbsent(t *testing
 	}
 }
 
+// TestSearchRouteRequiresAuthentication проверяет обязательную аутентификацию для поиска.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSearchRouteRequiresAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -59,7 +85,10 @@ func TestSearchRouteRequiresAuthentication(t *testing.T) {
 	RegisterSearchRoutes(router, &searchapp.Handler{Service: service}, func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) })
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, APIV1Prefix+"/search?q=meeting", nil))
-	if response.Code != http.StatusUnauthorized || service.calls != 0 {
-		t.Fatalf("status=%d calls=%d", response.Code, service.calls)
+	if response.Code != http.StatusUnauthorized || service.calls != 0 ||
+		response.Header().Get("Cache-Control") != "private, no-store" ||
+		response.Header().Get("Pragma") != "no-cache" ||
+		response.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("status=%d headers=%v calls=%d", response.Code, response.Header(), service.calls)
 	}
 }

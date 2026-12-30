@@ -17,6 +17,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
+// TestConferenceMaterialsContinuePastConsumedMessage проверяет продолжение выдачи материалов
+// конференции после обработанного сообщения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConferenceMaterialsContinuePastConsumedMessage(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

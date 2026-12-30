@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -24,9 +32,12 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// auditDatabase accepts only an explicit loopback-only disposable database.
-// It creates a uniquely named schema, applies real migrations and drops only
-// that schema afterwards; it never loads the application's environment file.
+// auditDatabase создаёт уникальную схему в явно указанной пустой локальной тестовой базе, применяет
+// миграции и удаляет только эту схему при завершении. Файл окружения приложения не загружается.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - throughVersion: Необязательная верхняя граница версий миграций.
 func auditDatabase(t *testing.T, throughVersion ...int) *gorm.DB {
 	t.Helper()
 	raw := os.Getenv("MEETSPACE_AUDIT_POSTGRES_DSN")
@@ -94,21 +105,38 @@ func auditDatabase(t *testing.T, throughVersion ...int) *gorm.DB {
 	return db
 }
 
-// Separate names let independent audit suites run concurrently without sharing
-// schemas. The empty-database check and loopback-only boundary still apply.
+// disposableAuditDatabaseName проверяет имя временной базы в адресе подключения.
+// Разные имена позволяют запускать проверки параллельно при сохранении ограничений на
+// пустую базу и локальный адрес.
+//
+// @Parameters:
+//   - path: Путь к базе из URL PostgreSQL.
 func disposableAuditDatabaseName(path string) bool {
 	return path == "/meetspace_audit" || path == "/audit_backend" || path == "/audit_resources" || path == "/meetspace_ldap_audit" || path == "/meetspace_ldap_e2e"
 }
 
 type auditPasswords struct{}
 
+// Hash возвращает фиксированный тестовый хеш без вычисления реального хеша.
+//
+// @Parameters:
+//   - arg1: Пароль тестового пользователя.
 func (auditPasswords) Hash(string) (string, error) { return "synthetic-not-a-login-hash", nil }
+
+// Verify проверяет пару синтетического пароля и его хеша.
+//
+// @Parameters:
+//   - password: Проверяемый пароль.
+//   - hash: Хеш для сравнения.
 func (auditPasswords) Verify(password, hash string) (bool, error) {
 	return password == "synthetic-password" && hash == "synthetic-not-a-login-hash", nil
 }
 
-// TestAuditSessionRevocation validates durable session binding and logout with
-// real PostgreSQL repositories and signed JWTs, using no real account secrets.
+// TestAuditSessionRevocation проверяет привязку подписанного JWT к сессии PostgreSQL и отзыв при
+// выходе на синтетических данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditSessionRevocation(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -156,6 +184,11 @@ func TestAuditSessionRevocation(t *testing.T) {
 	}
 }
 
+// TestAuditLegacyRevocationExpiryUpgrade проверяет очистку устаревших отзывов токенов и сохранение
+// действующих запретов при обновлении.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditLegacyRevocationExpiryUpgrade(t *testing.T) {
 	db := auditDatabase(t, 0)
 	if err := RunMigrations(db, copyTableMigrations(t, 106)); err != nil {
@@ -203,8 +236,11 @@ func TestAuditLegacyRevocationExpiryUpgrade(t *testing.T) {
 	}
 }
 
-// TestAuditRepositoryAuthorization exercises server-side ownership and revoked
-// membership boundaries against actual PostgreSQL queries, not mocked SQL.
+// TestAuditRepositoryAuthorization проверяет ограничения владельца и отозванного членства в
+// реальных запросах PostgreSQL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditRepositoryAuthorization(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -239,6 +275,12 @@ func TestAuditRepositoryAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// checkDenied проверяет, что операция вернула ошибку запрета доступа или отсутствия ресурса.
+	//
+	// @Parameters:
+	//   - t: Объект теста для сообщений об ошибках.
+	//   - err: Результат проверки доступа.
 	checkDenied := func(t *testing.T, err error) {
 		t.Helper()
 		if !errors.Is(err, apperrors.ErrForbidden) && !errors.Is(err, apperrors.ErrNotFound) {

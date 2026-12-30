@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/records"
 	"github.com/janickiy/meet-space/internal/domain/settings"
 	"gorm.io/gorm"
@@ -35,6 +36,27 @@ type RecordRepository struct {
 //   - result1: Созданный или загруженный репозиторий записей.
 func NewRecordRepository(db *gorm.DB) *RecordRepository {
 	return &RecordRepository{db: db}
+}
+
+// LegacyConferenceAllowed проверяет, может ли устаревшая операция записи получить доступ к
+// указанной записи конференции.
+//
+// @Parameters:
+//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
+//   - id: Идентификатор ресурса, к которому обращается данная операция.
+//
+// @returns:
+//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
+//     передачи данных или сохранения.
+func (r *RecordRepository) LegacyConferenceAllowed(ctx context.Context, id string) error {
+	var count int64
+	if err := r.db.WithContext(ctx).Table("conferences").Where("id = ?", id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count != 0 {
+		return apperrors.New(apperrors.ErrForbidden, "use authenticated conference recording endpoints")
+	}
+	return nil
 }
 
 // FindByUUID загружает запись по ее публичному идентификатору UUID.
@@ -372,6 +394,11 @@ func upsertRecordFile(tx *gorm.DB, file *records.RecordFile) error {
 }
 
 // upsertRecordSegments сохраняет метаданные ограниченными пакетами под блокировкой записи.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - recordID: числовой идентификатор записи в БД.
+//   - segments: метаданные сегментов для вставки или обновления.
 func upsertRecordSegments(tx *gorm.DB, recordID int64, segments []records.RecordSegment) error {
 	const batchSize = 256
 	conflict := clause.OnConflict{
@@ -404,12 +431,20 @@ func upsertRecordSegments(tx *gorm.DB, recordID int64, segments []records.Record
 	return nil
 }
 
-// WithSettings installs the shared retention policy reader before serving requests.
+// WithSettings подключает источник действующих правил хранения записей до начала обработки
+// запросов.
+//
+// @Parameters:
+//   - reader: источник политики хранения записей.
 func (r *RecordRepository) WithSettings(reader settings.Reader) *RecordRepository {
 	r.settings = reader
 	return r
 }
 
+// availableRecordings ограничивает запрос записями, доступными с учётом срока хранения.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
 func (r *RecordRepository) availableRecordings(db *gorm.DB) *gorm.DB {
 	return retentionScope(db, r.settings)
 }

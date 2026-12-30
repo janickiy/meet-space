@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,80 @@ type blockedCompositorInput struct {
 	consumed chan struct{}
 }
 
+// TestArgumentsAudioMix проверяет нумерацию входов FFmpeg и смещения звука во всех режимах записи.
+//
+// @Parameters:
+//   - t: средства запуска подтестов и проверки аргументов.
+func TestArgumentsAudioMix(t *testing.T) {
+	c := NewComposer("", 320, 240, 20, 1)
+	sources := []Source{
+		{Track: media.Track{ID: "screen", Kind: media.KindVideo, Source: media.SourceVideoScreen}, File: "screen.webm", End: 3},
+		{Track: media.Track{ID: "mic", Kind: media.KindAudio}, File: "mic.ogg", Offset: 0.1236},
+		{Track: media.Track{ID: "sound", Kind: media.KindAudio}, File: "sound.ogg", Offset: -0.321},
+	}
+	for _, tc := range []struct {
+		mode   string
+		inputs []string
+		mix    string
+	}{
+		{"composite", []string{"screen.webm", "mic.ogg", "sound.ogg"}, "[silence][a1][a2]"},
+		{"screen_focus", []string{"screen.webm", "mic.ogg", "sound.ogg"}, "[silence][a1][a2]"},
+		{"audio_only", []string{"mic.ogg", "sound.ogg"}, "[silence][a0][a1]"},
+		{"individual_tracks", []string{"mic.ogg", "sound.ogg"}, "[silence][a0][a1]"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			args, err := c.Arguments("capture", Chunk{Mode: tc.mode, Duration: 3, Sources: sources}, "out.mp4")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var inputs []string
+			var graph string
+			for i, arg := range args {
+				switch arg {
+				case "-i":
+					inputs = append(inputs, filepath.Base(args[i+1]))
+				case "-filter_complex":
+					graph = args[i+1]
+				}
+			}
+			if !slices.Equal(inputs, tc.inputs) {
+				t.Fatalf("inputs %v, want %v", inputs, tc.inputs)
+			}
+			for _, filter := range []string{
+				"atrim=start=0.000000,asetpts=PTS-STARTPTS,adelay=124:all=1",
+				"atrim=start=0.321000,asetpts=PTS-STARTPTS,adelay=0:all=1",
+				tc.mix + "amix=inputs=3:duration=first",
+			} {
+				if !strings.Contains(graph, filter) {
+					t.Errorf("missing %q in %s", filter, graph)
+				}
+			}
+		})
+	}
+}
+
+// TestArgumentsWithoutAudio проверяет непрерывность звука в отсутствие активных микрофонов.
+//
+// @Parameters:
+//   - t: средства проверки аргументов FFmpeg.
+func TestArgumentsWithoutAudio(t *testing.T) {
+	c := NewComposer("", 320, 240, 20, 1)
+	for _, mode := range []string{"composite", "audio_only"} {
+		args, err := c.Arguments("capture", Chunk{Mode: mode, Duration: 2}, "out.mp4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(args, " "), "atrim=duration=2.000000[silence];[silence]amix=inputs=1:duration=first") {
+			t.Errorf("%s: expected one silent track, got %v", mode, args)
+		}
+	}
+}
+
+// TestRecoverRequiresRegularCompletedFiles проверяет восстановление фрагмента записи только из
+// завершённых обычных файлов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecoverRequiresRegularCompletedFiles(t *testing.T) {
 	for _, entry := range []string{"manifest", "source", "sources", "segment", "partial output", "partial source"} {
 		t.Run(entry, func(t *testing.T) {
@@ -38,12 +113,24 @@ func TestRecoverRequiresRegularCompletedFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			original := filepath.Join(synthetic, "sample.ogg")
+
+			// write записывает файл для проверки восстановления фрагмента записи.
+			//
+			// @Parameters:
+			//   - path: Путь к файлу.
+			//   - data: Содержимое файла.
 			write := func(path string, data []byte) {
 				t.Helper()
 				if err := os.WriteFile(path, data, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
+
+			// link создаёт символическую ссылку для проверки восстановления фрагмента записи.
+			//
+			// @Parameters:
+			//   - from: Целевой путь ссылки.
+			//   - to: Путь создаваемой ссылки.
 			link := func(from, to string) {
 				t.Helper()
 				if err := os.Symlink(from, to); err != nil {
@@ -90,8 +177,14 @@ func TestRecoverRequiresRegularCompletedFiles(t *testing.T) {
 	}
 }
 
+// Close закрывает сигнальный канал о завершении чтения потока.
 func (r *blockedCompositorInput) Close() error { close(r.consumed); return nil }
 
+// TestBacklogPreservesCompletedChunk проверяет остановку захвата при переполнении очереди и
+// сохранность завершённого фрагмента.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBacklogPreservesCompletedChunk(t *testing.T) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -141,7 +234,11 @@ func TestBacklogPreservesCompletedChunk(t *testing.T) {
 	}
 }
 
-// После отказа кодировщика медиаворкер может оставить открытый HTTP-поток без новых данных.
+// TestComposeFailureReleasesIdleEgress проверяет освобождение простаивающего HTTP-потока
+// медиа после отказа кодировщика.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestComposeFailureReleasesIdleEgress(t *testing.T) {
 	dir := t.TempDir()
 	ready := filepath.Join(dir, "encoder-failed")
@@ -183,7 +280,12 @@ func TestComposeFailureReleasesIdleEgress(t *testing.T) {
 	}
 }
 
-// Устройство Linux возвращает ошибку записи при успешном открытии и закрытии.
+// TestAudioHeaderFailureStopsSourceCreation проверяет остановку подготовки источника при
+// ошибке записи аудиозаголовка. В Linux файл /dev/full позволяет успешно открыть и закрыть
+// поток, но отклоняет запись.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAudioHeaderFailureStopsSourceCreation(t *testing.T) {
 	if _, err := os.Stat("/dev/full"); err != nil {
 		t.Skip("requires /dev/full")

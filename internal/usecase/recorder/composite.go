@@ -39,6 +39,11 @@ import (
 // артефактов.
 type CompositeRepository interface {
 	// CompositeArtifactsCommitted проверяет, зафиксировала ли БД указанный ключ основной записи.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор записи конференции.
+	//   - arg3: ключ итогового файла записи в хранилище.
 	CompositeArtifactsCommitted(context.Context, string, string) (bool, error)
 	// FindByUUID загружает запись по ее публичному идентификатору UUID.
 	//
@@ -53,6 +58,11 @@ type CompositeRepository interface {
 	//   передачи данных или сохранения.
 	FindByUUID(context.Context, string) (records.Record, error)
 	// PublishedObjectKeys перечисляет файлы готовой записи в указанном бакете.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: числовой идентификатор записи в БД.
+	//   - arg3: имя бакета с файлами записи.
 	PublishedObjectKeys(context.Context, int64, string) ([]string, error)
 	// ListActiveComposite возвращает активные составные записи, чтобы работник мог сверить их
 	// или восстановить процесс обработки.
@@ -298,6 +308,8 @@ func (s *CompositeService) CanStart() bool {
 	return s.canStartLocked()
 }
 
+// canStartLocked проверяет под блокировкой, осталась ли свободная ёмкость для записи и разрешён ли
+// запуск.
 func (s *CompositeService) canStartLocked() bool {
 	return !s.draining && len(s.running) < s.o.Config.MaxActive && s.ctx.Err() == nil
 }

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package ffmpeg
 
 import (
@@ -12,8 +20,11 @@ import (
 	"time"
 )
 
-// TestRecorderProcessHelper is a synthetic subprocess, not an FFmpeg codec test.
-// The explicit environment flag prevents its process behavior in ordinary test runs.
+// TestRecorderProcessHelper имитирует дочерний процесс по явному флагу
+// окружения без запуска кодека FFmpeg.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecorderProcessHelper(t *testing.T) {
 	switch os.Getenv("MEETSPACE_RECORDER_TEST_PROCESS") {
 	case "output":
@@ -30,7 +41,11 @@ func TestRecorderProcessHelper(t *testing.T) {
 	}
 }
 
-// TestRunBoundedCapsProcessOutput verifies that large child output is retained only as a tail.
+// TestRunBoundedCapsProcessOutput проверяет сохранение только последних байтов
+// большого вывода дочернего процесса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRunBoundedCapsProcessOutput(t *testing.T) {
 	binary, err := os.Executable()
 	if err != nil {
@@ -48,8 +63,11 @@ func TestRunBoundedCapsProcessOutput(t *testing.T) {
 	}
 }
 
-// TestRunBoundedKillsAndWaitsForUncooperativeProcess checks cancellation escalation.
-// A readiness file ensures SIGTERM is ignored before cancellation is requested.
+// TestRunBoundedKillsAndWaitsForUncooperativeProcess проверяет принудительную остановку и ожидание
+// процесса, игнорирующего SIGTERM. Файл готовности синхронизирует установку обработчика и отмену.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRunBoundedKillsAndWaitsForUncooperativeProcess(t *testing.T) {
 	binary, err := os.Executable()
 	if err != nil {
@@ -90,7 +108,11 @@ func TestRunBoundedKillsAndWaitsForUncooperativeProcess(t *testing.T) {
 	}
 }
 
-// TestLogTailConcurrentWriters checks bounded diagnostics under concurrent stdout/stderr.
+// TestLogTailConcurrentWriters проверяет ограничение размера журнала при
+// одновременной записи stdout и stderr.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLogTailConcurrentWriters(t *testing.T) {
 	var tail logTail
 	var writers sync.WaitGroup

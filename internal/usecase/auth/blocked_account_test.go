@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -18,11 +26,28 @@ type blockedUsers struct {
 	lookedUp string
 }
 
+// GetByEmail сохраняет адрес поиска и возвращает подготовленный результат.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - email: Адрес почты для поиска.
 func (r *blockedUsers) GetByEmail(_ context.Context, email string) (users.User, error) {
 	r.lookedUp = email
 	return r.user, r.err
 }
+
+// GetByID имитирует получение пользователя по заданному результату поиска.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор аккаунта.
 func (r *blockedUsers) GetByID(context.Context, string) (users.User, error) { return r.user, r.err }
+
+// Create подсчитывает попытки создания аккаунта и возвращает переданные данные.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - user: Создаваемый пользователь.
 func (r *blockedUsers) Create(_ context.Context, user users.User) (users.User, error) {
 	r.created++
 	return user, nil
@@ -30,11 +55,20 @@ func (r *blockedUsers) Create(_ context.Context, user users.User) (users.User, e
 
 type unavailableVerification struct{ calls int }
 
+// Snapshot подсчитывает запросы настроек и имитирует недоступность сервиса.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *unavailableVerification) Snapshot(context.Context) (platformsettings.Values, error) {
 	p.calls++
 	return platformsettings.Values{}, apperrors.ErrUnavailable
 }
 
+// TestBlockedLoginHasExplicitStatusWithoutIssuingCredentials проверяет явный ответ о
+// блокировке без выдачи учётных данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBlockedLoginHasExplicitStatusWithoutIssuingCredentials(t *testing.T) {
 	repo := &blockedUsers{user: users.User{ID: "blocked-user", Email: "blocked@example.invalid", PasswordHash: "saved-hash", IsBlocked: true}}
 	passwords := &blockingPasswords{}
@@ -51,6 +85,11 @@ func TestBlockedLoginHasExplicitStatusWithoutIssuingCredentials(t *testing.T) {
 	}
 }
 
+// TestDuplicateBlockedEmailPrecedesUnavailableVerification проверяет приоритет ошибки повторной
+// регистрации перед проверкой доступности подтверждения почты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDuplicateBlockedEmailPrecedesUnavailableVerification(t *testing.T) {
 	for _, blocked := range []bool{false, true} {
 		repo := &blockedUsers{user: users.User{ID: "existing-user", IsBlocked: blocked}}
@@ -71,6 +110,11 @@ func TestDuplicateBlockedEmailPrecedesUnavailableVerification(t *testing.T) {
 	}
 }
 
+// TestPasswordRecoveryRejectsBlockedAndNeverClaimsDelivery проверяет отказ заблокированному
+// пользователю без изменения учётных данных и ложного подтверждения доставки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryRejectsBlockedAndNeverClaimsDelivery(t *testing.T) {
 	for _, test := range []struct {
 		name            string

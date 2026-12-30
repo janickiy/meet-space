@@ -27,8 +27,12 @@ const InternalErrorMessage = "internal server error"
 // The peer has already left, so there is no error payload to send.
 const statusClientClosedRequest = 499
 
-// AbortIfClientClosed stops a request only when its own cancellation caused
-// the failure. A cancelled child operation on a live request is still an error.
+// AbortIfClientClosed прекращает обработку только при отмене самого HTTP-запроса. Отмена дочерней
+// операции при активном запросе остаётся ошибкой.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - err: проверяемая ошибка запроса.
 func AbortIfClientClosed(c *gin.Context, err error) bool {
 	if c.Request == nil || c.Request.Context().Err() != context.Canceled || !onlyCancellation(err) {
 		return false
@@ -41,8 +45,11 @@ func AbortIfClientClosed(c *gin.Context, err error) bool {
 	return true
 }
 
-// pgx may join errors across connection attempts. Each cause must be a
-// cancellation. Preserve explicit application errors and mixed failures.
+// onlyCancellation проверяет, что все причины составной ошибки pgx связаны с отменой и нет
+// самостоятельных ошибок приложения.
+//
+// @Parameters:
+//   - err: проверяемая ошибка запроса.
 func onlyCancellation(err error) bool {
 	switch e := err.(type) {
 	case nil, *apperrors.Error:
@@ -113,7 +120,14 @@ func BindJSON(c *gin.Context, target any, optional bool) bool {
 	return BindJSONLimit(c, target, optional, 32*1024)
 }
 
-// BindJSONLimit applies the same strict JSON rules to routes with a larger binary envelope.
+// BindJSONLimit строго разбирает JSON с отдельным ограничением размера для маршрутов с бинарными
+// данными.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - target: указатель на структуру для разбора JSON.
+//   - optional: разрешено ли пустое тело запроса.
+//   - limit: максимальный размер тела запроса в байтах.
 func BindJSONLimit(c *gin.Context, target any, optional bool, limit int64) bool {
 	if c.Request.Body == nil {
 		c.Request.Body = http.NoBody

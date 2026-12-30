@@ -34,16 +34,29 @@ const pageSize = 500
 
 type Client struct{}
 
+// NewClient создаёт клиент каталога LDAP.
 func NewClient() *Client { return &Client{} }
 
 var _ directory.Client = (*Client)(nil)
 
 // Authenticate проверяет пароль только после нахождения ровно одной разрешённой записи.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - login: значение для поиска пользователя в каталоге.
+//   - password: пароль пользователя.
 func (c *Client) Authenticate(ctx context.Context, cfg directory.Config, login, password string) (directory.Entry, error) {
 	return c.authenticate(ctx, cfg, cfg.LoginAttribute, login, password)
 }
 
 // AuthenticateEmail ищет единственную запись по почте без изменения атрибута логина синхронизации.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - email: адрес электронной почты пользователя.
+//   - password: пароль пользователя.
 func (c *Client) AuthenticateEmail(ctx context.Context, cfg directory.Config, email, password string) (directory.Entry, error) {
 	address, err := mail.ParseAddress(email)
 	if err != nil || address.Address != email || len(email) > 254 || strings.ContainsAny(email, " \t\r\n") {
@@ -52,6 +65,14 @@ func (c *Client) AuthenticateEmail(ctx context.Context, cfg directory.Config, em
 	return c.authenticate(ctx, cfg, cfg.EmailAttribute, email, password)
 }
 
+// authenticate выполняет вход в LDAP с поиском по выбранному атрибуту.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - attribute: имя атрибута каталога для поиска пользователя.
+//   - login: значение для поиска пользователя в каталоге.
+//   - password: пароль пользователя.
 func (c *Client) authenticate(ctx context.Context, cfg directory.Config, attribute, login, password string) (directory.Entry, error) {
 	if err := directory.Validate(cfg); err != nil {
 		return directory.Entry{}, err
@@ -68,12 +89,26 @@ func (c *Client) authenticate(ctx context.Context, cfg directory.Config, attribu
 }
 
 type authenticationConnection interface {
+	// Bind выполняет привязку к LDAP с указанными учётными данными.
+	//
+	// @Parameters:
+	//   - arg1: полное имя пользователя LDAP для привязки.
+	//   - arg2: пароль пользователя LDAP.
 	Bind(string, string) error
+	// Search выполняет запрос поиска в каталоге LDAP.
+	//
+	// @Parameters:
+	//   - arg1: условия поиска и перечень требуемых атрибутов.
 	Search(*ldap.SearchRequest) (*ldap.SearchResult, error)
 }
 
-// LookupAllowed checks an existing account against the live directory with a
-// service bind. It cannot authenticate an arbitrary login or create an account.
+// LookupAllowed сверяет ранее привязанный аккаунт с действующим каталогом от имени службы без входа
+// пользователя или создания аккаунта.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - email: адрес электронной почты пользователя.
 func (c *Client) LookupAllowed(ctx context.Context, cfg directory.Config, email string) (directory.Entry, error) {
 	if err := directory.Validate(cfg); err != nil {
 		return directory.Entry{}, err
@@ -87,6 +122,14 @@ func (c *Client) LookupAllowed(ctx context.Context, cfg directory.Config, email 
 	return entry, err
 }
 
+// lookupIdentity ищет единственную запись по атрибуту с возможной проверкой членства в группе.
+//
+// @Parameters:
+//   - conn: открытое соединение с сервером LDAP.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - attribute: имя атрибута каталога для поиска пользователя.
+//   - login: значение для поиска пользователя в каталоге.
+//   - membership: проверять ли членство в разрешённой группе каталога.
 func lookupIdentity(conn authenticationConnection, cfg directory.Config, attribute, login string, membership bool) (directory.Entry, string, error) {
 	if err := conn.Bind(cfg.BindDN, cfg.BindPassword); err != nil {
 		return directory.Entry{}, "", unavailable(err)
@@ -115,6 +158,14 @@ func lookupIdentity(conn authenticationConnection, cfg directory.Config, attribu
 	return entry, user.DN, nil
 }
 
+// authenticateConnection проверяет пароль найденного пользователя через привязку к LDAP.
+//
+// @Parameters:
+//   - conn: открытое соединение с сервером LDAP.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - attribute: имя атрибута каталога для поиска пользователя.
+//   - login: значение для поиска пользователя в каталоге.
+//   - password: пароль пользователя.
 func authenticateConnection(conn authenticationConnection, cfg directory.Config, attribute, login, password string) (directory.Entry, error) {
 	entry, userDN, err := lookupIdentity(conn, cfg, attribute, login, false)
 	if err != nil {
@@ -122,6 +173,8 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 	}
 	member := ldap.NewSearchRequest(cfg.UsersDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, cfg.TimeoutSeconds, false, identityFilter(cfg, attribute, login, true), attributes(cfg), nil)
 	member.EnforceSizeLimit = true
+	// checkMembership сверяет запись LDAP с фильтром доступа, проверяя активность аккаунта и его
+	// идентификаторы.
 	checkMembership := func() (directory.Entry, error) {
 		allowed, err := conn.Search(member)
 		if err != nil {
@@ -161,6 +214,10 @@ func authenticateConnection(conn authenticationConnection, cfg directory.Config,
 }
 
 // Scan возвращает только полный проверенный снимок. Частичный ответ не применяется.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
 func (c *Client) Scan(ctx context.Context, cfg directory.Config) ([]directory.Entry, error) {
 	if err := directory.Validate(cfg); err != nil {
 		return nil, err
@@ -236,6 +293,10 @@ func (c *Client) Scan(ctx context.Context, cfg directory.Config) ([]directory.En
 }
 
 // Test проверяет первый блок записей без затрат полного снимка большого каталога.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
 func (c *Client) Test(ctx context.Context, cfg directory.Config) (directory.TestResult, error) {
 	if err := directory.Validate(cfg); err != nil {
 		return directory.TestResult{}, err
@@ -293,6 +354,11 @@ func (c *Client) Test(ctx context.Context, cfg directory.Config) (directory.Test
 	return directory.TestResult{Reachable: true, MatchedUsers: len(result.Entries), Message: message}, nil
 }
 
+// open открывает соединение с сервером LDAP с учётом настроек TLS и тайм-аутов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
 func open(ctx context.Context, cfg directory.Config) (*ldap.Conn, func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, unavailable(err)
@@ -367,6 +433,12 @@ func open(ctx context.Context, cfg directory.Config) (*ldap.Conn, func(), error)
 	return conn, func() { close(stopped); conn.Close() }, nil
 }
 
+// requireObject проверяет доступность ровно одного объекта с ожидаемым полным именем LDAP.
+//
+// @Parameters:
+//   - conn: открытое соединение с сервером LDAP.
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - dn: полное имя проверяемого объекта LDAP.
 func requireObject(conn *ldap.Conn, cfg directory.Config, dn string) error {
 	request := ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, cfg.TimeoutSeconds, false, "(objectClass=*)", []string{"1.1"}, nil)
 	result, err := conn.Search(request)
@@ -376,6 +448,10 @@ func requireObject(conn *ldap.Conn, cfg directory.Config, dn string) error {
 	return nil
 }
 
+// attributes выбирает атрибуты профиля и состояния аккаунта для чтения из каталога.
+//
+// @Parameters:
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
 func attributes(cfg directory.Config) []string {
 	attrs := []string{cfg.IDAttribute, cfg.LoginAttribute, cfg.EmailAttribute, cfg.NameAttribute}
 	if cfg.Mode == directory.ModeAD {
@@ -384,6 +460,10 @@ func attributes(cfg directory.Config) []string {
 	return attrs
 }
 
+// memberFilter строит фильтр LDAP для отбора разрешённых участников.
+//
+// @Parameters:
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
 func memberFilter(cfg directory.Config) string {
 	if cfg.Mode == directory.ModeAD && cfg.NestedGroups {
 		return "(" + cfg.GroupMembershipAttribute + ":1.2.840.113556.1.4.1941:=" + ldap.EscapeFilter(cfg.GroupDN) + ")"
@@ -391,6 +471,13 @@ func memberFilter(cfg directory.Config) string {
 	return "(" + cfg.GroupMembershipAttribute + "=" + ldap.EscapeFilter(cfg.GroupDN) + ")"
 }
 
+// identityFilter строит фильтр поиска пользователя по атрибуту и при необходимости по группе.
+//
+// @Parameters:
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - attribute: имя атрибута каталога для поиска пользователя.
+//   - identifier: значение атрибута логина или электронной почты.
+//   - requireMembership: нужно ли ограничить результат разрешённой группой.
 func identityFilter(cfg directory.Config, attribute, identifier string, requireMembership bool) string {
 	membership := ""
 	if requireMembership {
@@ -399,6 +486,11 @@ func identityFilter(cfg directory.Config, attribute, identifier string, requireM
 	return "(&" + cfg.UserFilter + "(" + attribute + "=" + ldap.EscapeFilter(identifier) + ")" + membership + ")"
 }
 
+// sameDN сравнивает два полных имени объектов LDAP.
+//
+// @Parameters:
+//   - a: первое полное имя объекта LDAP.
+//   - b: второе полное имя объекта LDAP.
 func sameDN(a, b string) bool {
 	first, err := ldap.ParseDN(a)
 	if err != nil {
@@ -408,6 +500,11 @@ func sameDN(a, b string) bool {
 	return err == nil && first.EqualFold(second)
 }
 
+// parseEntry преобразует ответ LDAP в запись каталога MeetSpace.
+//
+// @Parameters:
+//   - cfg: параметры подключения и поиска в каталоге LDAP.
+//   - raw: объект, прочитанный из LDAP.
 func parseEntry(cfg directory.Config, raw *ldap.Entry) (directory.Entry, error) {
 	if raw == nil || raw.DN == "" {
 		return directory.Entry{}, directory.ErrIncompleteScan
@@ -461,6 +558,10 @@ func parseEntry(cfg directory.Config, raw *ldap.Entry) (directory.Entry, error) 
 	return entry, nil
 }
 
+// validEntry проверяет обязательные поля записи каталога.
+//
+// @Parameters:
+//   - e: проверяемая запись каталога LDAP.
 func validEntry(e directory.Entry) bool {
 	for _, value := range []string{e.ExternalID, e.Login, e.Email, e.DisplayName} {
 		if value == "" || len(value) > 512 || !utf8.ValidString(value) || strings.ContainsAny(value, "\r\n\x00") {
@@ -471,5 +572,14 @@ func validEntry(e directory.Entry) bool {
 	return err == nil && addr.Address == e.Email && !strings.ContainsAny(e.Email, " \t") && !bytes.ContainsRune([]byte(e.ExternalID), 0)
 }
 
+// unavailable скрывает детали ошибки подключения за общей ошибкой недоступности каталога.
+//
+// @Parameters:
+//   - _: внутренняя ошибка LDAP, детали которой нельзя возвращать клиенту.
 func unavailable(_ error) error { return directory.ErrUnavailable }
-func incomplete(_ error) error  { return directory.ErrIncompleteScan }
+
+// incomplete заменяет внутреннюю ошибку чтения признаком неполного снимка каталога.
+//
+// @Parameters:
+//   - _: внутренняя ошибка LDAP, детали которой нельзя возвращать клиенту.
+func incomplete(_ error) error { return directory.ErrIncompleteScan }

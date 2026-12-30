@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -25,6 +33,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// settingsFixture создаёт тестовое окружение настроек платформы с авторизованным администратором.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func settingsFixture(t *testing.T) (*gorm.DB, *settingsusecase.Service, context.Context, admin.AuditInput, string) {
 	t.Helper()
 	db := auditDatabase(t)
@@ -46,6 +58,12 @@ func settingsFixture(t *testing.T) (*gorm.DB, *settingsusecase.Service, context.
 	svc := settingsusecase.NewService(NewSettingsRepository(db), defaults, "", cipher, "https://meet.example.invalid")
 	return db, svc, admin.WithAuthorization(ctx, a.ID, hash), admin.AuditInput{AdministratorID: a.ID, Username: a.Username}, hash
 }
+
+// settingsPatch разбирает JSON изменения настроек и завершает тест при ошибке.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - raw: Исходный JSON изменений.
 func settingsPatch(t *testing.T, raw string) domain.Patch {
 	t.Helper()
 	input, err := settingsusecase.DecodePatch(json.RawMessage(raw))
@@ -54,6 +72,12 @@ func settingsPatch(t *testing.T, raw string) domain.Patch {
 	}
 	return input
 }
+
+// TestAuditPlatformSettingsPersistEncryptedAndAuditKeysOnly проверяет шифрование настроек в базе и
+// сохранение в журнале только имён изменённых полей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditPlatformSettingsPersistEncryptedAndAuditKeysOnly(t *testing.T) {
 	db, svc, ctx, actor, _ := settingsFixture(t)
 	initial, err := svc.Admin(ctx)
@@ -125,6 +149,12 @@ func TestAuditPlatformSettingsPersistEncryptedAndAuditKeysOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestAuditPlatformSettingsConcurrentRevisionOnlyOneWins проверяет, что из параллельных изменений
+// одной версии настроек сохраняется только одно.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditPlatformSettingsConcurrentRevisionOnlyOneWins(t *testing.T) {
 	db, svc, ctx, actor, _ := settingsFixture(t)
 	start := make(chan struct{})
@@ -160,6 +190,12 @@ func TestAuditPlatformSettingsConcurrentRevisionOnlyOneWins(t *testing.T) {
 		t.Fatal("conflicting transaction wrote audit", err)
 	}
 }
+
+// TestAuditPlatformSettingsRevokedSessionAndAuditFailureRollback проверяет откат настроек при
+// отзыве сессии или сбое записи аудита.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditPlatformSettingsRevokedSessionAndAuditFailureRollback(t *testing.T) {
 	db, svc, ctx, actor, hash := settingsFixture(t)
 	if err := NewAdminRepository(db).RevokeSession(context.Background(), hash, actor); err != nil {
@@ -192,9 +228,22 @@ type settingsHTTPResources struct {
 	service *settingsusecase.Service
 }
 
+// Query возвращает административное представление настроек через тестовый HTTP-ресурс.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Имя ресурса.
+//   - arg3: Параметры запроса администратора.
 func (r settingsHTTPResources) Query(ctx context.Context, _ string, _ admin.Query) (any, error) {
 	return r.service.Admin(ctx)
 }
+
+// UpdateSettings разбирает изменения настроек и передаёт их сервису вместе с данными аудита.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - raw: JSON изменений.
+//   - audit: Сведения о действии администратора.
 func (r settingsHTTPResources) UpdateSettings(ctx context.Context, raw json.RawMessage, audit admin.AuditInput) (any, error) {
 	input, err := settingsusecase.DecodePatch(raw)
 	if err != nil {
@@ -202,6 +251,12 @@ func (r settingsHTTPResources) UpdateSettings(ctx context.Context, raw json.RawM
 	}
 	return r.service.Update(ctx, input, audit)
 }
+
+// TestAuditPlatformSettingsHTTPContract проверяет HTTP-запросы и ответы при
+// работе с настройками платформы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditPlatformSettingsHTTPContract(t *testing.T) {
 	db, svc, ctx, actor, _ := settingsFixture(t)
 	token := strings.Repeat("A", 43)
@@ -218,6 +273,13 @@ func TestAuditPlatformSettingsHTTPContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// request отправляет запрос к настройкам с cookie администратора и заданным токеном CSRF.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - body: Тело запроса.
+	//   - csrf: Значение заголовка X-CSRF-Token.
 	request := func(method, body, csrf string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, admin.CookiePath+"/settings", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -255,6 +317,11 @@ func TestAuditPlatformSettingsHTTPContract(t *testing.T) {
 	}
 }
 
+// TestLDAPSettingsChangeRevokesExistingSessions проверяет отзыв сессий после изменения параметров
+// доступа LDAP и сохранение при смене тайм-аута.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSettingsChangeRevokesExistingSessions(t *testing.T) {
 	db, svc, ctx, actor, _ := settingsFixture(t)
 	userID, sessionID := uuid.NewString(), uuid.NewString()

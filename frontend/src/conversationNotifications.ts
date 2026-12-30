@@ -6,7 +6,16 @@ import type {
   PersonalPage,
 } from "./types";
 
-/** Применяет настройку уведомлений, сохраняя актуальные данные о диалоге. */
+/**
+ * Применяет настройку уведомлений, сохраняя актуальные данные о диалоге.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param id — Идентификатор переписки.
+ * @param userId — Идентификатор пользователя.
+ * @param type — Тип переписки.
+ * @param enabled — Требуемое состояние уведомлений переписки.
+ * @param cancelPendingReads — Нужно ли отменить запросы списков, папок и сведений о переписке.
+ */
 export function observeConversationNotifications(
   client: QueryClient,
   id: string,
@@ -27,6 +36,11 @@ export function observeConversationNotifications(
       void client.cancelQueries({ queryKey: [key, userId] });
     void client.cancelQueries({ queryKey: ["personal-detail", id, userId] });
   }
+  /**
+   * Применяет подтверждённую настройку уведомлений к переписке.
+   *
+   * @param item — Запись переписки из кэша до обновления.
+   */
   const update = (item: PersonalConversation) =>
     item.id === id && item.type === type
       ? { ...item, notificationsEnabled: enabled }

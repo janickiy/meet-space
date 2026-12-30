@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { History, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Button, ErrorNotice } from "../components/ui";
-import { SecurityRow } from "./SecurityRow";
 import { importHistory } from "./backup";
 import {
   backupStatus,
@@ -14,6 +13,15 @@ import { listSync } from "./sync";
 import type { Authority, Device } from "./devices";
 import type { Operation } from "./EncryptionPanel";
 
+/**
+ * Показывает состояние и действия с резервными копиями истории.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param auth — Локальные полномочия для управления устройствами.
+ * @param run — Функция запуска действия с обработкой результата.
+ * @param busy — Признак выполняющейся операции.
+ * @param active — Список действующих устройств.
+ */
 export function BackupSettings({
   userId,
   auth,
@@ -30,12 +38,18 @@ export function BackupSettings({
   const [backup, setBackup] = useState<File>();
   const status = useQuery({
     queryKey: ["e2ee-backup-status", userId, auth.deviceId],
+    /** Читает параметры автокопирования этого браузера. */
     queryFn: () => backupStatus(userId),
     refetchInterval: 30_000,
     retry: false,
   });
   const copies = useQuery({
     queryKey: ["e2ee-backups", userId, auth.deviceId],
+    /**
+     * Запрашивает список копий текущего аккаунта.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => listSync("backup", signal),
     refetchInterval: 60_000,
     retry: false,
@@ -43,20 +57,16 @@ export function BackupSettings({
   const [pendingConsent, setPendingConsent] = useState<boolean>();
   const enabled = pendingConsent ?? !!status.data?.enabled;
   return (
-    <SecurityRow
-      icon={History}
-      title="История сообщений"
-      description={
-        status.error || copies.error || status.data?.error
+    <div className="backup-controls">
+      <strong role="status">
+        {status.error || copies.error || status.data?.error
           ? "Не удалось проверить автокопирование"
           : status.isPending
             ? "Проверяем автокопирование…"
             : enabled
               ? "Автокопирование включено"
-              : "Автокопирование выключено"
-      }
-      onClose={() => setBackup(undefined)}
-    >
+              : "Автокопирование выключено"}
+      </strong>
       <p>
         В копию входят сообщения из этого браузера и ключи вложений. Файлы
         остаются на сервере. Для восстановления нужны тот же сайт и аккаунт.
@@ -170,6 +180,6 @@ export function BackupSettings({
           Восстановить из файла
         </Button>
       </details>
-    </SecurityRow>
+    </div>
   );
 }

@@ -5,7 +5,9 @@ type Transformer = {
   readable: ReadableStream<Frame>;
   writable: WritableStream<Frame>;
   options: { source?: number; video: boolean };
+  /** Запрашивает генерацию ключевого кадра у отправителя. */
   generateKeyFrame?(): Promise<unknown>;
+  /** Передаёт запрос ключевого кадра источнику видео. */
   sendKeyFrameRequest?(): Promise<unknown>;
 };
 type Command =
@@ -28,12 +30,18 @@ let current: FrameSession | undefined;
 let expires = 0;
 const videos = new Set<Transformer>();
 
+/** Уведомляет приложение об ошибке обработки кадров. */
 function fail() {
   current?.destroy();
   current = undefined;
   scope.postMessage("failed");
 }
 
+/**
+ * Запрашивает обновление видеопотока ключевым кадром.
+ *
+ * @param transformer — Обработчик закодированных кадров WebRTC.
+ */
 async function requestKeyFrame(transformer: Transformer) {
   try {
     if (transformer.options.source === undefined)
@@ -44,6 +52,11 @@ async function requestKeyFrame(transformer: Transformer) {
   }
 }
 
+/**
+ * Применяет команды установки, продления и приостановки защиты кадров.
+ *
+ * @param data — Команда управления медиасеансом.
+ */
 scope.onmessage = ({ data }) => {
   if (data.kind === "refresh") {
     expires = data.expires;
@@ -58,10 +71,21 @@ scope.onmessage = ({ data }) => {
   }
 };
 
+/**
+ * Подключает обработку кадров к потоку WebRTC.
+ *
+ * @param transformer — Входной и выходной потоки с параметрами дорожки.
+ */
 scope.onrtctransform = ({ transformer }) => {
   const { source, video } = transformer.options;
   if (video) videos.add(transformer);
   const transform = new TransformStream<Frame, Frame>({
+    /**
+     * Преобразует кадр перед передачей следующему этапу потока.
+     *
+     * @param frame — Обрабатываемый медиакадр.
+     * @param controller — Контроллер выходного потока кадров.
+     */
     async transform(frame, controller) {
       const session = current;
       if (!session || Date.now() >= expires || !frame.data.byteLength) return;

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -13,12 +21,22 @@ import (
 
 type ChatSafetyRepository struct{ db *gorm.DB }
 
+// NewChatSafetyRepository создаёт репозиторий блокировок и жалоб.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewChatSafetyRepository(db *gorm.DB) *ChatSafetyRepository {
 	return &ChatSafetyRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
 
-// Take the per-pair transaction lock before taking conversation or account
-// locks. A message or a call either commits first or sees the completed block.
+// lockCommunicationPair блокирует пару пользователей в транзакции до захвата блокировок чатов и
+// аккаунтов. Отправка сообщения или звонок либо завершится раньше запрета на общение, либо учтёт
+// его.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - a: идентификатор первого пользователя.
+//   - b: идентификатор второго пользователя.
 func lockCommunicationPair(tx *gorm.DB, a, b string) error {
 	if a > b {
 		a, b = b, a
@@ -26,6 +44,12 @@ func lockCommunicationPair(tx *gorm.DB, a, b string) error {
 	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "meetspace-user-block:"+a+":"+b).Error
 }
 
+// checkPairBlock проверяет, заблокировал ли кто-либо из двух пользователей другого.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - a: идентификатор первого пользователя.
+//   - b: идентификатор второго пользователя.
 func checkPairBlock(tx *gorm.DB, a, b string) error {
 	var blocked bool
 	err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM safety_user_blocks
@@ -39,6 +63,12 @@ func checkPairBlock(tx *gorm.DB, a, b string) error {
 	return nil
 }
 
+// checkConversationBlock проверяет ограничения общения для участника переписки.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - conversationID: идентификатор переписки.
 func (r *ChatRepository) checkConversationBlock(tx *gorm.DB, actor, conversationID string) error {
 	if !r.direct {
 		return nil
@@ -59,6 +89,12 @@ func (r *ChatRepository) checkConversationBlock(tx *gorm.DB, actor, conversation
 	return checkPairBlock(tx, pair.UserLowID, pair.UserHighID)
 }
 
+// BlockedByCaller проверяет, заблокировал ли инициатор указанного пользователя.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - target: идентификатор второго пользователя.
 func (r *ChatSafetyRepository) BlockedByCaller(ctx context.Context, actor, target string) (bool, error) {
 	var blocked bool
 	err := r.db.WithContext(ctx).Raw(`SELECT EXISTS(SELECT 1 FROM safety_user_blocks
@@ -66,6 +102,13 @@ func (r *ChatSafetyRepository) BlockedByCaller(ctx context.Context, actor, targe
 	return blocked, err
 }
 
+// SetUserBlock устанавливает или снимает блокировку другого пользователя.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - target: идентификатор второго пользователя.
+//   - block: true для установки блокировки, false для её снятия.
 func (r *ChatSafetyRepository) SetUserBlock(ctx context.Context, actor, target string, block bool) error {
 	if actor == target {
 		return apperrors.ErrInvalidInput
@@ -91,6 +134,12 @@ func (r *ChatSafetyRepository) SetUserBlock(ctx context.Context, actor, target s
 	})
 }
 
+// SubmitSafetyReport регистрирует жалобу на содержимое чата или его участника.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - request: объект жалобы и указанные заявителем основания.
 func (r *ChatSafetyRepository) SubmitSafetyReport(ctx context.Context, actor string, request chat.SafetyReportRequest) error {
 	if actor == request.UserID || (request.ConversationID == "") == (request.ConferenceID == "") {
 		return apperrors.ErrInvalidInput
@@ -121,6 +170,15 @@ func (r *ChatSafetyRepository) SubmitSafetyReport(ctx context.Context, actor str
 	})
 }
 
+// validateSafetyReportTarget проверяет доступ заявителя к объекту жалобы и соответствие выбранному
+// чату.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - repo: репозиторий проверяемого чата.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - scope: идентификатор конференции или переписки, к которой относится жалоба.
+//   - request: объект жалобы и указанные заявителем основания.
 func validateSafetyReportTarget(tx *gorm.DB, repo *ChatRepository, actor, scope string, request chat.SafetyReportRequest) error {
 	var available bool
 	var err error

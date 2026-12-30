@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -12,6 +20,11 @@ import (
 	"github.com/janickiy/meet-space/internal/operations"
 )
 
+// blockedAdminProbe создаёт тестовый ресурс с приостановленной проверкой и
+// возвращает функцию её продолжения.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func blockedAdminProbe(t *testing.T) (*adminResources, func()) {
 	t.Helper()
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -36,6 +49,11 @@ func blockedAdminProbe(t *testing.T) (*adminResources, func()) {
 	return r, func() { close(release); <-done }
 }
 
+// TestAdminCacheInvalidationDoesNotResurrectStaleResult проверяет, что после сброса кеша запоздалый
+// результат не попадёт в него снова.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminCacheInvalidationDoesNotResurrectStaleResult(t *testing.T) {
 	r := &adminResources{}
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -59,6 +77,11 @@ func TestAdminCacheInvalidationDoesNotResurrectStaleResult(t *testing.T) {
 	}
 }
 
+// TestAdminCacheConcurrentRequestsShareProbe проверяет однократный запуск проверки для
+// одновременных запросов к кешу.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminCacheConcurrentRequestsShareProbe(t *testing.T) {
 	var probes atomic.Int64
 	r := &adminResources{checks: map[string]operations.Check{"API": func(context.Context) error { probes.Add(1); return nil }}}
@@ -76,6 +99,11 @@ func TestAdminCacheConcurrentRequestsShareProbe(t *testing.T) {
 	}
 }
 
+// TestAdminCacheWaitHonorsCancellation проверяет прекращение ожидания
+// результата в кеше при отмене запроса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminCacheWaitHonorsCancellation(t *testing.T) {
 	r, release := blockedAdminProbe(t)
 	defer release()
@@ -93,6 +121,11 @@ func TestAdminCacheWaitHonorsCancellation(t *testing.T) {
 	}
 }
 
+// TestAdminCachedFilesDoNotWaitForSystemProbe проверяет выдачу файлов из кеша без
+// ожидания системной проверки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminCachedFilesDoNotWaitForSystemProbe(t *testing.T) {
 	r, release := blockedAdminProbe(t)
 	defer release()

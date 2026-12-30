@@ -11,6 +11,7 @@ COMMIT = "a" * 40
 
 
 class BuildResumeTest(unittest.TestCase):
+    # Проверяет неизменность идентификатора исходников при появлении в них артефактов сборки.
     def test_artifacts_inside_source_do_not_change_resume_fingerprint(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

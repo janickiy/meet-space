@@ -1,7 +1,13 @@
 import { useId } from "react";
 import "./volume-control.css";
 
-/** Регулятор уровня с процентами, доступный с клавиатуры и для экранного диктора. */
+/**
+ * Регулятор уровня с процентами, доступный с клавиатуры и для экранного диктора.
+ *
+ * @param label — Подпись элемента.
+ * @param value — Текущая громкость.
+ * @param onChange — Обработчик изменения значения.
+ */
 export function VolumeControl({
   label,
   value,

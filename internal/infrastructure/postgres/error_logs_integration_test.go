@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -18,9 +26,19 @@ import (
 	"github.com/janickiy/meet-space/internal/operations"
 )
 
+// errorFixtureEvent создаёт тестовое событие журнала ошибок с уникальным идентификатором.
+//
+// @Parameters:
+//   - code: Код ошибки в событии.
 func errorFixtureEvent(code string) errorlogs.Event {
 	return errorlogs.Event{ID: uuid.NewString(), Service: "api", Instance: "synthetic-instance", Level: "ERROR", Code: code, Route: "/settings", Release: "synthetic-release", FirstSeen: time.Now().UTC(), LastSeen: time.Now().UTC()}
 }
+
+// TestAuditErrorLogIdempotencyPrivacyFiltersAndCursor проверяет устранение дублей, приватность,
+// фильтры и курсор журнала ошибок.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditErrorLogIdempotencyPrivacyFiltersAndCursor(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewErrorLogsRepository(db)
@@ -90,6 +108,12 @@ func TestAuditErrorLogIdempotencyPrivacyFiltersAndCursor(t *testing.T) {
 		t.Fatal("missing detail", err)
 	}
 }
+
+// TestAuditErrorLogStrictFourteenDayExpiryAndReset проверяет точную границу хранения ошибок в
+// четырнадцать суток и сброс журнала.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditErrorLogStrictFourteenDayExpiryAndReset(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewErrorLogsRepository(db)
@@ -137,6 +161,12 @@ func TestAuditErrorLogStrictFourteenDayExpiryAndReset(t *testing.T) {
 		t.Fatal("receipt cleanup did not prune")
 	}
 }
+
+// TestAuditErrorLogHardCapAndConcurrentWriters проверяет жёсткий предел размера
+// журнала при одновременных записях.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditErrorLogHardCapAndConcurrentWriters(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewErrorLogsRepository(db)
@@ -178,6 +208,11 @@ func TestAuditErrorLogHardCapAndConcurrentWriters(t *testing.T) {
 	}
 }
 
+// TestAuditErrorLogGoPipelineFlushAndPrivacy проверяет выгрузку накопленных событий из Go в
+// PostgreSQL и очистку приватных данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditErrorLogGoPipelineFlushAndPrivacy(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewErrorLogsRepository(db)

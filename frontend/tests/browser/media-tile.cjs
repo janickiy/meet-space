@@ -66,6 +66,30 @@ for (const completePrevious of ["rejectSink", "resolveSink"]) {
   });
 }
 
+test("direct calls keep total minutes while meetings roll over to hours", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.clock.install({ time: new Date("2026-01-01T00:59:50Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:59:59Z"));
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() =>
+      window.mediaFixture.showClocks("2026-01-01T00:00:00Z"),
+    );
+    assert.equal(await page.locator("time").textContent(), "59:59");
+    assert.equal(await page.locator(".room-clock").textContent(), "00:59:59");
+    await page.clock.runFor(1000);
+    await page
+      .getByLabel("Длительность звонка: 60:00")
+      .waitFor({ timeout: 3000 });
+    assert.equal(await page.locator("time").textContent(), "60:00");
+    assert.equal(await page.locator(".room-clock").textContent(), "01:00:00");
+    await page.evaluate(() => window.mediaFixture.showClocks(""));
+    assert.equal(await page.locator("time, .room-clock").count(), 0);
+  } finally {
+    await page.close();
+  }
+});
+
 test("successful playback clears the previous autoplay warning", async () => {
   const page = await browser.newPage();
   try {

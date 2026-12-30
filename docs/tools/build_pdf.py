@@ -43,10 +43,18 @@ SOURCE_COMMIT = "189631b5a50665c8c6b8725cfa21f3d46e895e52"
 rl_config.invariant = 1
 
 
+# sha256 вычисляет SHA-256 по содержимому файла.
+#
+# @args
+#   - path: путь к файлу.
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+# register_fonts регистрирует шрифты с кириллицей и возвращает их контрольные суммы.
+#
+# @args
+#   - font_dir: каталог шрифтов, если файлы заданы вручную.
 def register_fonts(font_dir=None):
     """Register a complete Cyrillic font family and return exact font hashes."""
     arial = {
@@ -95,6 +103,7 @@ def register_fonts(font_dir=None):
             for name, path in selected.items()}
 
 
+# styles создаёт стили текста, заголовков и таблиц документа.
 def styles():
     normal = ParagraphStyle("Body", fontName="Doc", fontSize=10.1, leading=14.1,
         textColor=INK, spaceAfter=8, allowWidows=0, allowOrphans=0,
@@ -123,10 +132,17 @@ def styles():
 
 
 class Formatter:
+    # __init__ обнуляет счётчики отсутствующих и заменённых символов.
     def __init__(self):
         self.missing = Counter()
         self.fallback = Counter()
 
+    # plain преобразует текст в разметку PDF и учитывает символы, которых нет в шрифте.
+    #
+    # @args
+    #   - value: исходная строка.
+    #   - font: имя основного шрифта.
+    #   - normalize: заменять ли варианты тире дефисом.
     def plain(self, value, font="Doc", normalize=True):
         value = html.unescape(value)
         if normalize:
@@ -148,12 +164,17 @@ class Formatter:
                 result.append(f"U+{cp:04X}")
         return "".join(result)
 
+    # inline переводит строчную разметку Markdown в разметку ReportLab с приоритетом фрагментов кода.
+    #
+    # @args
+    #   - text: текст абзаца.
     def inline(self, text):
         """Small deterministic inline parser; code spans take precedence."""
         pieces = []
         i = 0
         literal = []
 
+        # flush добавляет накопленный обычный текст к результату и очищает буфер.
         def flush():
             if literal:
                 pieces.append(self.plain("".join(literal)))
@@ -197,6 +218,10 @@ class Formatter:
         flush()
         return "".join(pieces)
 
+    # code_plain проверяет символы кода по моноширинному шрифту и обрабатывает недоступные глифы.
+    #
+    # @args
+    #   - text: текст блока кода.
     def code_plain(self, text):
         glyphs = pdfmetrics.getFont("Mono").face.charToGlyph
         result = []
@@ -209,6 +234,10 @@ class Formatter:
         return "".join(result)
 
 
+# split_table_row делит строку таблицы на ячейки с учётом экранирования и фрагментов кода.
+#
+# @args
+#   - line: строка Markdown.
 def split_table_row(line):
     """Pipes in code spans and backslash-escaped pipes are not delimiters."""
     text = line.strip()
@@ -247,6 +276,13 @@ class CodeBlock(Flowable):
     leading = 11.3
     padding = 9
 
+    # __init__ подготавливает блок программного кода к вёрстке.
+    #
+    # @args
+    #   - text: исходный код.
+    #   - rows: уже разбитые строки при переносе.
+    #   - language: метка языка.
+    #   - continued: признак продолжения блока с предыдущей страницы.
     def __init__(self, text=None, rows=None, language="", continued=False):
         super().__init__()
         self.raw = text
@@ -257,6 +293,11 @@ class CodeBlock(Flowable):
         self.spaceAfter = 9
         self._rows = []
 
+    # wrap разбивает код на строки по ширине и рассчитывает размер блока.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def wrap(self, availWidth, availHeight):
         self.width = availWidth
         if self.rows is None:
@@ -271,6 +312,11 @@ class CodeBlock(Flowable):
         self.height = self.leading * len(self._rows) + 2 * self.padding
         return self.width, self.height
 
+    # split выделяет строки кода, помещающиеся в оставшуюся часть страницы.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def split(self, availWidth, availHeight):
         self.wrap(availWidth, availHeight)
         count = int((availHeight - 2 * self.padding) / self.leading)
@@ -282,6 +328,7 @@ class CodeBlock(Flowable):
                           continued=self.continued),
                 CodeBlock(rows=self._rows[count:], language=self.language, continued=True)]
 
+    # draw рисует рамку, фон и моноширинный текст блока кода.
     def draw(self):
         c = self.canv
         c.setFillColor(PALE)
@@ -296,6 +343,14 @@ class CodeBlock(Flowable):
 
 
 class Heading(Paragraph):
+    # __init__ создаёт заголовок с привязкой к оглавлению PDF.
+    #
+    # @args
+    #   - markup: разметка заголовка.
+    #   - style: стиль абзаца.
+    #   - key: идентификатор закладки.
+    #   - title: текст в оглавлении.
+    #   - level: уровень вложенности закладки.
     def __init__(self, markup, style, key=None, title=None, level=0):
         super().__init__(markup, style)
         self.anchor_key = key
@@ -311,6 +366,11 @@ class PaginatedTable(Table):
     boundaries preserve in-row splitting for genuinely tall rows without that
     repeated-header visual artifact.
     """
+    # split переносит таблицу между страницами, разделяя строку лишь при необходимости.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def split(self, availWidth, availHeight):
         parts = super().split(availWidth, availHeight)
         if not parts and not self.splitInRow:
@@ -334,6 +394,11 @@ class PaginatedTable(Table):
 class HeadingGroup(KeepTogether):
     """Keep headings with the first table row, while allowing long tables to flow."""
 
+    # split согласует разрыв страницы с размещением начала таблицы.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def split(self, availWidth, availHeight):
         if getattr(self, "_wrapInfo", None) != (availWidth, availHeight):
             self.wrap(availWidth, availHeight)
@@ -348,6 +413,10 @@ class HeadingGroup(KeepTogether):
 
 
 class DocTemplate(BaseDocTemplate):
+    # afterFlowable добавляет закладку и пункт оглавления после размещения заголовка.
+    #
+    # @args
+    #   - flowable: только что выведенный элемент документа.
     def afterFlowable(self, flowable):
         if isinstance(flowable, Heading) and flowable.anchor_key:
             self.canv.bookmarkPage(flowable.anchor_key)
@@ -358,6 +427,15 @@ class DocTemplate(BaseDocTemplate):
 class Renderer:
     inline_figures = frozenset({"media-flow.png"})
 
+    # __init__ сохраняет настройки сборки руководства и готовит средства форматирования.
+    #
+    # @args
+    #   - source: путь к исходному Markdown.
+    #   - target: путь к итоговому PDF.
+    #   - commit: ревизия исходников.
+    #   - date: дата документа.
+    #   - uniform_landscape: использовать ли альбомную ориентацию на всех страницах.
+    #   - fonts: каталог шрифтов.
     def __init__(self, source, target, commit, date, uniform_landscape=True, fonts=None):
         self.source = Path(source).resolve()
         self.target = Path(target).resolve()
@@ -373,9 +451,19 @@ class Renderer:
         self.stats = Counter()
         self.layout_width = PAGE_H - 2 * MARGIN if uniform_landscape else BODY_W
 
+    # paragraph создаёт абзац с заданным стилем и строчной разметкой.
+    #
+    # @args
+    #   - text: текст Markdown.
+    #   - style: имя стиля абзаца.
     def paragraph(self, text, style="body"):
         return Paragraph(self.fmt.inline(text), self.st[style])
 
+    # table разбирает таблицу Markdown и подбирает ширину столбцов.
+    #
+    # @args
+    #   - lines: строки исходной таблицы.
+    #   - source_line: номер первой строки для диагностики.
     def table(self, lines, source_line):
         rows = [split_table_row(s) for s in lines]
         headers = rows[0]
@@ -442,6 +530,12 @@ class Renderer:
         self.stats["table_rows"] += len(rows)
         return table
 
+    # figure загружает иллюстрацию и подбирает размер для страницы.
+    #
+    # @args
+    #   - label: подпись рисунка.
+    #   - reference: путь относительно исходного документа.
+    #   - display_scale: множитель размера рисунка.
     def figure(self, label, reference, display_scale=1.0):
         path = (self.source.parent / reference).resolve()
         if not path.is_file():
@@ -465,6 +559,10 @@ class Renderer:
         self.stats["figures"] += 1
         return KeepTogether([Spacer(1, 5), figure, self.paragraph(label, "caption")])
 
+    # keep_table_tail объединяет короткий остаток таблицы перед отдельной страницей со схемой.
+    #
+    # @args
+    #   - story: последовательность элементов документа.
     def keep_table_tail(self, story):
         """Balance short reference-table endings before a dedicated diagram page."""
         start = len(story)
@@ -487,6 +585,10 @@ class Renderer:
         if has_table and height >= 100:
             story[start:] = [KeepTogether(story[start:])]
 
+    # parse преобразует разделы Markdown в последовательность элементов для PDF.
+    #
+    # @args
+    #   - text: исходный документ с метаданными обложки.
     def parse(self, text):
         lines = text.splitlines()
         # The opening metadata becomes the designed cover, preserving the source body.
@@ -612,6 +714,11 @@ class Renderer:
             self.stats["paragraphs"] += 1
         return story
 
+    # running_page рисует колонтитулы основной страницы документа.
+    #
+    # @args
+    #   - canvas: холст PDF для вывода графики и текста.
+    #   - doc: текущий документ ReportLab.
     def running_page(self, canvas, doc):
         canvas.saveState()
         page_w, page_h = canvas._pagesize
@@ -628,6 +735,11 @@ class Renderer:
         canvas.drawRightString(page_w - MARGIN, 24, str(doc.page))
         canvas.restoreState()
 
+    # cover рисует обложку технической документации.
+    #
+    # @args
+    #   - canvas: холст PDF для вывода графики и текста.
+    #   - doc: текущий документ ReportLab.
     def cover(self, canvas, doc):
         canvas.saveState()
         page_w, page_h = canvas._pagesize
@@ -670,6 +782,7 @@ class Renderer:
         canvas.drawString(MARGIN, 62, "Зафиксированный срез реализации · справочник разработчика и администратора")
         canvas.restoreState()
 
+    # render собирает PDF и проверяет внутренние ссылки документа.
     def render(self):
         text = self.source.read_text(encoding="utf-8")
         self.target.parent.mkdir(parents=True, exist_ok=True)
@@ -716,6 +829,7 @@ class Renderer:
             "missing_glyph_substitutions": dict(self.fmt.missing)}, ensure_ascii=False, indent=2))
 
 
+# main разбирает параметры командной строки и запускает сборку документации.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path,

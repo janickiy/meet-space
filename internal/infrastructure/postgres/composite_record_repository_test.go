@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -14,9 +22,12 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestRecordingRecoveryOnlySelectsSFURecords checks generated PostgreSQL queries
-// without a database connection. Unsupported historical rows must neither occupy
-// the recovery batch nor receive a processing lease.
+// TestRecordingRecoveryOnlySelectsSFURecords проверяет сформированные SQL-запросы без
+// подключения к базе. Несовместимые записи не должны занимать место в очереди восстановления или
+// получать аренду на обработку.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingRecoveryOnlySelectsSFURecords(t *testing.T) {
 	var sql bytes.Buffer
 	db, err := gorm.Open(postgresdriver.Open("host=127.0.0.1 port=1 user=unused dbname=unused sslmode=disable"), &gorm.Config{

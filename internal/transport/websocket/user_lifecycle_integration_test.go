@@ -26,8 +26,18 @@ import (
 
 type socketTestAccount struct{}
 
+// Account имитирует активный аккаунт при проверке повторного подключения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (socketTestAccount) Account(context.Context, string) error { return nil }
 
+// TestUserSocketReconnectAndShutdownReleasePresence проверяет очистку присутствия пользователя в
+// Redis при переподключении и остановке WebSocket.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserSocketReconnectAndShutdownReleasePresence(t *testing.T) {
 	addr := os.Getenv("MEETSPACE_TEST_REDIS_ADDR")
 	if addr == "" {

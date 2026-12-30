@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package settings
 
 import (
@@ -45,6 +53,10 @@ type Values struct {
 }
 
 type Reader interface {
+	// Snapshot возвращает действующие значения настроек приложения.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	Snapshot(context.Context) (Values, error)
 }
 
@@ -72,7 +84,17 @@ type SaveInput struct {
 }
 
 type Repository interface {
+	// Load читает сохранённое состояние настроек из БД.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	Load(context.Context) (State, error)
+	// Save сохраняет новую версию настроек вместе с событием аудита.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: новая конфигурация и ожидаемая версия настроек.
+	//   - arg3: сведения об инициаторе и запросе для журнала аудита.
 	Save(context.Context, SaveInput, admin.AuditInput) (State, error)
 }
 

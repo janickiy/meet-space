@@ -23,10 +23,20 @@ import (
 )
 
 type Service interface {
+	// Search находит доступные пользователю конференции по заданным критериям.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: поисковая строка и ограничения выборки конференций.
 	Search(context.Context, string, domain.Query) (domain.Page, error)
 }
 type Handler struct{ Service Service }
 
+// Search принимает запрос на поиск конференций.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) Search(c *gin.Context) {
 	started := time.Now()
 	defer func() { operations.Search(time.Since(started), c.Writer.Status() >= http.StatusBadRequest) }()

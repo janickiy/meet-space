@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package settings
 
 import (
@@ -15,7 +23,18 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/settings"
 )
 
+// invalid создаёт ошибку проверки настроек с сообщением для администратора.
+//
+// @Parameters:
+//   - message: описание нарушения для администратора.
 func invalid(message string) error { return apperrors.New(apperrors.ErrInvalidInput, message) }
+
+// applyValue разбирает новое значение указанного поля настроек.
+//
+// @Parameters:
+//   - v: изменяемый набор настроек платформы.
+//   - key: имя изменяемой настройки.
+//   - raw: переданное в JSON значение настройки.
 func applyValue(v *domain.Values, key string, raw json.RawMessage) error {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return invalid("Значение настройки не может быть null")
@@ -96,7 +115,10 @@ func applyValue(v *domain.Values, key string, raw json.RawMessage) error {
 	return nil
 }
 
-// Сохраняем те же сертификаты, которые принимает x509.CertPool, без остальных данных из PEM.
+// publicCertificates извлекает из PEM только открытые сертификаты, принимаемые x509.CertPool.
+//
+// @Parameters:
+//   - bundle: набор сертификатов в формате PEM.
 func publicCertificates(bundle string) (string, error) {
 	if bundle == "" {
 		return "", nil
@@ -124,9 +146,18 @@ func publicCertificates(bundle string) (string, error) {
 	return certs.String(), nil
 }
 
+// validPassword проверяет формат пароля службы, ограничение длины и отсутствие нулевого байта.
+//
+// @Parameters:
+//   - v: проверяемый пароль службы.
 func validPassword(v string) bool {
 	return utf8.ValidString(v) && len(v) <= 4096 && !strings.ContainsRune(v, 0)
 }
+
+// validateBase проверяет диапазоны и базовые ограничения конфигурации платформы.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func validateBase(v domain.Values) error {
 	if v.AttachmentMaxBytes < 1024 || v.AttachmentMaxBytes > 100*1024*1024 {
 		return invalid("Размер вложения должен быть от 1024 до 104857600 байт")
@@ -160,6 +191,11 @@ func validateBase(v domain.Values) error {
 	}
 	return nil
 }
+
+// validate проверяет общие ограничения и готовность включённых служб.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func validate(v domain.Values) error {
 	if err := validateBase(v); err != nil {
 		return err
@@ -181,6 +217,10 @@ func validate(v domain.Values) error {
 	return nil
 }
 
+// ldapConfig собирает конфигурацию каталога LDAP по действующим настройкам.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func ldapConfig(v domain.Values) directory.Config {
 	c := directory.Config{
 		Enabled: v.LDAPEnabled, Mode: v.LDAPMode, ServerURL: v.LDAPServerURL,
@@ -198,12 +238,19 @@ func ldapConfig(v domain.Values) directory.Config {
 	return c
 }
 
-// smtpConfigured checks persisted prerequisites without opening a connection or
-// requiring public consumers to decrypt credentials.
+// smtpConfigured проверяет наличие сохранённых параметров SMTP без подключения и расшифровки
+// пароля.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func smtpConfigured(v domain.Values) bool {
 	return v.SMTPEnabled && validate(v) == nil
 }
 
+// validHost проверяет формат адреса почтового сервера.
+//
+// @Parameters:
+//   - host: имя узла или IP-адрес сервера.
 func validHost(host string) bool {
 	if len(host) > 253 || strings.ContainsAny(host, "/\\\r\n\t @?#") || strings.TrimSpace(host) != host {
 		return false
@@ -223,6 +270,11 @@ func validHost(host string) bool {
 	}
 	return true
 }
+
+// validSender проверяет формат адреса отправителя и исключает внедрение почтовых заголовков.
+//
+// @Parameters:
+//   - from: адрес отправителя почтовых уведомлений.
 func validSender(from string) bool {
 	if !utf8.ValidString(from) || len(from) > 512 || strings.ContainsAny(from, "\r\n\x00") {
 		return false

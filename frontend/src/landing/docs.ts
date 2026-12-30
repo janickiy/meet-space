@@ -127,6 +127,11 @@ export const documentationArticles: DocumentationArticle[] = DOC_SLUGS.map(
   },
 );
 
+/**
+ * Формирует адрес раздела документации.
+ *
+ * @param slug — Идентификатор раздела документации.
+ */
 export function documentationPath(slug: string) {
   return slug === "overview" ? "/docs" : `/docs/${slug}`;
 }

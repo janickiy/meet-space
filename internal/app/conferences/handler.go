@@ -414,6 +414,10 @@ func conferenceID(c *gin.Context) (string, bool) {
 }
 
 // handleParticipantAction обрабатывает общую часть HTTP-запросов к участнику.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - action: операция над участником с учётом конференции, инициатора и тела запроса.
 func handleParticipantAction[Request any](
 	c *gin.Context,
 	action func(context.Context, string, string, string, Request) (conferences.ParticipantView, error),

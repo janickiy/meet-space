@@ -35,7 +35,13 @@ const tabs = [
   { kind: "link", label: "Ссылки", empty: "В этом чате пока нет ссылок." },
 ] as const;
 
-/** Материалы запрашиваются отдельно от ленты и включают доступную историю переписки. */
+/**
+ * Материалы запрашиваются отдельно от ленты и включают доступную историю переписки.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param onMessage — Открытие связанного сообщения.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 export function ConversationMaterials({
   conversation,
   onMessage,
@@ -56,6 +62,13 @@ export function ConversationMaterials({
   );
 }
 
+/**
+ * Отображает список материалов и состояние выбранной категории.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param onMessage — Открытие связанного сообщения.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 function MaterialsContent({
   conversation,
   onMessage,
@@ -76,6 +89,12 @@ function MaterialsContent({
       encrypted,
     ],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Запрашивает материалы переписки по страницам.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ pageParam, signal }) => {
       if (!encrypted)
         return api.personalMaterials(conversation.id, kind, pageParam, signal);
@@ -92,6 +111,11 @@ function MaterialsContent({
         nextCursor: page.nextCursor,
       };
     },
+    /**
+     * Возвращает курсор продолжения списка материалов.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
     enabled: !!user,
@@ -332,7 +356,13 @@ function MaterialsContent({
   );
 }
 
-/** Проверяет серверную ссылку перед получением приватного файла или открытием подписанного URL. */
+/**
+ * Проверяет серверную ссылку перед получением приватного файла или открытием подписанного URL.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param file — Метаданные вложения.
+ * @param signal — Сигнал отмены операции.
+ */
 async function materialDownload(
   conversation: PersonalConversation,
   file: ChatAttachment,
@@ -379,6 +409,13 @@ async function materialDownload(
   return url.toString();
 }
 
+/**
+ * Показывает действие скачивания материала.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param file — Метаданные вложения.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 function MaterialDownload({
   conversation,
   file,
@@ -403,6 +440,7 @@ function MaterialDownload({
     },
     [],
   );
+  /** Загружает выбранный файл переписки. */
   const download = async () => {
     if (busy) return;
     controller.current?.abort();
@@ -458,6 +496,15 @@ function MaterialDownload({
   );
 }
 
+/**
+ * Открывает просмотр материала с переходом к сообщению.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param item — Выбранный материал переписки.
+ * @param onClose — Обработчик закрытия.
+ * @param onMessage — Открытие связанного сообщения.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 function MaterialPreview({
   conversation,
   item,

@@ -26,7 +26,14 @@ const statusLabels: Record<string, string> = {
   failed: "Не выполнена",
 };
 
-/** Проверяет только сохранённые параметры; пароли не попадают в запросы диагностики. */
+/**
+ * Проверяет подключение и запускает синхронизацию по сохранённым параметрам каталога. Пароли в запрос
+ * диагностики не попадают.
+ *
+ * @param revision — Версия сохранённых данных.
+ * @param disabled — Заблокировано ли действие.
+ * @param enabled — Включено ли действие.
+ */
 export function DirectoryActions({
   revision,
   disabled,
@@ -43,10 +50,20 @@ export function DirectoryActions({
   const pending = useRef<AbortController | null>(null);
   const status = useQuery({
     queryKey: ["admin", "directory-status"],
+    /**
+     * Запрашивает состояние синхронизации каталога.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api<DirectoryStatus>("/directory/status", { signal }),
     retry: false,
     staleTime: 0,
+    /**
+     * Выбирает интервал опроса с учётом состояния синхронизации.
+     *
+     * @param query — Состояние запроса в кэше.
+     */
     refetchInterval: (query) =>
       query.state.data?.queued ||
       ["running", "queued"].includes(query.state.data?.status || "")
@@ -62,6 +79,11 @@ export function DirectoryActions({
   const syncPending =
     status.data?.queued ||
     ["running", "queued"].includes(status.data?.status || "");
+  /**
+   * Отправляет выбранную команду каталогу.
+   *
+   * @param action — Проверка подключения или синхронизация каталога.
+   */
   async function perform(action: "test" | "sync") {
     if (
       pending.current ||

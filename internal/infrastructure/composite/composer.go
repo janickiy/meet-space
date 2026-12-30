@@ -149,40 +149,88 @@ func (c *Composer) Compose(ctx context.Context, dir string, chunk Chunk) error {
 	return nil
 }
 
-// Arguments формирует валидированный список аргументов FFmpeg для запланированного составного
-// вывода.
+// Arguments формирует команду FFmpeg для аудиозаписи или совмещённого видео со звуком.
 //
 // @Parameters:
-//   - dir: Проверенный локальный каталог.
-//   - chunk: Ограниченный входной фрагмент и его метаданные для временной шкалы.
-//   - output: Целевой или сгенерированный результат, необходимый для выполнения этой операции.
-//
-// @returns:
-//   - result1: Собранные строковые значения.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
+//   - dir: каталог записи с исходными файлами в подкаталоге sources.
+//   - chunk: режим, дорожки и длительность фрагмента.
+//   - output: путь к выходному файлу MP4.
 func (c *Composer) Arguments(dir string, chunk Chunk, output string) ([]string, error) {
 	if chunk.Duration <= 0 || chunk.Duration > 31 {
 		return nil, fmt.Errorf("invalid composite chunk duration")
 	}
+	audioCount := 0
 	for _, source := range chunk.Sources {
 		if !validSourceName(source.File) {
 			return nil, fmt.Errorf("invalid source file")
 		}
+		if source.Track.Kind == media.KindAudio {
+			audioCount++
+		}
 	}
-	if chunk.Mode == "audio_only" || chunk.Mode == "individual_tracks" {
-		return c.audioArguments(dir, chunk, output)
+
+	audioOnly := chunk.Mode == "audio_only" || chunk.Mode == "individual_tracks"
+	duration := strconv.FormatFloat(chunk.Duration, 'f', 6, 64)
+	var graph []string
+	if !audioOnly {
+		graph = c.videoFilters(chunk, duration)
 	}
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-filter_complex_threads", "1"}
+	graph = append(graph, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s[silence]", duration))
+
+	// Резервируем место для общих параметров и флагов каждого входа FFmpeg.
+	capacity := 40 + 6*len(chunk.Sources)
+	if audioOnly {
+		capacity = 27 + 4*audioCount
+	}
+	args := make([]string, 0, capacity)
+	args = append(args, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-filter_complex_threads", "1")
+	var labels strings.Builder
+	labels.WriteString("[silence]")
+	input := 0
+	for _, source := range chunk.Sources {
+		if audioOnly && source.Track.Kind != media.KindAudio {
+			continue
+		}
+		args = append(args, "-threads", "1")
+		if !audioOnly {
+			// При смене разрешения VP8 сохраняем временные метки и состояние наложения.
+			args = append(args, "-reinit_filter", "0")
+		}
+		args = append(args, "-i", filepath.Join(dir, "sources", source.File))
+		if source.Track.Kind == media.KindAudio {
+			delay := int(max(0, source.Offset)*1000 + 0.5)
+			graph = append(graph, fmt.Sprintf("[%d:a]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=%.6f,asetpts=PTS-STARTPTS,adelay=%d:all=1,apad,atrim=duration=%s[a%d]", input, max(0, -source.Offset), delay, duration, input))
+			labels.WriteString("[a")
+			labels.WriteString(strconv.Itoa(input))
+			labels.WriteByte(']')
+		}
+		input++ // Номер входа FFmpeg учитывает только переданные через -i файлы.
+	}
+	// Первый вход микшера — тишина на всю длину фрагмента, даже если микрофоны отключены.
+	graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:dropout_transition=0:normalize=1,alimiter=limit=0.95:latency=1[aout]", labels.String(), audioCount+1))
+
+	args = append(args, "-filter_complex", strings.Join(graph, ";"))
+	if audioOnly {
+		args = append(args, "-map", "[aout]", "-vn", "-t", duration)
+	} else {
+		args = append(args, "-map", "[vout]", "-map", "[aout]", "-t", duration, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-threads", "2", "-r", strconv.Itoa(c.FPS), "-g", strconv.Itoa(c.FPS*2), "-pix_fmt", "yuv420p")
+	}
+	args = append(args, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2")
+	if audioOnly {
+		args = append(args, "-threads", "1")
+	}
+	return append(args, "-movflags", "+faststart", output), nil
+}
+
+// videoFilters строит видеосетку FFmpeg с учётом времени появления и отключения дорожек.
+//
+// @Parameters:
+//   - chunk: фрагмент с исходными дорожками в порядке входов FFmpeg.
+//   - duration: длительность фрагмента в секундах в формате FFmpeg.
+func (c *Composer) videoFilters(chunk Chunk, duration string) []string {
 	tracks := make([]media.Track, 0, len(chunk.Sources))
 	index := make(map[string]int, len(chunk.Sources))
 	for i, source := range chunk.Sources {
-		// Браузеры могут изменять размеры VP8 в процессе работы.  При повторной инициализации
-		// всего графа фильтров сбрасываются временные метки и состояние наложения, особенно в
-		// FFmpeg 6, что может привести к скрытию исправной камеры.  Фильтр масштабирования
-		// принимает измененные входные данные, сохраняя фиксированные размеры составного
-		// вывода.
-		args = append(args, "-threads", "1", "-reinit_filter", "0", "-i", filepath.Join(dir, "sources", source.File))
 		tracks = append(tracks, source.Track)
 		index[source.Track.ID] = i
 	}
@@ -190,7 +238,6 @@ func (c *Composer) Arguments(dir string, chunk Chunk, output string) ([]string, 
 	if chunk.Mode == "screen_focus" && layout.Name == "screen" {
 		layout.Tiles = []Tile{{TrackID: layout.Tiles[0].TrackID, Width: layout.Width, Height: layout.Height}}
 	}
-	duration := strconv.FormatFloat(chunk.Duration, 'f', 6, 64)
 	graph := []string{fmt.Sprintf("color=c=0x101827:s=%dx%d:r=%d:d=%s[base]", layout.Width, layout.Height, c.FPS, duration)}
 	previous := "base"
 	for n, tile := range layout.Tiles {
@@ -204,21 +251,7 @@ func (c *Composer) Arguments(dir string, chunk Chunk, output string) ([]string, 
 		previous = fmt.Sprintf("mix%d", n)
 	}
 	graph = append(graph, fmt.Sprintf("[%s]fps=%d,format=yuv420p,trim=duration=%s,setpts=PTS-STARTPTS[vout]", previous, c.FPS, duration))
-	graph = append(graph, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s[silence]", duration))
-	audioLabels := "[silence]"
-	audioCount := 1
-	for i, source := range chunk.Sources {
-		if source.Track.Kind != media.KindAudio {
-			continue
-		}
-		delay := int(max(0, source.Offset)*1000 + 0.5)
-		graph = append(graph, fmt.Sprintf("[%d:a]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=start=%.6f,asetpts=PTS-STARTPTS,adelay=%d:all=1,apad,atrim=duration=%s[a%d]", i, max(0, -source.Offset), delay, duration, i))
-		audioLabels += fmt.Sprintf("[a%d]", i)
-		audioCount++
-	}
-	graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:dropout_transition=0:normalize=1,alimiter=limit=0.95:latency=1[aout]", audioLabels, audioCount))
-	args = append(args, "-filter_complex", strings.Join(graph, ";"), "-map", "[vout]", "-map", "[aout]", "-t", duration, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-threads", "2", "-r", strconv.Itoa(c.FPS), "-g", strconv.Itoa(c.FPS*2), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", output)
-	return args, nil
+	return graph
 }
 
 // Функция Recover восстанавливает пригодные для использования артефакты записи из локально
@@ -249,12 +282,19 @@ func (c *Composer) Recover(ctx context.Context, dir string) error {
 	return nil
 }
 
+// validSourceName проверяет, что имя указывает на локальный завершённый файл без пути к каталогу.
+//
+// @Parameters:
+//   - name: имя файла исходной медиадорожки.
 func validSourceName(name string) bool {
 	return filepath.IsLocal(name) && filepath.Base(name) == name && name != "." && !strings.Contains(name, ".partial")
 }
 
-// Манифесты и сегменты лежат непосредственно в приватном каталоге записи,
-// а исходные дорожки — в его обычном подкаталоге sources.
+// regularFileInfo проверяет, что файл записи обычный. Манифесты и сегменты находятся в приватном
+// каталоге записи, а исходные дорожки — в его подкаталоге sources.
+//
+// @Parameters:
+//   - path: путь к проверяемому файлу записи.
 func regularFileInfo(path string) (os.FileInfo, error) {
 	dir, err := os.Lstat(filepath.Dir(path))
 	if err != nil {
@@ -273,6 +313,11 @@ func regularFileInfo(path string) (os.FileInfo, error) {
 	return info, nil
 }
 
+// readChunk читает описание фрагмента записи после проверки типа и размера файла.
+//
+// @Parameters:
+//   - path: путь к проверяемому файлу записи.
+//   - maximum: предельный размер файла в байтах, если задан положительным числом.
 func readChunk(path string, maximum int64) (Chunk, error) {
 	var chunk Chunk
 	info, err := regularFileInfo(path)

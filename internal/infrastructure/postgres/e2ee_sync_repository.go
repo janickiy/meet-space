@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -10,6 +18,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// ListEncryptionSync перечисляет метаданные записей синхронизации выбранного вида.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
 func (r *PersonalRepository) ListEncryptionSync(ctx context.Context, userID string, kind personal.SyncKind) ([]personal.SyncRecord, error) {
 	if kind.RecordLimit() == 0 || kind == personal.SyncPair || kind == personal.SyncTransfer {
 		return nil, apperrors.ErrInvalidInput
@@ -20,6 +34,13 @@ func (r *PersonalRepository) ListEncryptionSync(ctx context.Context, userID stri
 	return items, err
 }
 
+// EncryptionSync возвращает запись синхронизации по виду и идентификатору.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
 func (r *PersonalRepository) EncryptionSync(ctx context.Context, userID string, kind personal.SyncKind, id string) (personal.SyncRecord, error) {
 	var item personal.SyncRecord
 	if !kind.ValidID(id) {
@@ -53,8 +74,16 @@ func (r *PersonalRepository) EncryptionSync(ctx context.Context, userID string, 
 	return item, result.Error
 }
 
-// Serialize all writes and quota checks for one account with device revocation
-// and erasure. Only a currently enrolled device may use the pinned root key.
+// authorizeSync согласует запись и проверку квот с отзывом и удалением устройств. Использовать
+// корневой ключ может только зарегистрированное устройство.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
+//   - data: содержимое записи в Base64 или пустая строка при удалении.
+//   - proof: ревизия записи и подпись операции синхронизации.
 func authorizeSync(tx *gorm.DB, userID string, kind personal.SyncKind, id, data string, proof personal.SyncProof) error {
 	rootKey, err := lockIdentity(tx, userID)
 	if err != nil {
@@ -72,6 +101,14 @@ func authorizeSync(tx *gorm.DB, userID string, kind personal.SyncKind, id, data 
 	return proof.Verify(userID, kind, id, data, rootKey, deviceKey)
 }
 
+// PutEncryptionSync сохраняет подписанную версию записи синхронизации.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
+//   - req: содержимое, ревизия и подпись записи синхронизации.
 func (r *PersonalRepository) PutEncryptionSync(ctx context.Context, userID string, kind personal.SyncKind, id string, req personal.SyncWrite) error {
 	if err := req.Validate(kind, id); err != nil {
 		return err
@@ -116,6 +153,14 @@ func (r *PersonalRepository) PutEncryptionSync(ctx context.Context, userID strin
 	})
 }
 
+// DeleteEncryptionSync удаляет заданную версию записи синхронизации по подписанному запросу.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
+//   - proof: ревизия записи и подпись операции синхронизации.
 func (r *PersonalRepository) DeleteEncryptionSync(ctx context.Context, userID string, kind personal.SyncKind, id string, proof personal.SyncProof) error {
 	if err := proof.Validate(kind, id); err != nil {
 		return err
@@ -129,6 +174,10 @@ func (r *PersonalRepository) DeleteEncryptionSync(ctx context.Context, userID st
 	})
 }
 
+// syncMutationResult проверяет, что операция синхронизации изменила ровно одну запись.
+//
+// @Parameters:
+//   - result: результат изменения записи через GORM.
 func syncMutationResult(result *gorm.DB) error {
 	if result.Error != nil {
 		return result.Error
@@ -143,8 +192,11 @@ const expiredTransientSync = `data IS NOT NULL AND kind IN ('pair','transfer')
 	AND updated_at<=now()-interval '5 minutes'
 	AND (kind='pair' OR updated_at<=now()-interval '15 minutes')`
 
-// Erase expired payloads even if the account never signs in again. Tombstones
-// prevent replayed signatures from reviving a transferred history.
+// PruneExpiredEncryptionSync очищает просроченные данные без входа в аккаунт. Метки удаления
+// препятствуют повторному применению подписей к уже переданной истории.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *PersonalRepository) PruneExpiredEncryptionSync(ctx context.Context) error {
 	return r.db.WithContext(ctx).Exec(`WITH expired AS (
 		SELECT user_id,kind,id FROM e2ee_sync WHERE ` + expiredTransientSync + `

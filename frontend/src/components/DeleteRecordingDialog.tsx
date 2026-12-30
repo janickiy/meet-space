@@ -9,7 +9,13 @@ import { recordingDate } from "../recordingPresentation";
 import type { ConferenceRecording, Items, OffsetPage } from "../types";
 import { Button, ErrorNotice, Modal } from "./ui";
 
-/** Кэшированные артефакты удаляются только после того, как сервер подтвердит удаление из хранилища. */
+/**
+ * Кэшированные артефакты удаляются только после того, как сервер подтвердит удаление из хранилища.
+ *
+ * @param record — Запись, которую нужно удалить.
+ * @param title — Заголовок элемента.
+ * @param onClose — Обработчик закрытия.
+ */
 export function DeleteRecordingDialog({
   record,
   title,
@@ -22,7 +28,9 @@ export function DeleteRecordingDialog({
   const { user } = useAuth();
   const client = useQueryClient();
   const mutation = useMutation({
+    /** Отправляет подтверждённый запрос удаления записи. */
     mutationFn: () => api.deleteRecording(record.conferenceId, record.uuid),
+    /** Исключает удалённую запись из кэша. */
     onSuccess: async () => {
       const pagesKey = [
         "conference-recording-pages",
@@ -35,6 +43,11 @@ export function DeleteRecordingDialog({
       await Promise.all(
         keys.map((queryKey) => client.cancelQueries({ queryKey })),
       );
+      /**
+       * Возвращает страницу списка без удалённой записи.
+       *
+       * @param page — Полученная страница результатов.
+       */
       const withoutRecord = <Page extends Items<ConferenceRecording>>(
         page: Page,
       ): Page => ({

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httpresponse
 
 import (
@@ -14,6 +22,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestFailClientCancellation проверяет обработку отмены HTTP-запроса клиентом.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestFailClientCancellation(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -49,6 +61,11 @@ func TestFailClientCancellation(t *testing.T) {
 	}
 }
 
+// TestClientCancellationPreservesStartedResponse проверяет сохранность начатого ответа
+// при отмене запроса клиентом.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestClientCancellationPreservesStartedResponse(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

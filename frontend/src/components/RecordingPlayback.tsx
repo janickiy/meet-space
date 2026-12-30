@@ -8,10 +8,12 @@ import type { ConferenceRecording, Participant } from "../types";
 import { Button, ErrorNotice, Loading } from "./ui";
 import "../pages/history-notifications.css";
 
-/** Shows ready recordings without requesting speech-processing materials.
- * @param conferenceId Conference whose recordings are displayed.
- * @param membership Current participant membership, used to gate playback.
- * @param recordings Recordings returned by the authorized conference API.
+/**
+ * Показывает готовые записи без загрузки материалов распознавания речи.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param membership — Данные и права текущего участника встречи.
+ * @param recordings — Записи, доступные для воспроизведения.
  */
 export function RecordingPlayback({
   conferenceId,
@@ -64,10 +66,12 @@ export function RecordingPlayback({
   );
 }
 
-/** Plays an authorized recording and refreshes expired signed file links.
- * @param conferenceId Conference identifier used for authorization.
- * @param recordingId Selected recording identifier.
- * @param userId Current account identifier, included in the private query key.
+/**
+ * Воспроизводит доступную запись и обновляет подписанные ссылки после истечения срока.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param recordingId — Идентификатор записи конференции.
+ * @param userId — Идентификатор пользователя.
  */
 function RecordingPlayer({
   conferenceId,
@@ -85,6 +89,11 @@ function RecordingPlayer({
   const [playbackError, setPlaybackError] = useState(false);
   const record = useQuery({
     queryKey: ["recording-detail", userId, conferenceId, recordingId],
+    /**
+     * Запрашивает сведения о записи для плеера.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.recording(conferenceId, recordingId, signal),
     staleTime: 60_000,
     retry: false,
@@ -92,7 +101,7 @@ function RecordingPlayer({
   const available = record.data?.item.status === "ready" && !record.isError;
   const seekOffset = params.get("t");
 
-  /** Restores a validated playback offset once media metadata is available. */
+  /** Применяет отложенную перемотку после готовности плеера. */
   function applySeek() {
     if (
       !media.current ||

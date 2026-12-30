@@ -6,6 +6,11 @@ const { chromium } = require(
   process.env.PLAYWRIGHT_MODULE_PATH || "playwright",
 );
 
+/**
+ * Запускает локальный HTTP-сервер для браузерной проверки панели.
+ *
+ * @param directory — корневой каталог собранного интерфейса.
+ */
 async function serve(directory) {
   const root = path.resolve(directory);
   const server = http.createServer(async (request, response) => {
@@ -39,10 +44,17 @@ async function serve(directory) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    /** Закрывает HTTP-сервер и ожидает завершения обработки соединений. */
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
 
+/**
+ * Подменяет административное API и возвращает состояние тестового сеанса.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ * @param options — начальные настройки сеанса и дополнительные перехватчики запросов.
+ */
 async function fixture(page, options = {}) {
   let identity = 1,
     signedIn = options.signedIn !== false;
@@ -52,6 +64,7 @@ async function fixture(page, options = {}) {
     errors = [];
   const observed = { blocked: false };
   const timestamp = "2026-11-05T10:00:00Z";
+  /** Создаёт карточку администратора с текущим тестовым идентификатором. */
   const administrator = () => ({
     id: `audit-administrator-${identity}`,
     username: `audit_operator_${identity}`,
@@ -62,7 +75,9 @@ async function fixture(page, options = {}) {
     updatedAt: timestamp,
     lastLoginAt: timestamp,
   });
+  /** Собирает ответ о сеансе с профилем администратора и токеном CSRF. */
   const session = () => ({ administrator: administrator(), csrfToken: csrf });
+  /** Возвращает профиль пользователя с текущим статусом блокировки. */
   const user = () => ({
     id: "audit-user",
     name: `Пользователь аккаунта ${identity}`,
@@ -77,6 +92,12 @@ async function fixture(page, options = {}) {
     version: null,
     checkedAt: timestamp,
   };
+  /**
+   * Формирует страницу списка по параметрам запроса.
+   *
+   * @param items — элементы ответа.
+   * @param url — адрес запроса с номером и размером страницы.
+   */
   const list = (items, url) => ({
     items,
     total: items.length,
@@ -91,6 +112,12 @@ async function fixture(page, options = {}) {
     counts[endpoint] = (counts[endpoint] || 0) + 1;
     if (++sequence > 2500)
       throw new Error("Bounded frontend fixture request budget exceeded");
+    /**
+     * Завершает запрос тестового API с учётом пустого ответа 204.
+     *
+     * @param data — данные для сериализации в JSON.
+     * @param status — HTTP-статус ответа.
+     */
     const fulfill = (data, status = 200) =>
       route.fulfill({
         status,
@@ -242,15 +269,33 @@ async function fixture(page, options = {}) {
     counts,
     errors,
     administrator,
+    /**
+     * Переключает идентификатор тестового администратора.
+     *
+     * @param value — номер нового профиля.
+     */
     setIdentity: (value) => {
       identity = value;
     },
+    /**
+     * Меняет состояние входа в имитируемую панель.
+     *
+     * @param value — признак активной сессии.
+     */
     setSignedIn: (value) => {
       signedIn = value;
     },
   };
 }
 
+/**
+ * Снимает показатели памяти и DOM после завершения навигации.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ * @param cdp — сеанс Chrome DevTools Protocol.
+ * @param label — метка этапа теста.
+ * @param startedAt — момент начала замеров.
+ */
 async function sample(page, cdp, label, startedAt) {
   // Let React commit the navigation before measuring detached nodes after GC.
   await page.evaluate(

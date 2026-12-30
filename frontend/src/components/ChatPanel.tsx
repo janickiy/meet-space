@@ -73,10 +73,20 @@ import "./conference-messenger.css";
 import "./chat-selection.css";
 import "./message-reactions.css";
 
+/**
+ * Распознаёт отказ в доступе к переписке.
+ *
+ * @param error — Ошибка операции.
+ */
 function isAccessDenied(error: unknown) {
   return error instanceof ApiError && [403, 404].includes(error.status);
 }
 
+/**
+ * Подстраивает высоту поля ввода под текст.
+ *
+ * @param element — Поле ввода сообщения.
+ */
 function resizeComposer(element: HTMLTextAreaElement) {
   element.style.height = "auto";
   element.style.height = `${Math.max(24, Math.min(120, element.scrollHeight))}px`;
@@ -86,6 +96,9 @@ function resizeComposer(element: HTMLTextAreaElement) {
  * Показывает историю чата и управляет отправкой, ответами, вложениями и правами на изменение сообщений.
  * @args conferenceId — идентификатор встречи; membership — роль текущего участника;
  * readOnly — запрет изменений; readOnlyReason — пояснение режима чтения.
+ *   - focusMessageId — идентификатор сообщения, к которому нужно перейти.
+ *   - onLatest — возврат к последним сообщениям.
+ *
  * @return Панель сообщений с редактором и диалогами изменения и удаления.
  */
 export function ChatPanel({
@@ -116,6 +129,26 @@ export function ChatPanel({
   );
 }
 
+/**
+ * Показывает историю, управляет выбором и отправкой сообщений.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param transport — Клиент для работы с сообщениями и вложениями.
+ * @param mayModerate — Доступны ли действия модератора.
+ * @param readOnly — Запрещены ли изменения.
+ * @param readOnlyReason — Причина ограничения переписки.
+ * @param personal — Признак пользовательской переписки.
+ * @param encrypted — Используется ли сквозное шифрование чата.
+ * @param composerPlaceholder — Подсказка в пустом поле сообщения.
+ * @param requireAuthenticatedDownloads — Требовать авторизацию при скачивании вложений.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ * @param focusMessageId — Идентификатор сообщения, к которому нужно перейти.
+ * @param onLatest — Возврат к последним сообщениям.
+ * @param visible — Находится ли элемент в видимой области.
+ * @param onTyping — Уведомление об изменении состояния набора текста.
+ * @param focusRequest — Запрос фокуса для поля сообщения.
+ * @param onFocusMessage — Переход к сообщению по идентификатору.
+ */
 export function MessageThread({
   scopeId,
   transport,
@@ -130,6 +163,7 @@ export function MessageThread({
   focusMessageId,
   onLatest,
   visible = true,
+  onTyping,
   focusRequest = 0,
   onFocusMessage,
 }: {
@@ -147,6 +181,7 @@ export function MessageThread({
   onLatest?: () => void;
   /** Скрытая боковая панель сохраняет черновик без измерения или маркировки прочитанных данных. */
   visible?: boolean;
+  onTyping?: (typing: boolean) => void;
   /** При повторном выборе можно вернуться к тому же сообщению, не удаляя черновик. */
   focusRequest?: number;
   onFocusMessage?: (messageId: string) => void;
@@ -243,6 +278,12 @@ export function MessageThread({
       ? [historyKey, scopeId, user?.id, "context", focused]
       : [historyKey, scopeId, user?.id],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает страницу истории или контекст выбранного сообщения.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ pageParam, signal }) => {
       const page = await (focused && !pageParam
         ? transport.messageContext(scopeId, focused, signal)
@@ -260,14 +301,36 @@ export function MessageThread({
         items: await decryptRows(user.id, scopeId, page.items),
       };
     },
+    /**
+     * Возвращает курсор следующей страницы истории.
+     *
+     * @param last — Последняя полученная страница.
+     */
     getNextPageParam: (last) => last.nextCursor || undefined,
     refetchInterval: 15000,
+    /**
+     * Определяет допустимость повторной загрузки истории.
+     *
+     * @param failures — Число неудачных попыток запроса.
+     * @param error — Ошибка операции.
+     */
     retry: (failures, error) => !isAccessDenied(error) && failures < 3,
   });
   const read = useQuery({
     queryKey: [readKey, scopeId, user?.id],
+    /**
+     * Запрашивает границу прочитанных сообщений.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => transport.chatRead(scopeId, signal),
     refetchInterval: 15000,
+    /**
+     * Определяет допустимость повтора запроса о прочтении.
+     *
+     * @param failures — Число неудачных попыток запроса.
+     * @param error — Ошибка операции.
+     */
     retry: (failures, error) => !isAccessDenied(error) && failures < 3,
   });
   const accessDenied =
@@ -291,6 +354,11 @@ export function MessageThread({
     () => (historyUnavailable || !pages ? [] : mergeChatPages(pages)),
     [historyUnavailable, pages],
   );
+  /**
+   * Проверяет право удалить сообщение.
+   *
+   * @param message — Сообщение чата.
+   */
   const canDeleteMessage = useCallback(
     (message: ChatMessage) =>
       !readOnly &&
@@ -345,6 +413,11 @@ export function MessageThread({
     });
   }, [messages, canDeleteMessage]);
 
+  /**
+   * Меняет выделение сообщения.
+   *
+   * @param message — Сообщение чата.
+   */
   const toggleMessage = (message: ChatMessage) => {
     if (!canSelectMessage(message) || bulkController.current) return;
     setSelectedMessages((current) => {
@@ -355,6 +428,7 @@ export function MessageThread({
     });
     setSelectionError("");
   };
+  /** Снимает выделение сообщений. */
   const cancelSelection = () => {
     if (bulkController.current) return;
     setSelectingMessages(false);
@@ -398,6 +472,7 @@ export function MessageThread({
       });
     }
   };
+  /** Обновляет данные, затронутые правкой сообщения. */
   const invalidateChangedMessage = () => {
     invalidate();
     if (personal)
@@ -406,6 +481,11 @@ export function MessageThread({
       });
   };
   const send = useMutation({
+    /**
+     * Отправляет подготовленное сообщение.
+     *
+     * @param body — Данные для отправки на сервер.
+     */
     mutationFn: (body: {
       text: string;
       replyTo?: string;
@@ -422,6 +502,11 @@ export function MessageThread({
         );
       return transport.sendMessage(scopeId, body);
     },
+    /**
+     * Обновляет переписку после подтверждения отправки.
+     *
+     * @param item — Подтверждённое сервером сообщение.
+     */
     onSuccess: ({ item }) => {
       if (!mounted.current) return;
       if (personal && encrypted)
@@ -449,17 +534,20 @@ export function MessageThread({
       invalidate();
       if (focused) onLatest?.();
     },
+    /** Обрабатывает сбой отправки сообщения. */
     onError: () => {
       if (mounted.current)
         setPending((current) =>
           current ? { ...current, state: "failed" } : current,
         );
     },
+    /** Завершает обработку попытки отправки. */
     onSettled: () => {
       sendActive.current = false;
     },
   });
   const edit = useMutation({
+    /** Сохраняет новую версию сообщения с учётом шифрования. */
     mutationFn: async () => {
       const row = editing!;
       if (personal && (encrypted || row.ciphertext)) {
@@ -480,6 +568,7 @@ export function MessageThread({
       if (personal) await assertPlainChat(scopeId);
       return transport.editMessage(scopeId, row.id, editText.trim());
     },
+    /** Закрывает редактирование и обновляет историю. */
     onSuccess: () => {
       setEditing(null);
       invalidateChangedMessage();
@@ -487,7 +576,9 @@ export function MessageThread({
     onError: invalidateChangedMessage,
   });
   const remove = useMutation({
+    /** Удаляет сообщение, выбранное в диалоге. */
     mutationFn: () => transport.deleteMessage(scopeId, deleting!.id),
+    /** Обновляет историю после удаления. */
     onSuccess: () => {
       setDeleting(null);
       invalidateChangedMessage();
@@ -495,6 +586,12 @@ export function MessageThread({
     onError: invalidateChangedMessage,
   });
   const reaction = useMutation({
+    /**
+     * Передаёт выбранную реакцию.
+     *
+     * @param messageId — Идентификатор сообщения.
+     * @param emoji — Выбранный эмодзи.
+     */
     mutationFn: ({
       messageId,
       emoji,
@@ -503,6 +600,13 @@ export function MessageThread({
       messageId: string;
       emoji: MessageReactionEmoji | null;
     }) => transport.reactToMessage(scopeId, messageId, emoji),
+    /**
+     * Применяет обновлённые реакции к сообщению.
+     *
+     * @param items — Новый список реакций.
+     * @param key — Ключ кэша переписки.
+     * @param messageId — Идентификатор сообщения.
+     */
     onSuccess: async ({ items }, { key, messageId }) => {
       await client.cancelQueries({ queryKey: key });
       client.setQueriesData<InfiniteData<ChatPage>>(
@@ -523,11 +627,22 @@ export function MessageThread({
       void client.invalidateQueries({ queryKey: key });
     },
   });
+  /**
+   * Запускает изменение реакции на сообщение.
+   *
+   * @param messageId — Идентификатор сообщения.
+   * @param emoji — Выбранный эмодзи.
+   */
   function react(messageId: string, emoji: MessageReactionEmoji | null) {
     if (!user || readOnly || historyUnavailable || reaction.isPending) return;
     reaction.mutate({ key: [historyKey, scopeId, user.id], messageId, emoji });
   }
   const removeSelected = useMutation({
+    /**
+     * Удаляет набор выделенных сообщений.
+     *
+     * @param ids — Идентификаторы выбранных сообщений.
+     */
     mutationFn: async (ids: string[]) => {
       const controller = new AbortController();
       bulkController.current = controller;
@@ -591,8 +706,14 @@ export function MessageThread({
     retry: false,
   });
   const bookmark = useMutation({
+    /**
+     * Изменяет отметку важности сообщения встречи.
+     *
+     * @param value — Идентификатор сообщения и новое состояние отметки.
+     */
     mutationFn: (value: { messageId: string; important: boolean }) =>
       api.setConferenceChatImportant(scopeId, value.messageId, value.important),
+    /** Обновляет список важных сообщений. */
     onSuccess: () => {
       invalidate();
       void client.invalidateQueries({
@@ -848,6 +969,7 @@ export function MessageThread({
     } else {
       pendingCaret.current = result.caret;
       setText(result.text);
+      onTyping?.(true);
     }
   };
 
@@ -862,6 +984,7 @@ export function MessageThread({
       setValidation("Добавьте текст (до 4000 символов) или файл.");
       return;
     }
+    onTyping?.(false);
     const body = {
       text: text.trim(),
       replyTo: reply?.id,
@@ -961,6 +1084,12 @@ export function MessageThread({
     }
   };
 
+  /**
+   * Создаёт значок или миниатюру вложения.
+   *
+   * @param file — Метаданные вложения.
+   * @param tile — Показывать файл в виде плитки.
+   */
   const attachmentIcon = (file: ChatAttachment, tile = false) => (
     <ChatFileIcon
       key={`${user?.id}:${scopeId}:${file.id}`}
@@ -973,6 +1102,12 @@ export function MessageThread({
     />
   );
 
+  /**
+   * Формирует элемент для скачивания вложения.
+   *
+   * @param file — Метаданные вложения.
+   * @param tile — Показывать файл в виде плитки.
+   */
   const attachmentDownload = (file: ChatAttachment, tile = false) =>
     download?.id === file.id ? (
       <a
@@ -1490,6 +1625,7 @@ export function MessageThread({
                                       label,
                                       selected: selectedReaction === emoji,
                                       disabled: reaction.isPending,
+                                      /** Добавляет выбранную реакцию. */
                                       run: () =>
                                         react(
                                           message.id,
@@ -1508,6 +1644,7 @@ export function MessageThread({
                                       {
                                         label: "Выбрать",
                                         icon: <CheckSquare size={16} />,
+                                        /** Начинает выделение с текущего сообщения. */
                                         run: () => {
                                           setSelectedMessages(
                                             new Set([message.id]),
@@ -1524,6 +1661,7 @@ export function MessageThread({
                                       {
                                         label: "Переслать",
                                         icon: <Forward size={16} />,
+                                        /** Открывает пересылку сообщения. */
                                         run: () =>
                                           setForwardingMessages([message]),
                                       },
@@ -1544,6 +1682,7 @@ export function MessageThread({
                                           pins.mutation.isPending ||
                                           pins.query.isPending ||
                                           pins.query.isError,
+                                        /** Меняет закрепление сообщения. */
                                         run: () =>
                                           pins.mutation.mutate({
                                             messageId: message.id,
@@ -1570,6 +1709,7 @@ export function MessageThread({
                                         ),
                                         pressed: !!message.important,
                                         disabled: bookmark.isPending,
+                                        /** Ставит или снимает отметку важности. */
                                         run: () =>
                                           bookmark.mutate({
                                             messageId: message.id,
@@ -1584,6 +1724,7 @@ export function MessageThread({
                                         label: "Ответить",
                                         icon: <Reply size={16} />,
                                         disabled: send.isPending,
+                                        /** Начинает ответ на сообщение. */
                                         run: () => {
                                           setReply(message);
                                           composer.current?.focus();
@@ -1600,6 +1741,7 @@ export function MessageThread({
                                       {
                                         label: "Изменить",
                                         icon: <Pencil size={16} />,
+                                        /** Открывает текст для правки. */
                                         run: () => {
                                           setEditing(message);
                                           setEditText(message.text);
@@ -1614,6 +1756,7 @@ export function MessageThread({
                                         label: "Удалить",
                                         icon: <Trash2 size={16} />,
                                         danger: true,
+                                        /** Запрашивает подтверждение удаления сообщения. */
                                         run: () => {
                                           setDeleting(message);
                                           remove.reset();
@@ -1749,9 +1892,13 @@ export function MessageThread({
                   placeholder={composerPlaceholder}
                   disabled={send.isPending}
                   onSelect={rememberSelection}
-                  onBlur={rememberSelection}
+                  onBlur={() => {
+                    rememberSelection();
+                    onTyping?.(false);
+                  }}
                   onChange={(event) => {
                     setText(event.target.value);
+                    onTyping?.(!!event.target.value.trim());
                     selection.current = {
                       start: event.target.selectionStart,
                       end: event.target.selectionEnd,

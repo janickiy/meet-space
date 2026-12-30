@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -35,6 +43,10 @@ type qrFixture struct {
 	sid   string
 }
 
+// newQRFixture подготавливает пользователя, тестовую базу и сервисы входа по QR-коду.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func newQRFixture(t *testing.T) qrFixture {
 	t.Helper()
 	ctx := context.Background()
@@ -67,6 +79,10 @@ type qrClient struct {
 	nonce   string
 }
 
+// newQRClient создаёт ключи нового устройства и запрос входа по QR-коду.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func newQRClient(t *testing.T) qrClient {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -76,6 +92,11 @@ func newQRClient(t *testing.T) qrClient {
 	c.start.Signature = c.sign("start").Signature
 	return c
 }
+
+// sign подписывает запрос для выбранного этапа входа по QR-коду.
+//
+// @Parameters:
+//   - step: Имя этапа протокола.
 func (c qrClient) sign(step string) users.QRProof {
 	message := strings.Join([]string{"meetspace/qr-" + step + "/v1", qrOrigin, c.start.ID, base64.StdEncoding.EncodeToString(c.start.PublicKey), c.start.Offer}, "\n")
 	if step != "start" {
@@ -83,6 +104,11 @@ func (c qrClient) sign(step string) users.QRProof {
 	}
 	return users.QRProof{ID: c.start.ID, Signature: ed25519.Sign(c.private, []byte(message))}
 }
+
+// approve подписывает подтверждение входа по QR-коду от доверенного устройства.
+//
+// @Parameters:
+//   - d: Устройство, разрешающее вход.
 func (c qrClient) approve(d testEncryptionDevice) users.QRApproval {
 	data := base64.StdEncoding.EncodeToString([]byte("sealed approval"))
 	body := strings.Join([]string{qrOrigin, c.start.ID, d.account, d.deviceID, base64.StdEncoding.EncodeToString(c.start.PublicKey), c.start.Offer, c.nonce, data}, "\n")
@@ -91,10 +117,23 @@ func (c qrClient) approve(d testEncryptionDevice) users.QRApproval {
 		RootSignature: ed25519.Sign(d.root, []byte("meetspace/qr-authorize/v1\n"+body))}}
 }
 
+// TestAuditQRSignInHTTP проверяет этапы HTTP-входа по QR-коду, проверку источника и запрет
+// кеширования учётных данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditQRSignInHTTP(t *testing.T) {
 	f := newQRFixture(t)
 	router := gin.New()
 	httptransport.RegisterPlatformRoutes(router, authapp.NewHandler(f.svc).WithSessionCookies(qrOrigin, true), conferencesapp.NewHandler(nil), httpmiddleware.Authenticate(f.svc))
+
+	// post выполняет один этап входа по QR-коду, имитируя мобильный клиент при завершении.
+	//
+	// @Parameters:
+	//   - step: Название этапа входа.
+	//   - origin: Значение заголовка Origin.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
+	//   - body: Данные этапа для сериализации в JSON.
 	post := func(step, origin, token string, body any) *httptest.ResponseRecorder {
 		payload, _ := json.Marshal(body)
 		req := httptest.NewRequest(http.MethodPost, qrOrigin+"/api/v1/auth/qr/"+step, bytes.NewReader(payload))
@@ -111,6 +150,14 @@ func TestAuditQRSignInHTTP(t *testing.T) {
 		router.ServeHTTP(w, req)
 		return w
 	}
+
+	// check выполняет этап входа по QR-коду и сверяет статус и правила кеширования ответа.
+	//
+	// @Parameters:
+	//   - step: Название этапа входа.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
+	//   - body: Данные этапа для сериализации в JSON.
+	//   - expected: Ожидаемый код HTTP.
 	check := func(step, token string, body any, expected int) *httptest.ResponseRecorder {
 		t.Helper()
 		w := post(step, qrOrigin, token, body)
@@ -213,6 +260,10 @@ func TestAuditQRSignInHTTP(t *testing.T) {
 	check("finish", "", c.sign("finish"), 403)
 }
 
+// approved проводит тестовый запрос входа по QR-коду до подтверждения доверенным устройством.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func (f qrFixture) approved(t *testing.T) qrClient {
 	t.Helper()
 	ctx := context.Background()
@@ -228,6 +279,10 @@ func (f qrFixture) approved(t *testing.T) qrClient {
 	return c
 }
 
+// TestAuditQRExpiredAndRevoked проверяет отказ по истёкшим и отозванным запросам входа по QR-коду.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditQRExpiredAndRevoked(t *testing.T) {
 	f := newQRFixture(t)
 	ctx := context.Background()
@@ -273,10 +328,28 @@ type qrLDAP struct {
 	duringLookup func()
 }
 
+// Enabled имитирует включённый режим LDAP для входа по QR-коду.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *qrLDAP) Enabled(context.Context) (bool, error) { return true, nil }
+
+// Authenticate прерывает тест при неожиданной попытке входа по паролю LDAP.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Логин пользователя.
+//   - arg3: Пароль пользователя.
 func (p *qrLDAP) Authenticate(context.Context, string, string) (users.User, error) {
 	panic("unexpected LDAP password login")
 }
+
+// RecheckQRAccount моделирует повторную проверку учётной записи в каталоге при входе по QR-коду.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - email: Адрес почты пользователя.
+//   - id: Идентификатор записи LDAP.
 func (p *qrLDAP) RecheckQRAccount(_ context.Context, email, id string) (int64, error) {
 	p.calls++
 	if p.duringLookup != nil {
@@ -288,6 +361,11 @@ func (p *qrLDAP) RecheckQRAccount(_ context.Context, email, id string) (int64, e
 	return p.revision, nil
 }
 
+// TestAuditQRLDAP проверяет актуальность прав пользователя LDAP и версии настроек
+// на этапах входа по QR-коду.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditQRLDAP(t *testing.T) {
 	f := newQRFixture(t)
 	ctx := context.Background()

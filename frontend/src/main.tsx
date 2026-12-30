@@ -1,7 +1,3 @@
-// Copyright 2026 Alexander Yanitskiy
-// Контакты автора: см. NOTICE в корне проекта.
-// SPDX-License-Identifier: Apache-2.0
-
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { BrowserRouter, useLocation } from "react-router";

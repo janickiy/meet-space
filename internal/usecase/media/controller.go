@@ -155,6 +155,11 @@ type PolicyProvider interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	MediaPolicy(context.Context, string, string) (domain.ParticipantPolicy, error)
+	// LockMediaEncryption фиксирует режим шифрования комнаты при подключении к медиасерверу.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: связь медиаподключения с участником и конференцией.
 	LockMediaEncryption(context.Context, domain.Binding) error
 }
 

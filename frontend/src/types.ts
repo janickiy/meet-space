@@ -272,6 +272,8 @@ export interface PresenceParticipant extends Participant {
   online: boolean;
   connections: number;
   connectionIds: string[];
+  /** Время поднятия руки по часам сервера в миллисекундах Unix. */
+  handRaisedAt?: number;
 }
 /**
  * RealtimeState описывает начальный снимок комнаты, идентичность подключения и видимый состав участников.

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package websocket
 
 import (
@@ -9,14 +17,21 @@ import (
 
 var errUserAuthenticationRevoked = errors.New("user authentication revoked")
 
-// An explicit close lets the browser clear its session immediately instead of
-// treating an administrative block as a temporary network interruption.
+// closeUserAuthentication явно закрывает сокет с признаком потери доступа, чтобы клиент сразу
+// завершил сеанс.
+//
+// @Parameters:
+//   - conn: WebSocket-соединение пользователя.
+//   - timeout: предельное время отправки сообщения о закрытии.
 func closeUserAuthentication(conn *ws.Conn, timeout time.Duration) {
 	_ = conn.WriteControl(ws.CloseMessage, ws.FormatCloseMessage(4401, "authentication_revoked"), time.Now().Add(timeout))
 }
 
-// DisconnectUser cancels only this user's local streams. Replicas retain their
-// existing five-second database authorization check.
+// DisconnectUser отменяет локальные потоки пользователя. Остальные экземпляры повторно проверяют
+// права в БД каждые пять секунд.
+//
+// @Parameters:
+//   - userID: идентификатор пользователя, чьи подключения требуется закрыть.
 func (h *UserHandler) DisconnectUser(userID string) {
 	h.mu.Lock()
 	var stops []context.CancelCauseFunc

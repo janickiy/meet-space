@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -23,9 +31,19 @@ import (
 )
 
 type adminStorage interface {
+	// RemoveRecording удаляет из хранилища файлы записи.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: сведения о записи конференции.
 	RemoveRecording(context.Context, records.Record) error
 }
 type adminEvents interface {
+	// Broadcast рассылает событие подключённым получателям.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: событие для рассылки участникам.
 	Broadcast(context.Context, realtime.Envelope) error
 }
 type adminCached struct {
@@ -49,6 +67,17 @@ type adminResources struct {
 	cacheEpoch     uint64
 }
 
+// newAdminResources связывает панель администратора с БД, службами приложения и хранилищем записей.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - cfg: исходные настройки приложения.
+//   - rtc: параметры соединений в реальном времени.
+//   - media: конфигурация медиасервера.
+//   - ops: служебные обработчики и метрики процесса.
+//   - storage: хранилище файлов записей для удаления из панели.
+//   - events: канал публикации изменений для подключённых клиентов.
+//   - settings: необязательная служба изменения настроек в панели.
 func newAdminResources(db *gorm.DB, cfg config.Config, rtc config.RealtimeConfig, media config.MediaConfig, ops *operations.Runtime, storage adminStorage, events adminEvents, settings ...*settingsusecase.Service) *adminResources {
 	r := &adminResources{repository: postgresinfra.NewAdminRepository(db), errorLogs: postgresinfra.NewErrorLogsRepository(db), storage: storage, events: events, cache: map[string]adminCached{}, checks: map[string]operations.Check{}}
 	r.checks["API"] = func(context.Context) error {
@@ -84,12 +113,19 @@ func newAdminResources(db *gorm.DB, cfg config.Config, rtc config.RealtimeConfig
 	return r
 }
 
+// Close закрывает клиентские подключения панели администратора.
 func (r *adminResources) Close() {
 	for _, c := range r.clients {
 		c.Close()
 	}
 }
 
+// Query выбирает источник данных для запрошенного раздела панели администратора.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - resource: имя раздела или сводки панели администратора.
+//   - q: параметры отбора, сортировки и пагинации.
 func (r *adminResources) Query(ctx context.Context, resource string, q admin.Query) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -141,8 +177,13 @@ func (r *adminResources) Query(ctx context.Context, resource string, q admin.Que
 	}
 }
 
-// Only the four fixed aggregate keys reach this cache. Each key has a
-// cancellation-aware gate; the map mutex is never held during I/O.
+// cachedQuery кэширует четыре фиксированные сводки. Ожидание обновления можно отменить отдельно для
+// каждого ключа. Общая блокировка не удерживается при вводе-выводе.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - key: ключ кэшируемой сводки.
+//   - fetch: функция загрузки свежих данных при промахе кэша.
 func (r *adminResources) cachedQuery(ctx context.Context, key string, fetch func() (any, error)) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -194,6 +235,7 @@ func (r *adminResources) cachedQuery(ctx context.Context, key string, fetch func
 	return value, err
 }
 
+// invalidateCache очищает сводки и не даёт старым запросам заполнить новый кэш.
 func (r *adminResources) invalidateCache() {
 	r.mu.Lock()
 	r.cacheEpoch++
@@ -201,6 +243,10 @@ func (r *adminResources) invalidateCache() {
 	r.mu.Unlock()
 }
 
+// system собирает сведения о доступности сервисов и хранилищ.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *adminResources) system(ctx context.Context) admin.System {
 	names := []string{"API", "Media Worker", "Record Worker", "Product Worker", "PostgreSQL", "Redis"}
 	out := admin.System{Services: make([]admin.ServiceHealth, len(names))}
@@ -238,6 +284,12 @@ func (r *adminResources) system(ctx context.Context) admin.System {
 	return out
 }
 
+// DeleteRecording удаляет запись от имени администратора и уведомляет о результате.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор записи конференции.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *adminResources) DeleteRecording(ctx context.Context, id string, audit admin.AuditInput) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -255,6 +307,12 @@ func (r *adminResources) DeleteRecording(ctx context.Context, id string, audit a
 	return nil
 }
 
+// UpdateSettings применяет изменения настроек через панель администратора.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - data: JSON с ожидаемой ревизией и изменениями настроек.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *adminResources) UpdateSettings(ctx context.Context, data json.RawMessage, audit admin.AuditInput) (any, error) {
 	if r.settingsErr != nil {
 		return nil, r.settingsErr
@@ -274,6 +332,11 @@ func (r *adminResources) UpdateSettings(ctx context.Context, data json.RawMessag
 	return view, nil
 }
 
+// adminEffectiveSettings готовит для панели значения настроек, заданных при запуске сервера.
+//
+// @Parameters:
+//   - cfg: исходные настройки приложения.
+//   - rtc: параметры соединений в реальном времени.
 func adminEffectiveSettings(cfg config.Config, rtc config.RealtimeConfig) admin.Settings {
 	server := "Задаётся на сервере; изменение требует перезапуска соответствующего сервиса."
 	return admin.Settings{Items: []admin.Setting{
@@ -283,6 +346,12 @@ func adminEffectiveSettings(cfg config.Config, rtc config.RealtimeConfig) admin.
 	}}
 }
 
+// ReviewSafetyReport отмечает жалобу рассмотренной и фиксирует действие в журнале аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор рассматриваемой жалобы.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *adminResources) ReviewSafetyReport(ctx context.Context, id string, audit admin.AuditInput) error {
 	return r.repository.ReviewSafetyReport(ctx, id, audit)
 }

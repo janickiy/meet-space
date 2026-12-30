@@ -60,8 +60,14 @@ type userRepository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	GetByEmail(context.Context, string) (users.User, error)
-	// UpdateProfile atomically patches only supplied fields after rechecking the
-	// account mode and security version observed by the service.
+	// UpdateProfile обновляет только переданные поля профиля после повторной проверки режима входа
+	// и версии доступа. Политика блокируется до аккаунта.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользовательского аккаунта.
+	//   - arg3: переданные пользователем изменения профиля.
+	//   - arg4: версия данных доступа на момент первоначальной проверки аккаунта.
 	UpdateProfile(context.Context, string, users.UpdateProfileRequest, int64) (users.User, error)
 }
 

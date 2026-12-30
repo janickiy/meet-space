@@ -1,8 +1,18 @@
+/**
+ * Форматирует число для отчёта с учётом отсутствующего значения.
+ *
+ * @param value — Число для локализованного вывода.
+ */
 export function count(value: number | null | undefined): string {
   return value == null || !Number.isFinite(value)
     ? "Нет данных"
     : new Intl.NumberFormat("ru-RU").format(value);
 }
+/**
+ * Выбирает единицы измерения и форматирует размер данных.
+ *
+ * @param value — Размер в байтах.
+ */
 export function bytes(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Нет данных";
   if (value === 0) return "0 Б";
@@ -13,6 +23,12 @@ export function bytes(value: number | null | undefined): string {
   );
   return `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: rank === 0 ? 0 : 1 }).format(value / 1024 ** rank)} ${units[rank]}`;
 }
+/**
+ * Показывает локальную дату и при необходимости время.
+ *
+ * @param value — Исходная дата или отметка времени.
+ * @param withTime — Добавить время к календарной дате.
+ */
 export function date(
   value: string | null | undefined,
   withTime = true,
@@ -27,6 +43,11 @@ export function date(
     ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
   }).format(parsed);
 }
+/**
+ * Форматирует длительность для отчёта.
+ *
+ * @param seconds — Продолжительность в секундах.
+ */
 export function duration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) return "—";
   const rounded = Math.max(0, Math.floor(seconds));
@@ -37,6 +58,11 @@ export function duration(seconds: number | null | undefined): string {
     ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
     : `${m}:${String(s).padStart(2, "0")}`;
 }
+/**
+ * Извлекает инициалы для аватара.
+ *
+ * @param name — Отображаемое имя пользователя.
+ */
 export function initials(name: string): string {
   return (
     name
@@ -48,6 +74,12 @@ export function initials(name: string): string {
       .toUpperCase() || "А"
   );
 }
+/**
+ * Вычисляет долю использованного ресурса в процентах.
+ *
+ * @param used — Объём занятого ресурса.
+ * @param total — Общий доступный объём.
+ */
 export function percent(
   used: number | null | undefined,
   total: number | null | undefined,
@@ -56,6 +88,12 @@ export function percent(
     ? null
     : Math.max(0, Math.min(100, (used / total) * 100));
 }
+/**
+ * Проверяет доступность удаления записи с учётом её статуса.
+ *
+ * @param status — Текущее состояние записи.
+ * @param canDelete — Разрешение на удаление записи.
+ */
 export function canDeleteRecording(
   status: string,
   canDelete: boolean,
@@ -65,6 +103,14 @@ export function canDeleteRecording(
     ["ready", "partial_ready", "failed", "cancelled"].includes(status)
   );
 }
+/**
+ * Проверяет логин, пароль и его подтверждение в форме администратора.
+ *
+ * @param username — Логин администратора.
+ * @param password — Пароль из формы пользователя.
+ * @param confirmation — Повторно введённый пароль.
+ * @param creating — Признак создания нового администратора.
+ */
 export function validateAdministrator(
   username: string,
   password: string,
@@ -77,6 +123,11 @@ export function validateAdministrator(
   if (creating && password !== confirmation) return "Пароли не совпадают.";
   return null;
 }
+/**
+ * Проверяет требования к новому паролю.
+ *
+ * @param password — Пароль из формы пользователя.
+ */
 export function validatePassword(password: string): string | null {
   if (
     [...password].length < 8 ||

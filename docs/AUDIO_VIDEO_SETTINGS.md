@@ -84,4 +84,4 @@
 Источники: [`frontend/src/media.ts`](../frontend/src/media.ts),
 [`AccountSettingsModal.tsx`](../frontend/src/components/AccountSettingsModal.tsx),
 [`frontend/src/notifications.ts`](../frontend/src/notifications.ts),
-[`internal/infrastructure/sfu/video_preferences.go`](../internal/infrastructure/sfu/video_preferences.go).
+[`internal/infrastructure/sfu/sdp.go`](../internal/infrastructure/sfu/sdp.go).

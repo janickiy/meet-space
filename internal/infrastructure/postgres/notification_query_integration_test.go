@@ -34,11 +34,20 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Проверяем настоящий запрос списка и счётчика на истории переписки.
-// Время выводится как измерение, но не служит нестабильным порогом теста.
+// TestAuditNotificationHistoryUsesMessageIndex проверяет применение индекса сообщений для списка
+// уведомлений и счётчика. Длительность запроса выводится для наблюдения без порога успешности.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - q: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if err := db.Exec(q, args...).Error; err != nil {
@@ -90,6 +99,11 @@ func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 		found := 0
 		idCondition := regexp.MustCompile(`(^|[ (])([a-z_]+\.)?id\s*=`)
 		var inspect func(map[string]any)
+		// inspect обходит план запроса и проверяет поиск сообщений по идентификатору в условии
+		// индекса.
+		//
+		// @Parameters:
+		//   - node: Текущий узел плана выполнения PostgreSQL.
 		inspect = func(node map[string]any) {
 			if node["Relation Name"] == "conversation_messages" {
 				found++
@@ -112,8 +126,18 @@ func TestAuditNotificationHistoryUsesMessageIndex(t *testing.T) {
 	}
 }
 
+// TestAuditNotificationNumberedPages проверяет выдачу уведомлений по номерам страниц.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditNotificationNumberedPages(t *testing.T) {
 	db := auditDatabase(t)
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - query: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if err := db.Exec(query, args...).Error; err != nil {
@@ -150,6 +174,12 @@ func TestAuditNotificationNumberedPages(t *testing.T) {
 	router := gin.New()
 	handler := notificationsapp.NewHandler(usecase.NewService(NewNotificationRepository(db), nil), nil, tokens, nil, "audit")
 	httptransport.RegisterNotificationRoutes(router, handler, httpmiddleware.Authenticate(tokens))
+
+	// request запрашивает уведомления от имени выбранного пользователя.
+	//
+	// @Parameters:
+	//   - userID: Идентификатор пользователя.
+	//   - query: Строка параметров запроса без знака вопроса.
 	request := func(userID, query string) *httptest.ResponseRecorder {
 		t.Helper()
 		token, err := tokens.Issue(userID)
@@ -162,6 +192,16 @@ func TestAuditNotificationNumberedPages(t *testing.T) {
 		router.ServeHTTP(response, req)
 		return response
 	}
+
+	// checkPage проверяет состав и порядок уведомлений, счётчики и курсор следующей страницы.
+	//
+	// @Parameters:
+	//   - userID: Идентификатор пользователя.
+	//   - query: Строка параметров запроса без знака вопроса.
+	//   - wantTotal: Ожидаемое общее число уведомлений или nil, если поле total должно отсутствовать.
+	//   - wantUnread: Ожидаемое число непрочитанных уведомлений.
+	//   - wantNext: Должен ли ответ содержать курсор следующей страницы.
+	//   - wantIDs: Идентификаторы уведомлений в ожидаемом порядке.
 	checkPage := func(userID, query string, wantTotal *int64, wantUnread int64, wantNext bool, wantIDs ...string) domain.Page {
 		t.Helper()
 		response := request(userID, query)
@@ -205,7 +245,11 @@ func TestAuditNotificationNumberedPages(t *testing.T) {
 	}
 }
 
-// Исходный предикат служит независимым эталоном прав доступа для повреждённых JSON ID.
+// legacyNotificationVisibility возвращает исходное SQL-условие видимости уведомления для сравнения
+// прав при повреждённых идентификаторах JSON.
+//
+// @Parameters:
+//   - alias: Псевдоним таблицы уведомлений.
 func legacyNotificationVisibility(alias string) string {
 	return `NOT EXISTS (SELECT 1 FROM conference_chat_preferences cp
 		WHERE cp.user_id=` + alias + `.user_id AND cp.conference_id::text=` + alias + `.payload->>'conferenceId'
@@ -224,9 +268,20 @@ func legacyNotificationVisibility(alias string) string {
 		 AND m.deleted_at IS NULL AND m.sender_user_id<>p.user_id))))`
 }
 
+// TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL проверяет сохранение прав и
+// канонического формата идентификаторов при отборе видимых уведомлений.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - q: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if err := db.Exec(q, args...).Error; err != nil {
@@ -246,6 +301,11 @@ func TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL(t *testing.T) {
 	exec("INSERT INTO conversation_messages(id,conversation_id,sender_user_id,client_request_id,request_fingerprint,text) VALUES(?,?,?,gen_random_uuid(),repeat('0',64),'Hi')", message, conversation.ID, peer)
 	nid := uuid.NewString()
 	exec("INSERT INTO notifications(id,user_id,type,payload,dedup_key) VALUES(?,?,'chat.message','{}','audit')", nid, actor)
+
+	// compare сверяет видимость уведомления по текущему и прежнему условиям SQL.
+	//
+	// @Parameters:
+	//   - want: Должно ли уведомление быть видимым.
 	compare := func(want bool) {
 		t.Helper()
 		var current, legacy bool
@@ -261,6 +321,11 @@ func TestAuditNotificationVisibilityPreservesCanonicalIDsAndACL(t *testing.T) {
 			t.Fatalf("visibility current=%v legacy=%v want=%v", current, legacy, want)
 		}
 	}
+
+	// set заменяет данные тестового уведомления в базе.
+	//
+	// @Parameters:
+	//   - payload: Новые данные для поля payload в формате JSON.
 	set := func(payload map[string]any) {
 		t.Helper()
 		raw, err := json.Marshal(payload)

@@ -9,11 +9,12 @@
 package httptransport
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 	chatapp "github.com/janickiy/meet-space/internal/app/chat"
 	personalapp "github.com/janickiy/meet-space/internal/app/personal"
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
-	"time"
 )
 
 // RegisterPersonalRoutes регистрирует персональные конечные точки доступа с использованием
@@ -32,6 +33,7 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 		Method, Path, Scope string
 		Limit               int
 	}{{"GET", "/users", "personal_search", 30}, {"GET", "/conversations", "personal_list", 120}, {"POST", "/conversations/direct", "personal_create", 30}, {"GET", "/conversations/:id", "personal_detail", 120}, {"GET", "/conversations/:id/peer-presence", "personal_peer_presence", 120}, {"POST", "/conversations/:id/read", "personal_read", 30},
+		{"POST", "/conversations/:id/typing", "personal_typing", 120},
 		{"GET", "/e2ee/devices", "e2ee_devices", 120},
 		{"POST", "/e2ee/devices", "e2ee_register", 10},
 		{"POST", "/e2ee/devices/:deviceId/login", "e2ee_device_login", 30},
@@ -53,12 +55,7 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 		{"GET", "/conversations/:id/pins", "personal_pins", 60}, {"PUT", "/conversations/:id/pins/:messageId", "personal_pin_update", 30}, {"DELETE", "/conversations/:id/pins/:messageId", "personal_pin_update", 30}} {
 		rules = append(rules, httpmiddleware.Rule{Method: v.Method, Path: APIV1Prefix + v.Path, Scope: v.Scope, Limit: v.Limit, Window: time.Minute, Key: httpmiddleware.UserID})
 	}
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	g := router.Group(APIV1Prefix, private, auth, h.AccountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	g := router.Group(APIV1Prefix, privateResponse, auth, h.AccountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
 	g.GET("/users", h.Search)
 	g.GET("/e2ee/devices", h.EncryptionDevices)
 	g.POST("/e2ee/devices", h.RegisterEncryptionDevice)
@@ -77,6 +74,7 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 	g.POST("/conversations/group", h.CreateGroup)
 	g.GET("/conversations/:id", h.Get)
 	g.GET("/conversations/:id/peer-presence", h.PeerPresence)
+	g.POST("/conversations/:id/typing", h.Typing)
 	g.GET("/conversations/:id/profiles/:userId", h.Profile)
 	g.GET("/conversations/:id/materials", h.Materials)
 	g.PATCH("/conversations/:id/preferences", h.SetConversationPreferences)
@@ -96,4 +94,51 @@ func RegisterPersonalRoutes(router gin.IRouter, h *personalapp.Handler, chat *ch
 	g.POST("/conversations/:id/read", chat.MarkRead)
 	// AccountOnly также применяется ко всем общим маршрутам для сообщений и файлов.
 	registerMessageRoutes(router, chat, auth, limiter, "conversations", h.AccountOnly)
+}
+
+// RegisterPersonalAssetRoutes регистрирует загрузку аватаров групп и доступ к вложениям переписок.
+//
+// @Parameters:
+//   - router: маршрутизатор Gin для регистрации обработчиков.
+//   - h: обработчик аватаров групп и вложений.
+//   - auth: проверка подлинности запроса.
+//   - accountOnly: проверка, что пользователь не является гостем.
+//   - limiter: ограничитель частоты запросов.
+func RegisterPersonalAssetRoutes(router gin.IRouter, h *personalapp.AssetHandler, auth, accountOnly gin.HandlerFunc, limiter httpmiddleware.Limiter) {
+	rules := []httpmiddleware.Rule{}
+	for _, rule := range []struct {
+		method, path, scope string
+		limit               int
+	}{
+		{"PUT", "/conversations/:id/avatar", "group_avatar_put", 10},
+		{"DELETE", "/conversations/:id/avatar", "group_avatar_delete", 30},
+		{"GET", "/conversations/:id/avatar/content", "group_avatar_content", 120},
+		{"GET", "/conversations/:id/attachments/:attachmentId/content", "group_attachment_content", 60},
+	} {
+		rules = append(rules, httpmiddleware.Rule{Method: rule.method, Path: APIV1Prefix + rule.path, Scope: rule.scope, Limit: rule.limit, Window: time.Minute, Key: httpmiddleware.UserID})
+	}
+	g := router.Group(APIV1Prefix, privateResponse, auth, accountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	g.PUT("/conversations/:id/avatar", h.PutAvatar)
+	g.DELETE("/conversations/:id/avatar", h.DeleteAvatar)
+	g.GET("/conversations/:id/avatar/content", h.AvatarContent)
+	g.GET("/conversations/:id/attachments/:attachmentId/content", h.AttachmentContent)
+}
+
+// RegisterPersonalSearchRoutes регистрирует поиск сообщений в переписке и получение контекста сообщения.
+//
+// @Parameters:
+//   - router: маршрутизатор Gin для регистрации обработчиков.
+//   - handler: обработчик поиска по сообщениям.
+//   - auth: проверка подлинности запроса.
+//   - accountOnly: проверка, что пользователь не является гостем.
+//   - limiter: ограничитель частоты запросов.
+func RegisterPersonalSearchRoutes(router gin.IRouter, handler *chatapp.SearchHandler, auth, accountOnly gin.HandlerFunc, limiter httpmiddleware.Limiter) {
+	base := APIV1Prefix + "/conversations/:id/messages"
+	rules := []httpmiddleware.Rule{}
+	for _, suffix := range []string{"/search", "/:messageId/context"} {
+		rules = append(rules, httpmiddleware.Rule{Method: "GET", Path: base + suffix, Scope: "conversation_message_search", Limit: 60, Window: time.Minute, Key: httpmiddleware.UserID})
+	}
+	routes := router.Group(base, privateResponse, auth, accountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	routes.GET("/search", handler.Search)
+	routes.GET("/:messageId/context", handler.Context)
 }

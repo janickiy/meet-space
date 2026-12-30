@@ -41,3 +41,34 @@ func (h *Handler) PeerPresence(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
 }
+
+// Typing принимает только признак набора текста и определяет отправителя по сеансу.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+func (h *Handler) Typing(c *gin.Context) {
+	id, ok := uuidParameter(c, "id")
+	if !ok {
+		return
+	}
+	actor, err := chat.UUID(middleware.UserID(c))
+	if err != nil {
+		httpresponse.Fail(c, apperrors.ErrUnauthorized)
+		return
+	}
+	var body struct {
+		Typing *bool `json:"typing"`
+	}
+	if !httpresponse.BindJSONLimit(c, &body, false, 128) {
+		return
+	}
+	if body.Typing == nil {
+		httpresponse.Fail(c, apperrors.ErrInvalidInput)
+		return
+	}
+	if err := h.Events.PublishTyping(c.Request.Context(), h.Repo, actor, id, *body.Typing); err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

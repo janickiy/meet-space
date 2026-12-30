@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -18,13 +26,28 @@ type liveRetentionSettings struct {
 	err  error
 }
 
+// Snapshot возвращает тестовый срок хранения записей или заданную ошибку.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (s *liveRetentionSettings) Snapshot(context.Context) (settings.Values, error) {
 	return settings.Values{RecordingRetentionDays: s.days}, s.err
 }
 
+// TestAuditLiveRetentionReadSurfacesAndSafeCleanup проверяет применение срока хранения при чтении,
+// выдаче истории и безопасном удалении записей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditLiveRetentionReadSurfacesAndSafeCleanup(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - sql: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if err := db.Exec(sql, args...).Error; err != nil {
@@ -40,6 +63,12 @@ func TestAuditLiveRetentionReadSurfacesAndSafeCleanup(t *testing.T) {
 	repo := NewRecordRepository(db).WithSettings(policy)
 	meetings := NewConferenceRecordingRepository(db).WithSettings(policy)
 	history := NewConferenceRepository(db).WithSettings(policy)
+
+	// check сверяет доступность записи в библиотеке, списке записей, истории конференции и при
+	// прямом чтении.
+	//
+	// @Parameters:
+	//   - want: Ожидаемое число доступных записей.
 	check := func(want int) {
 		t.Helper()
 		rows, err := meetings.Library(ctx, user, records.LibraryQuery{Limit: 20})
@@ -61,6 +90,12 @@ func TestAuditLiveRetentionReadSurfacesAndSafeCleanup(t *testing.T) {
 	}
 	check(1)
 	removed := 0
+
+	// remove имитирует успешное удаление записи и увеличивает счётчик вызовов.
+	//
+	// @Parameters:
+	//   - arg1: Контекст удаления, в тесте игнорируется.
+	//   - arg2: Удаляемая запись, в тесте игнорируется.
 	remove := func(context.Context, records.Record) error { removed++; return nil }
 	if id, err := repo.ExpireNextRecording(ctx, nil, remove); err != nil || id != 0 || removed != 0 {
 		t.Fatal("unexpired recording removed", id, err)
@@ -85,11 +120,22 @@ func TestAuditLiveRetentionReadSurfacesAndSafeCleanup(t *testing.T) {
 	check(0) // Extending retention cannot resurrect deleted artifacts.
 }
 
+// TestAuditAttachmentSizeCeilingMigration проверяет миграцию верхнего предела размера вложений с
+// учётом уже сохранённых данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAttachmentSizeCeilingMigration(t *testing.T) {
 	db := auditDatabase(t)
 	users := []string{uuid.NewString(), uuid.NewString()}
 	sort.Strings(users)
 	meeting, conversation := uuid.NewString(), uuid.NewString()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - sql: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if err := db.Exec(sql, args...).Error; err != nil {

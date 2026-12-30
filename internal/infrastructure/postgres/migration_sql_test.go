@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -5,6 +13,11 @@ import (
 	"testing"
 )
 
+// TestMigrationSQLRejectsTransactionEscape проверяет отклонение SQL, нарушающего
+// границы транзакции мигратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMigrationSQLRejectsTransactionEscape(t *testing.T) {
 	for _, sql := range []string{
 		"BEGIN; SELECT 1; COMMIT;",
@@ -46,6 +59,11 @@ func TestMigrationSQLRejectsTransactionEscape(t *testing.T) {
 	}
 }
 
+// TestMigrationSQLAllowsQuotedBodiesAndNormalStatements проверяет поддержку экранированных тел и
+// обычных команд SQL в миграциях.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMigrationSQLAllowsQuotedBodiesAndNormalStatements(t *testing.T) {
 	for _, sql := range []string{
 		"",
@@ -75,6 +93,11 @@ func TestMigrationSQLAllowsQuotedBodiesAndNormalStatements(t *testing.T) {
 	}
 }
 
+// TestMigrationSQLRejectsUnterminatedQuotesAndComments проверяет отклонение незакрытых строк и
+// комментариев в SQL миграций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMigrationSQLRejectsUnterminatedQuotesAndComments(t *testing.T) {
 	for _, sql := range []string{"SELECT 'open", `SELECT E'open\`, `SELECT "open`, "SELECT $tag$open", "/* nested /* closed */ open"} {
 		if err := validateMigrationSQL("000104_probe.up.sql", sql); err == nil {

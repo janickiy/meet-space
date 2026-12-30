@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -17,16 +25,33 @@ type adminErrorRepoProbe struct {
 	result   error
 }
 
+// List сохраняет контекст и фильтры запроса журнала, возвращая страницу с одним событием.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - q: Фильтры и размер страницы журнала.
 func (p *adminErrorRepoProbe) List(ctx context.Context, q errorlogs.Query) (errorlogs.Page, error) {
 	p.observed = ctx
 	p.query = q
 	return errorlogs.Page{Items: []errorlogs.Event{{ID: "00000000-0000-4000-8000-000000000001"}}}, p.result
 }
+
+// Get запоминает запрос к журналу и возвращает событие с указанным идентификатором.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - id: Идентификатор события.
 func (p *adminErrorRepoProbe) Get(ctx context.Context, id string) (errorlogs.Event, error) {
 	p.observed = ctx
 	p.id = id
 	return errorlogs.Event{ID: id}, p.result
 }
+
+// TestAdminErrorResourcesBoundRequestsAndDelegate проверяет срок выполнения запросов журнала и
+// передачу параметров репозиторию.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorResourcesBoundRequestsAndDelegate(t *testing.T) {
 	probe := &adminErrorRepoProbe{}
 	r := &adminResources{errorLogs: probe}
@@ -62,6 +87,11 @@ func TestAdminErrorResourcesBoundRequestsAndDelegate(t *testing.T) {
 		t.Fatal("missing error detail swallowed", err)
 	}
 }
+
+// TestAdminErrorResourcesUnavailable проверяет ответ при недоступном хранилище ошибок.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorResourcesUnavailable(t *testing.T) {
 	r := &adminResources{}
 	if _, err := r.ListErrors(context.Background(), errorlogs.Query{}); !errors.Is(err, apperrors.ErrUnavailable) {

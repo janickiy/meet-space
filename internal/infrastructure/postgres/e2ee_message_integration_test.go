@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,6 +23,11 @@ import (
 	assets "github.com/janickiy/meet-space/internal/usecase/personal"
 )
 
+// TestAuditE2EEMessages проверяет соответствие сообщений сессии, устройству и
+// режиму шифрования переписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEMessages(t *testing.T) {
 	for _, scope := range []string{"direct", "group"} {
 		t.Run(scope, func(t *testing.T) {
@@ -45,8 +58,14 @@ func TestAuditE2EEMessages(t *testing.T) {
 			legacy := sendReactionTestMessage(t, repo, owner, room.ID)
 			plain := sendReactionTestMessage(t, repo, owner, outside.ID)
 			device, session := setupE2EEConversation(t, db, room.ID, owner, peer)
+
+			// frame формирует имитацию зашифрованного сообщения для проверки хранения и доступа.
+			//
 			// Synthetic opaque frames exercise storage and authorization. Clients do
 			// the MLS authentication and decryption.
+			//
+			// @Parameters:
+			//   - marker: Байт, повторяемый в теле сообщения.
 			frame := func(marker byte) []byte {
 				return append([]byte{0, 1, 0, 2}, bytes.Repeat([]byte{marker}, 128)...)
 			}
@@ -198,6 +217,11 @@ func TestAuditE2EEMessages(t *testing.T) {
 	}
 }
 
+// TestAuditE2EEAttachmentBinding проверяет привязку зашифрованного файла к сообщению при
+// отправке, правке и скачивании.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEAttachmentBinding(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -211,6 +235,13 @@ func TestAuditE2EEAttachmentBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// upload загружает вложение, завершает загрузку и возвращает идентификатор файла.
+	//
+	// @Parameters:
+	//   - name: Имя файла.
+	//   - mime: MIME-тип вложения.
+	//   - data: Содержимое файла.
 	upload := func(name, mime string, data []byte) string {
 		t.Helper()
 		item, _, err := svc.InitAttachment(ctx, owner, room.ID, chat.InitRequest{
@@ -254,6 +285,12 @@ func TestAuditE2EEAttachmentBinding(t *testing.T) {
 	if handled, asset, err := files.GroupAttachment(ctx, peer, room.ID, file); err != nil || !handled || asset.Size != 64 {
 		t.Fatal("encrypted direct download must use the authenticated content route", err)
 	}
+
+	// visit проверяет доступ пользователя к зашифрованному файлу и сверяет его имя и размер при
+	// успешном чтении.
+	//
+	// @Parameters:
+	//   - user: Идентификатор пользователя.
 	visit := func(user string) error {
 		return files.VisitAsset(ctx, user, room.ID, file, func(a assets.Asset) error {
 			if a.Size != 64 || a.Filename != "encrypted.bin" {

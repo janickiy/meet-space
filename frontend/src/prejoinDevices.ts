@@ -20,9 +20,19 @@ export interface DevicePreferences {
 // авторизации.  Это намерение существует только на этой вкладке и используется однократно;
 // повторное подключение никогда не активирует устройства.
 const mediaEntries = new Map<string, number>();
+/**
+ * Отмечает предстоящий вход в комнату с медиа.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ */
 export function queueMediaEntry(conferenceId: string) {
   mediaEntries.set(conferenceId, Date.now());
 }
+/**
+ * Проверяет и потребляет отметку входа в комнату.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ */
 export function consumeMediaEntry(conferenceId: string): boolean {
   const requestedAt = mediaEntries.get(conferenceId);
   mediaEntries.delete(conferenceId);
@@ -43,11 +53,25 @@ const emptyPreferences: DevicePreferences = {
   hideParticipantVideo: false,
 };
 
+/**
+ * Формирует ключ настроек устройств для пользователя.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 const key = (userId: string) => `meet.devices.v1:${userId}`;
+/**
+ * Проверяет пригодность сохранённого идентификатора устройства.
+ *
+ * @param value — Сохранённый идентификатор устройства.
+ */
 const safeId = (value: unknown) =>
   typeof value === "string" && value.length <= 512 ? value : "";
 
-/** ID устройств используются только как предпочтения и не определяют личность участника. */
+/**
+ * ID устройств используются только как предпочтения и не определяют личность участника.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function readDevicePreferences(userId: string): DevicePreferences {
   if (!userId) return { ...emptyPreferences };
   try {
@@ -85,7 +109,11 @@ type StoredAudioVolumes = Partial<
   >
 >;
 
-/** Переносит прежние раздельные уровни, сохраняя пользовательское уменьшение громкости. */
+/**
+ * Переносит прежние раздельные уровни, сохраняя пользовательское уменьшение громкости.
+ *
+ * @param value — Сохранённые уровни звука.
+ */
 function readSignalVolume(value: StoredAudioVolumes) {
   if (Object.hasOwn(value, "signalVolume"))
     return normalizeAudioVolume(
@@ -107,6 +135,11 @@ function readSignalVolume(value: StoredAudioVolumes) {
     : DEFAULT_AUDIO_VOLUMES.signalVolume;
 }
 
+/**
+ * Извлекает и нормализует сохранённые уровни громкости.
+ *
+ * @param value — Сохранённые уровни звука.
+ */
 function readAudioVolumes(value: StoredAudioVolumes) {
   return {
     microphoneVolume: normalizeAudioVolume(
@@ -121,6 +154,11 @@ function readAudioVolumes(value: StoredAudioVolumes) {
   };
 }
 
+/**
+ * Проверяет наличие сохранённых настроек устройств.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function hasDevicePreferences(userId: string) {
   if (!userId) return false;
   try {
@@ -130,6 +168,12 @@ export function hasDevicePreferences(userId: string) {
   }
 }
 
+/**
+ * Сохраняет выбранные устройства и параметры звука.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param preferences — Сохраняемые настройки устройств.
+ */
 export function saveDevicePreferences(
   userId: string,
   preferences: DevicePreferences,
@@ -148,17 +192,32 @@ export function saveDevicePreferences(
   );
 }
 
-/** Обновляет открытые настройки и встречу, в том числе в соседней вкладке. */
+/**
+ * Обновляет открытые настройки и встречу, в том числе в соседней вкладке.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param listener — Обработчик изменения настроек.
+ */
 export function subscribeDevicePreferences(
   userId: string,
   listener: (preferences: DevicePreferences) => void,
 ) {
+  /**
+   * Обрабатывает изменение настроек в текущем окне.
+   *
+   * @param event — Событие изменения локальных настроек уведомлений.
+   */
   const local = (event: Event) => {
     const detail = (
       event as CustomEvent<{ userId: string; preferences: DevicePreferences }>
     ).detail;
     if (detail.userId === userId) listener(detail.preferences);
   };
+  /**
+   * Обновляет настройки после изменений в другой вкладке.
+   *
+   * @param event — Событие изменения хранилища в другой вкладке.
+   */
   const storage = (event: StorageEvent) => {
     if (event.key === key(userId) || event.key === null)
       listener(readDevicePreferences(userId));
@@ -171,7 +230,13 @@ export function subscribeDevicePreferences(
   };
 }
 
-/** Сохраняет непрозрачное предпочтение, пока браузер не предоставит реальные ID устройств. */
+/**
+ * Сохраняет непрозрачное предпочтение, пока браузер не предоставит реальные ID устройств.
+ *
+ * @param devices — Доступные устройства.
+ * @param kind — Вид устройства захвата или воспроизведения.
+ * @param preferredId — Идентификатор предпочтительного устройства.
+ */
 export function availableDeviceId(
   devices: MediaDeviceInfo[],
   kind: MediaDeviceKind,
@@ -191,6 +256,12 @@ export function availableDeviceId(
     : preferredId;
 }
 
+/**
+ * Выбирает подсказку по типу источника и ошибке захвата.
+ *
+ * @param error — Ошибка операции.
+ * @param kind — Вид устройства захвата или воспроизведения.
+ */
 export function captureErrorMessage(error: unknown, kind: "audio" | "video") {
   const name =
     error &&

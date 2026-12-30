@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -22,18 +30,37 @@ import (
 
 type verificationPolicy struct{ values settings.Values }
 
+// Snapshot возвращает текущие настройки подтверждения почты из тестового набора.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *verificationPolicy) Snapshot(context.Context) (settings.Values, error) { return p.values, nil }
 
 type verificationTokens struct{}
 
+// Issue выдаёт фиксированный токен для теста подтверждения почты.
+//
+// @Parameters:
+//   - arg1: Идентификатор пользователя.
 func (verificationTokens) Issue(string) (string, error) { return "synthetic-access-token", nil }
 
 type verificationMail struct{ message integrations.EmailMessage }
 
+// Send сохраняет отправленное письмо для извлечения ссылки подтверждения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - message: Письмо с подтверждением адреса.
 func (m *verificationMail) Send(_ context.Context, message integrations.EmailMessage) error {
 	m.message = message
 	return nil
 }
+
+// verificationToken извлекает токен подтверждения адреса из текста письма.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - message: Письмо со ссылкой подтверждения.
 func verificationToken(t *testing.T, message integrations.EmailMessage) string {
 	t.Helper()
 	for _, word := range strings.Fields(message.Text) {
@@ -52,6 +79,12 @@ func verificationToken(t *testing.T, message integrations.EmailMessage) string {
 	t.Fatal("verification link missing")
 	return ""
 }
+
+// TestEmailVerificationLifecycle проверяет этапы подтверждения почты от отправки
+// письма до активации аккаунта.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationLifecycle(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -197,6 +230,11 @@ func TestEmailVerificationLifecycle(t *testing.T) {
 		t.Fatal("token exposed by user view")
 	}
 }
+
+// TestEmailVerificationExpiry проверяет отклонение просроченного подтверждения почты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationExpiry(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -230,6 +268,11 @@ func TestEmailVerificationExpiry(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationPolicyRevokesPendingDurableAuthorization проверяет отзыв ожидающей
+// подтверждения авторизации после изменения политики почты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationPolicyRevokesPendingDurableAuthorization(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

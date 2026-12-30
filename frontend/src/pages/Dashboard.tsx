@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { api } from "../api";
-import { conferenceLink } from "../conferenceNavigation";
+import { conferenceLink } from "../navigation";
 import { formatDate } from "../utils";
 import { Button, ErrorNotice, StatusBadge } from "../components/ui";
 import { CreateConference, JoinByLink } from "../components/ConferenceModals";
@@ -130,6 +130,7 @@ export function Dashboard({
   return all ? <ConferenceDashboard /> : <HomeDashboard create={create} />;
 }
 
+/** Показывает список конференций с фильтрами и пагинацией. */
 function ConferenceDashboard() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -160,7 +161,11 @@ function ConferenceDashboard() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
-  /** Applies a quick period to the same server bounds as the date inputs. */
+  /**
+   * Применяет быстрый период к тем же границам запроса, что и поля дат.
+   *
+   * @param value — Выбранный период фильтрации.
+   */
   function selectPeriod(value: ConferencePeriod) {
     const range = conferencePeriodRange(value);
     setPeriod(value);
@@ -196,10 +201,18 @@ function ConferenceDashboard() {
 
   const pagination = useListPagination({
     queryKey: ["conferences", user?.id, "numbered", filters],
+    /**
+     * Запрашивает страницу встреч с текущими фильтрами.
+     *
+     * @param offset — Число пропускаемых элементов.
+     * @param limit — Максимальное число элементов страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     load: (offset, limit, signal) =>
       api.myConferencesPage(filters, offset, limit, signal),
     enabled: !!user,
     refetchInterval: 15000,
+    /** Реагирует на переход к другой странице встреч. */
     onPageChange: () => {
       listRef.current?.focus({ preventScroll: true });
       listRef.current?.scrollIntoView({ block: "start" });
@@ -428,7 +441,11 @@ function ConferenceDashboard() {
   );
 }
 
-/** Главная содержит только лозунг и быстрые действия; списки встреч загружаются в их разделе. */
+/**
+ * Главная содержит только лозунг и быстрые действия; списки встреч загружаются в их разделе.
+ *
+ * @param create — Обработчик создания встречи.
+ */
 function HomeDashboard({ create = false }: { create?: boolean }) {
   const [joining, setJoining] = useState(false);
   const [newChat, setNewChat] = useState(false);

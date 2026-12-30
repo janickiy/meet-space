@@ -1,5 +1,11 @@
 export const listPageSize = 10;
 
+/**
+ * Вычисляет доступные ссылки пагинации вокруг текущей страницы.
+ *
+ * @param current — Номер активной страницы.
+ * @param pages — Общее число страниц.
+ */
 export function pageLinks(current: number, pages: number): (number | string)[] {
   if (pages <= 5) return Array.from({ length: pages }, (_, index) => index + 1);
   if (current <= 2) return [1, 2, 3, "after", pages];

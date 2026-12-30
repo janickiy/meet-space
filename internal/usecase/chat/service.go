@@ -88,7 +88,14 @@ type Repository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Edit(context.Context, string, string, string, domain.EditRequest) (domain.Message, error)
-	// SetReaction saves or clears the account's reaction and returns its scoped summary.
+	// SetReaction устанавливает или очищает реакцию аккаунта и возвращает сводку по сообщению.
+	//
+	// @Parameters:
+	//   - ctx: контекст отмены и предельного времени операции.
+	//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - scopeID: идентификатор конференции или переписки с сообщением.
+	//   - messageID: идентификатор сообщения, реакции на которое изменились.
+	//   - emoji: новый эмодзи или пустая строка для снятия реакции.
 	SetReaction(ctx context.Context, userID, scopeID, messageID, emoji string) ([]domain.MessageReaction, error)
 	// Delete удаляет запрошенное сообщение чата с учётом области видимости вызывающей стороны и
 	// правил жизненного цикла ресурса.
@@ -375,7 +382,13 @@ type Events interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	Broadcast(context.Context, realtime.Envelope) error
-	// BroadcastMessageReactionsUpdated invalidates a message for viewers of the configured scope.
+	// BroadcastMessageReactionsUpdated уведомляет пользователей об изменении реакций на видимое им
+	// сообщение.
+	//
+	// @Parameters:
+	//   - ctx: контекст отмены и предельного времени операции.
+	//   - scopeID: идентификатор конференции или переписки с сообщением.
+	//   - messageID: идентификатор сообщения, реакции на которое изменились.
 	BroadcastMessageReactionsUpdated(ctx context.Context, scopeID, messageID string) error
 	// SendToParticipant публикует доверенное событие для физических сеансов выбранного
 	// авторизованного участника.
@@ -428,9 +441,16 @@ func NewService(ctx context.Context, repo Repository, storage Storage, events Ev
 	return &Service{repo: repo, storage: storage, events: events, uploads: make(chan struct{}, 4)}, nil
 }
 
-// WithSettings installs the shared live policy reader before serving requests.
+// WithSettings подключает источник действующих правил для работы с вложениями.
+//
+// @Parameters:
+//   - reader: источник текущего лимита вложений.
 func (s *Service) WithSettings(reader settings.Reader) *Service { s.settings = reader; return s }
 
+// attachmentLimit возвращает текущий лимит размера вложения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) attachmentLimit(ctx context.Context) (int64, error) {
 	if s.settings == nil {
 		return domain.MaxAttachmentBytes, nil
@@ -515,7 +535,15 @@ func (s *Service) Edit(ctx context.Context, user, conference, id string, request
 	return message, err
 }
 
-// SetReaction sets the account's reaction or clears it when emoji is nil.
+// SetReaction заменяет реакцию пользователя на сообщение или снимает её при пустом указателе на
+// эмодзи.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - scopeID: идентификатор конференции или переписки с сообщением.
+//   - messageID: идентификатор сообщения, реакции на которое изменились.
+//   - emoji: новый эмодзи или nil для снятия реакции.
 func (s *Service) SetReaction(ctx context.Context, userID, scopeID, messageID string, emoji *string) ([]domain.MessageReaction, error) {
 	var value string
 	if emoji != nil {
@@ -642,6 +670,11 @@ func (s *Service) InitAttachment(ctx context.Context, user, conference string, r
 }
 
 // validateContentLimit сверяет размер и содержимое файла с лимитом и метаданными вложения.
+//
+// @Parameters:
+//   - data: проверяемое содержимое вложения.
+//   - attachment: метаданные проверяемого вложения.
+//   - limit: максимальный размер исходного файла в байтах.
 func validateContentLimit(data []byte, attachment domain.Attachment, limit int64) error {
 	if int64(len(data)) != attachment.Size || !domain.ValidAttachmentSize(attachment.Filename, attachment.MimeType, attachment.Size, limit) {
 		return apperrors.New(apperrors.ErrInvalidInput, "uploaded size differs from the declared attachment size")

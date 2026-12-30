@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -32,6 +40,10 @@ type migrationPlan struct {
 var numberedMigrationName = regexp.MustCompile(`^([0-9]{6})_(.+)\.up\.sql$`)
 var migrationPhases = []string{"structure", "constraints", "references"}
 
+// loadMigrationPlan загружает план миграций по файлам указанного каталога.
+//
+// @Parameters:
+//   - dir: путь к каталогу файлов миграций.
 func loadMigrationPlan(dir string) (migrationPlan, error) {
 	var plan migrationPlan
 	paths, err := filepath.Glob(filepath.Join(dir, "*.sql"))
@@ -96,6 +108,11 @@ func loadMigrationPlan(dir string) (migrationPlan, error) {
 	return plan, nil
 }
 
+// parseTableMigration извлекает из SQL-файла описание миграции таблицы.
+//
+// @Parameters:
+//   - name: имя проверяемого файла миграции.
+//   - sql: текст разбираемого SQL.
 func parseTableMigration(name, sql string) (tableMigration, error) {
 	file := tableMigration{name: name}
 	if match := numberedMigrationName.FindStringSubmatch(name); match != nil {
@@ -123,6 +140,10 @@ func parseTableMigration(name, sql string) (tableMigration, error) {
 	return file, nil
 }
 
+// appliedMigrationChecksums загружает контрольные суммы применённых миграций.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func appliedMigrationChecksums(db *gorm.DB) (map[string]string, error) {
 	var rows []struct{ Name, Checksum string }
 	if err := db.Table("release_schema_migrations").Select("name, checksum").Find(&rows).Error; err != nil {
@@ -135,6 +156,11 @@ func appliedMigrationChecksums(db *gorm.DB) (map[string]string, error) {
 	return applied, nil
 }
 
+// registeredTableCount подсчитывает зарегистрированные миграции таблиц из плана.
+//
+// @Parameters:
+//   - applied: зарегистрированные имена миграций и контрольные суммы.
+//   - plan: проверяемый план миграций.
 func registeredTableCount(applied map[string]string, plan migrationPlan) int {
 	count := 0
 	for _, file := range plan.tables {
@@ -145,6 +171,11 @@ func registeredTableCount(applied map[string]string, plan migrationPlan) int {
 	return count
 }
 
+// validateAppliedPlan сверяет журнал применённых миграций с планом и контрольными суммами.
+//
+// @Parameters:
+//   - applied: зарегистрированные имена миграций и контрольные суммы.
+//   - plan: проверяемый план миграций.
 func validateAppliedPlan(applied map[string]string, plan migrationPlan) error {
 	if plan.baselineChecksum != historicalTableBaselineChecksum {
 		return fmt.Errorf("migration %s checksum mismatch; preserve applied table files and add a new numbered migration", tableBaselineName)
@@ -192,6 +223,11 @@ func validateAppliedPlan(applied map[string]string, plan migrationPlan) error {
 	return nil
 }
 
+// verifyMigrationPlan проверяет соответствие текущей базы плану миграций.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - plan: проверяемый план миграций.
 func verifyMigrationPlan(db *gorm.DB, plan migrationPlan) error {
 	applied, err := appliedMigrationChecksums(db)
 	if err != nil {
@@ -209,6 +245,11 @@ func verifyMigrationPlan(db *gorm.DB, plan migrationPlan) error {
 	return verifyMigrations(db, plan.subsequent)
 }
 
+// applyMigrationPlan выполняет миграции из плана внутри транзакции.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - plan: проверяемый план миграций.
 func applyMigrationPlan(tx *gorm.DB, plan migrationPlan) error {
 	applied, err := appliedMigrationChecksums(tx)
 	if err != nil {

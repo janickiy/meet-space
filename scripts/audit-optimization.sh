@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # MeetSpace — изолированные интеграционные проверки оптимизации.
-# Copyright 2026 Alexander Yanitskiy. Licensed under Apache-2.0.
 # Не читает .env, не использует данные установки и не удаляет чужие контейнеры.
 # Требуются Docker, Go из go.mod и локальные образы, указанные ниже.
 # Использование: bash scripts/audit-optimization.sh [пакеты или параметры go test]
@@ -10,6 +9,7 @@ repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 postgres_id=
 redis_id=
 
+# cleanup удаляет тестовые контейнеры PostgreSQL и Redis с учётом исходного кода завершения.
 cleanup() {
   local result=$?
   local id
@@ -72,6 +72,11 @@ for ((attempt=0; attempt<90; attempt++)); do
 done
 [[ "$ready" == true ]] || { echo 'Тестовые сервисы не готовы за 90 секунд.' >&2; exit 1; }
 
+# loopback_address возвращает опубликованный порт контейнера, если он доступен только на 127.0.0.1.
+#
+# @args
+#   - $1: идентификатор контейнера.
+#   - $2: порт и протокол внутри контейнера.
 loopback_address() {
   local address
   address="$(docker port "$1" "$2")"

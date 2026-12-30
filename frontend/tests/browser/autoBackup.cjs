@@ -33,9 +33,21 @@ test(
     const devices = [],
       errors = [],
       records = { chunk: new Map(), backup: new Map() };
+    /** Возвращает текущие серверные записи резервных копий на тестовом стенде. */
     const live = () => [...records.backup.values()];
+    /**
+     * Декодирует манифест резервной копии из записи синхронизации.
+     *
+     * @param item — сохранённая запись с полем data в Base64.
+     */
     const manifest = (item) =>
       JSON.parse(Buffer.from(item.data, "base64").toString("utf8"));
+    /**
+     * Оставляет только открытые метаданные копии для списка архивов.
+     *
+     * @param item — запись с идентификаторами копии и устройства, ревизией и датой
+     *   обновления.
+     */
     const info = ({ id, deviceId, revision, updatedAt }) => ({
       id,
       deviceId,
@@ -46,6 +58,13 @@ test(
       requests = 0,
       publicationFailure;
 
+    /**
+     * Обслуживает тестовый API синхронизации и проверяет авторизацию запросов.
+     *
+     * @param route — перехваченный маршрут Playwright.
+     * @param request — исходный запрос клиента.
+     * @param endpoint — путь операции синхронизации.
+     */
     function respond(route, request, endpoint) {
       assert.equal(request.headers().authorization, "Bearer " + userId);
       const method = request.method();
@@ -132,6 +151,7 @@ test(
       }
       return route.fulfill({ status: 204 });
     }
+    /** Открывает изолированный профиль для теста синхронизации истории. */
     async function connect() {
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
@@ -163,6 +183,12 @@ test(
           configureAuth(userId);
           const account = key || (await devices.newRecoveryKey());
           await devices.register(userId, account.rootKey, "Test", account.code);
+          /**
+           * Добавляет запись в локальное хранилище переписки.
+           *
+           * @param sequence — порядковый номер сообщения.
+           * @param large — создать ли увеличенное сообщение для проверки разбиения архива.
+           */
           async function add(sequence, large = false) {
             const name =
               "history/" +
@@ -190,12 +216,39 @@ test(
     }
     const a = await connect(),
       b = await connect();
+    /**
+     * Запускает фоновое копирование истории в выбранном браузере.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
     const run = (page) => page.evaluate(() => backup.runAutoBackup(userId));
+    /**
+     * Изменяет согласие на автокопирование истории в выбранном профиле.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param value — новое состояние согласия.
+     */
     const set = (page, value) =>
       page.evaluate((value) => backup.setAutoBackup(userId, value), value);
+    /**
+     * Читает статус автокопирования в тестовом браузере.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
     const status = (page) => page.evaluate(() => backup.backupStatus(userId));
+    /**
+     * Восстанавливает выбранную копию во втором доверенном профиле.
+     *
+     * @param item — запись резервной копии.
+     */
     const restore = (item) =>
       b.evaluate((item) => backup.restoreBackup(userId, item), info(item));
+    /**
+     * Удаляет выбранную копию через указанный профиль.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param item — запись резервной копии.
+     */
     const remove = (page, item) =>
       page.evaluate((item) => backup.deleteBackup(userId, item), info(item));
     await a.evaluate(async () => {

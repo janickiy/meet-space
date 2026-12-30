@@ -7,6 +7,13 @@ import {
   SelfHostedSection,
 } from "./Landing";
 
+/**
+ * Оборачивает содержимое общей навигацией сайта.
+ *
+ * @param children — Вложенное содержимое компонента.
+ * @param reloadLinks — Выполнять полную загрузку страницы при переходе.
+ * @param showAccountLinks — Показывать ссылки на вход и аккаунт.
+ */
 export function MarketingPage({
   children,
   reloadLinks,
@@ -36,6 +43,7 @@ export function MarketingPage({
   );
 }
 
+/** Показывает страницу загрузки приложений. */
 export function DownloadPage() {
   return (
     <MarketingPage>
@@ -44,6 +52,7 @@ export function DownloadPage() {
   );
 }
 
+/** Представляет возможности самостоятельного размещения MeetSpace. */
 export function SelfHostedOverview() {
   return (
     <MarketingPage>

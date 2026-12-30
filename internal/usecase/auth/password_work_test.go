@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -13,23 +21,60 @@ import (
 
 type auditUsers struct{}
 
+// Create имитирует создание пользователя без обращения к базе.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - user: Данные регистрируемого пользователя.
 func (auditUsers) Create(_ context.Context, user users.User) (users.User, error) { return user, nil }
+
+// GetByID возвращает тестовый аккаунт с синтетическим хешем пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор запрошенного пользователя.
 func (auditUsers) GetByID(context.Context, string) (users.User, error) {
 	return users.User{ID: "00000000-0000-4000-8000-000000000001", PasswordHash: "synthetic-hash"}, nil
 }
+
+// GetByEmail возвращает тестовую запись только для заранее заданного адреса.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - email: Адрес почты для поиска.
 func (auditUsers) GetByEmail(ctx context.Context, email string) (users.User, error) {
 	if email == "existing@example.invalid" {
 		return (auditUsers{}).GetByID(ctx, "")
 	}
 	return users.User{}, apperrors.ErrNotFound
 }
+
+// UpdateProfile имитирует обновление профиля без сохранения данных.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Изменяемые поля профиля.
+//   - arg4: Ожидаемая версия авторизации.
 func (auditUsers) UpdateProfile(context.Context, string, users.UpdateProfileRequest, int64) (users.User, error) {
 	return users.User{}, nil
 }
+
+// DeleteAccount имитирует успешное удаление аккаунта.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Проверенный хеш пароля.
+//   - arg4: Ожидаемая версия авторизации.
 func (auditUsers) DeleteAccount(context.Context, string, string, int64) error { return nil }
 
 type auditTokens struct{}
 
+// Issue возвращает синтетический токен пользовательского доступа.
+//
+// @Parameters:
+//   - arg1: Идентификатор пользователя.
 func (auditTokens) Issue(string) (string, error) { return "synthetic-token", nil }
 
 type blockingPasswords struct {
@@ -42,6 +87,7 @@ type blockingPasswords struct {
 	valid   bool
 }
 
+// work имитирует задержку вычисления пароля и измеряет пиковое число одновременных операций.
 func (p *blockingPasswords) work() error {
 	p.calls.Add(1)
 	active := p.active.Add(1)
@@ -60,14 +106,29 @@ func (p *blockingPasswords) work() error {
 	return p.workErr
 }
 
+// Hash имитирует хеширование с отдельной обработкой служебного пароля выравнивания времени входа.
+//
+// @Parameters:
+//   - password: Проверяемый пароль.
 func (p *blockingPasswords) Hash(password string) (string, error) {
 	if password == "dummy-password-for-login-timing" {
 		return "synthetic-dummy-hash", nil
 	}
 	return "synthetic-hash", p.work()
 }
+
+// Verify моделирует затраты на проверку пароля и возвращает заданный результат.
+//
+// @Parameters:
+//   - arg1: Проверяемый пароль.
+//   - arg2: Сохранённый хеш.
 func (p *blockingPasswords) Verify(string, string) (bool, error) { return p.valid, p.work() }
 
+// newAuditAuth создаёт сервис авторизации с заданной реализацией обработки паролей.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - passwords: Тестовый обработчик паролей.
 func newAuditAuth(t *testing.T, passwords *blockingPasswords) *Service {
 	t.Helper()
 	s, err := NewService(auditUsers{}, passwords, auditTokens{})
@@ -77,6 +138,11 @@ func newAuditAuth(t *testing.T, passwords *blockingPasswords) *Service {
 	return s
 }
 
+// auditPasswordOperations формирует именованный набор операций
+// регистрации, входа и удаления аккаунта.
+//
+// @Parameters:
+//   - s: Сервис авторизации для вызова операций.
 func auditPasswordOperations(s *Service) map[string]func(context.Context) error {
 	return map[string]func(context.Context) error{
 		"register": func(ctx context.Context) error {
@@ -93,8 +159,11 @@ func auditPasswordOperations(s *Service) map[string]func(context.Context) error 
 	}
 }
 
-// TestPasswordWorkRejectsOverload proves that all password entry points share a
-// bounded budget without allocating Argon2's actual memory during the test.
+// TestPasswordWorkRejectsOverload проверяет общий предел нагрузки для всех операций с паролями без
+// фактического выделения памяти Argon2.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordWorkRejectsOverload(t *testing.T) {
 	for _, candidate := range []string{"register", "login", "delete"} {
 		t.Run(candidate, func(t *testing.T) {
@@ -139,8 +208,11 @@ func TestPasswordWorkRejectsOverload(t *testing.T) {
 	}
 }
 
-// TestCancelledPasswordWorkDoesNotHash prevents cancelled HTTP requests from
-// starting an expensive, non-cancellable password derivation.
+// TestCancelledPasswordWorkDoesNotHash проверяет, что отменённый запрос не запускает
+// дорогостоящее вычисление хеша.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCancelledPasswordWorkDoesNotHash(t *testing.T) {
 	for _, name := range []string{"register", "login", "delete"} {
 		t.Run(name, func(t *testing.T) {
@@ -156,8 +228,11 @@ func TestCancelledPasswordWorkDoesNotHash(t *testing.T) {
 	}
 }
 
-// TestPasswordWorkReleasesCapacity verifies failed derivations do not exhaust
-// the per-service budget and disable subsequent login attempts.
+// TestPasswordWorkReleasesCapacity проверяет восстановление доступной ёмкости
+// после ошибки вычисления пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordWorkReleasesCapacity(t *testing.T) {
 	want := errors.New("synthetic hash failure")
 	passwords := &blockingPasswords{workErr: want}
@@ -171,8 +246,11 @@ func TestPasswordWorkReleasesCapacity(t *testing.T) {
 	}
 }
 
-// TestPasswordWorkSequentialSuccess preserves normal registration, login and
-// password-confirmed deletion while proving successful work releases slots.
+// TestPasswordWorkSequentialSuccess проверяет освобождение ресурсов при последовательных
+// регистрации, входе и удалении аккаунта с подтверждением пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordWorkSequentialSuccess(t *testing.T) {
 	passwords := &blockingPasswords{valid: true}
 	s := newAuditAuth(t, passwords)

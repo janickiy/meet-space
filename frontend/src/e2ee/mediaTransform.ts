@@ -8,6 +8,11 @@ const slots = {
 
 export class MediaTransform {
   private worker: Worker;
+  /**
+   * Создаёт обработчик защиты медиапотоков.
+   *
+   * @param fail — Обработчик ошибки преобразования потока.
+   */
   constructor(fail: () => void) {
     if (
       !isSecureContext ||
@@ -26,6 +31,12 @@ export class MediaTransform {
     this.worker = worker;
   }
 
+  /**
+   * Подключает защиту исходящего потока.
+   *
+   * @param sender — Отправитель дорожки WebRTC.
+   * @param source — Источник медиапотока.
+   */
   send(sender: RTCRtpSender, source: Source) {
     sender.transform = new RTCRtpScriptTransform(this.worker, {
       source: slots[source],
@@ -33,12 +44,25 @@ export class MediaTransform {
     });
   }
 
+  /**
+   * Подключает проверку входящего потока.
+   *
+   * @param receiver — Получатель дорожки WebRTC.
+   */
   receive(receiver: RTCRtpReceiver) {
     receiver.transform = new RTCRtpScriptTransform(this.worker, {
       video: receiver.track.kind === "video",
     });
   }
 
+  /**
+   * Устанавливает ключевой материал и срок действия текущего состава.
+   *
+   * @param base — Исходный ключ медиасеанса.
+   * @param members — Число участников в текущем составе.
+   * @param self — Индекс локального устройства.
+   * @param expires — Время окончания действия.
+   */
   install(
     base: Uint8Array<ArrayBuffer>,
     members: number,
@@ -50,14 +74,21 @@ export class MediaTransform {
     ]);
   }
 
+  /**
+   * Продлевает срок действия подтверждённого состава.
+   *
+   * @param expires — Время окончания действия.
+   */
   refresh(expires: number) {
     this.worker.postMessage({ kind: "refresh", expires });
   }
 
+  /** Приостанавливает обработку до получения новых ключей. */
   suspend() {
     this.worker.postMessage({ kind: "suspend" });
   }
 
+  /** Завершает работу обработчика медиапотоков. */
   stop() {
     this.worker.terminate();
   }

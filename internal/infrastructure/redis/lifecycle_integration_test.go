@@ -28,6 +28,10 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
+// isolatedRedis открывает изолированное подключение к тестовому Redis.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func isolatedRedis(t *testing.T) (*goredis.Client, context.Context, string) {
 	t.Helper()
 	addr := os.Getenv("MEETSPACE_TEST_REDIS_ADDR")
@@ -44,6 +48,11 @@ func isolatedRedis(t *testing.T) (*goredis.Client, context.Context, string) {
 	return client, ctx, "audit:" + uuid.NewString()
 }
 
+// TestRealtimePresenceRepeatedJoinLeaveCleansIndexes проверяет удаление записей присутствия из
+// индексов при повторных входах и выходах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRealtimePresenceRepeatedJoinLeaveCleansIndexes(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	store := NewRealtimeStore(client, prefix)
@@ -79,6 +88,11 @@ func TestRealtimePresenceRepeatedJoinLeaveCleansIndexes(t *testing.T) {
 	}
 }
 
+// TestRealtimeSubscriptionCloseUnblocksReceiver проверяет разблокировку чтения
+// событий при закрытии подписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRealtimeSubscriptionCloseUnblocksReceiver(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	store := NewRealtimeStore(client, prefix)
@@ -103,6 +117,11 @@ func TestRealtimeSubscriptionCloseUnblocksReceiver(t *testing.T) {
 	}
 }
 
+// TestRealtimeTicketConsumedOnceConcurrently проверяет однократное использование билета
+// при одновременных запросах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRealtimeTicketConsumedOnceConcurrently(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	store := NewRealtimeStore(client, prefix)
@@ -132,6 +151,11 @@ func TestRealtimeTicketConsumedOnceConcurrently(t *testing.T) {
 	}
 }
 
+// TestUserPresenceKeepsOtherDeviceOnline проверяет сохранение сетевого статуса при отключении
+// одного из нескольких устройств.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserPresenceKeepsOtherDeviceOnline(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	presence := NewUserPresence(client, prefix, time.Minute)
@@ -157,6 +181,11 @@ func TestUserPresenceKeepsOtherDeviceOnline(t *testing.T) {
 	}
 }
 
+// TestUserPresenceKeepsLongestDeviceLease проверяет сохранение наибольшего срока
+// присутствия устройств пользователя.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserPresenceKeepsLongestDeviceLease(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	user := uuid.NewString()
@@ -189,6 +218,11 @@ func TestUserPresenceKeepsLongestDeviceLease(t *testing.T) {
 	}
 }
 
+// TestRoomLeaseDoesNotOutliveWorkerRegistration проверяет ограничение аренды комнаты
+// сроком регистрации обработчика.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRoomLeaseDoesNotOutliveWorkerRegistration(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	registry := NewMediaRegistry(client, prefix)
@@ -257,10 +291,24 @@ func TestRoomLeaseDoesNotOutliveWorkerRegistration(t *testing.T) {
 // Симулируем расхождение часов одной реплики, если она передаёт UNIX-время в Lua.
 type rateLimitClockSkew struct{ offset time.Duration }
 
+// DialHook передаёт подключение Redis исходному обработчику.
+//
+// @Parameters:
+//   - next: Следующий обработчик подключения.
 func (rateLimitClockSkew) DialHook(next goredis.DialHook) goredis.DialHook { return next }
+
+// ProcessPipelineHook передаёт пакет команд Redis без изменения.
+//
+// @Parameters:
+//   - next: Следующий обработчик пакета.
 func (rateLimitClockSkew) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredis.ProcessPipelineHook {
 	return next
 }
+
+// ProcessHook имитирует расхождение часов клиентов при вызове скрипта ограничения частоты.
+//
+// @Parameters:
+//   - next: Следующий обработчик команды Redis.
 func (h rateLimitClockSkew) ProcessHook(next goredis.ProcessHook) goredis.ProcessHook {
 	return func(ctx context.Context, cmd goredis.Cmder) error {
 		args := cmd.Args()
@@ -274,6 +322,11 @@ func (h rateLimitClockSkew) ProcessHook(next goredis.ProcessHook) goredis.Proces
 	}
 }
 
+// TestRateLimitSharesClockAcrossReplicas проверяет использование общих часов Redis для лимита
+// запросов на нескольких репликах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRateLimitSharesClockAcrossReplicas(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	fast := goredis.NewClient(client.Options())
@@ -307,6 +360,11 @@ func TestRateLimitSharesClockAcrossReplicas(t *testing.T) {
 	}
 }
 
+// TestRealtimeSubscriptionCancellationStopsIdleReceive проверяет прерывание ожидания
+// событий при отмене подписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRealtimeSubscriptionCancellationStopsIdleReceive(t *testing.T) {
 	client, setup, prefix := isolatedRedis(t)
 	store := NewRealtimeStore(client, prefix)
@@ -340,6 +398,10 @@ func TestRealtimeSubscriptionCancellationStopsIdleReceive(t *testing.T) {
 	}
 }
 
+// TestWorkerRegistryExpiresIdleIndex проверяет истечение индекса неактивных обработчиков.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerRegistryExpiresIdleIndex(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	registry := NewMediaRegistry(client, prefix)
@@ -405,6 +467,10 @@ type unacknowledgedSubscription struct {
 	pending chan net.Conn
 }
 
+// Write уведомляет тест о команде подписки перед записью данных в соединение.
+//
+// @Parameters:
+//   - p: Данные вызова Redis.
 func (c unacknowledgedSubscription) Write(p []byte) (int, error) {
 	if bytes.Contains(p, []byte("\r\nsubscribe\r\n")) {
 		select {
@@ -416,6 +482,10 @@ func (c unacknowledgedSubscription) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
+// TestSubscriptionSetupCancellation проверяет отмену подписки во время установления соединения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSubscriptionSetupCancellation(t *testing.T) {
 	original, _, prefix := isolatedRedis(t)
 	pending := make(chan net.Conn, 1)
@@ -473,6 +543,11 @@ func TestSubscriptionSetupCancellation(t *testing.T) {
 	}
 }
 
+// TestSubscriptionSurvivesSuccessfulSetup проверяет сохранение подписки после
+// успешного завершения настройки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSubscriptionSurvivesSuccessfulSetup(t *testing.T) {
 	client, ctx, prefix := isolatedRedis(t)
 	store := NewRealtimeStore(client, prefix)

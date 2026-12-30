@@ -4,13 +4,16 @@ import { WaitingRoomPanel } from "../WaitingRoomPanel";
 import { ChatPanel } from "../ChatPanel";
 import { Button } from "../ui";
 import type { ActiveConferenceViewProps } from "./types";
+import type { RaisedHands } from "../../hooks/conference/useRaisedHands";
 
 /**
  * Показывает чат и участников без размонтирования скрытых вкладок.
  * @args props — общие данные, команды и состояние интерфейса, созданные корневой страницей.
  * @return Представление раздела с прежними условиями доступа и монтирования панелей.
  */
-export function ConferenceRoomSidebar(props: ActiveConferenceViewProps) {
+export function ConferenceRoomSidebar(
+  props: ActiveConferenceViewProps & { hands: RaisedHands },
+) {
   const { id } = props;
   const { membership, participants, people, live, onlinePeople, owner } =
     props.data;
@@ -105,6 +108,7 @@ export function ConferenceRoomSidebar(props: ActiveConferenceViewProps) {
         hidden={stagePanel !== "participants"}
       >
         <ParticipantsPanel
+          hands={props.hands}
           participants={people}
           membership={membership}
           presence={live.state?.participants}

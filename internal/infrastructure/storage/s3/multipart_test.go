@@ -27,6 +27,10 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+// recordingStorageFixture подготавливает изолированное хранилище записей на тестовом сервере S3.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func recordingStorageFixture(t *testing.T) (*Client, context.Context) {
 	t.Helper()
 	endpoint := os.Getenv("MEETSPACE_TEST_S3_ADDR")
@@ -47,6 +51,10 @@ func recordingStorageFixture(t *testing.T) (*Client, context.Context) {
 	return storage, ctx
 }
 
+// TestRecordingMultipartCleanup проверяет очистку незавершённых составных загрузок записей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingMultipartCleanup(t *testing.T) {
 	storage, ctx := recordingStorageFixture(t)
 	bucket := storage.bucket
@@ -59,6 +67,12 @@ func TestRecordingMultipartCleanup(t *testing.T) {
 	failedKey := prefix + old + "/final.mp4"
 	currentKey := prefix + current + "/tracks.zip"
 	preservedKey := otherPrefix + old + "/final.mp4"
+
+	// upload загружает одну часть объекта в MinIO и оставляет загрузку незавершённой до очистки
+	// теста.
+	//
+	// @Parameters:
+	//   - key: Ключ загружаемого объекта.
 	upload := func(key string) {
 		t.Helper()
 		id, err := core.NewMultipartUpload(ctx, bucket, key, minio.PutObjectOptions{})
@@ -76,6 +90,11 @@ func TestRecordingMultipartCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
+	// uploads подсчитывает незавершённые загрузки на первой странице ответа MinIO.
+	//
+	// @Parameters:
+	//   - key: Префикс ключа для поиска загрузок.
 	uploads := func(key string) int {
 		t.Helper()
 		page, err := core.ListMultipartUploads(ctx, bucket, key, "", "", "", 1000)
@@ -102,6 +121,11 @@ func TestRecordingMultipartCleanup(t *testing.T) {
 	if gone, kept, unrelated := uploads(failedKey), uploads(currentKey), uploads(preservedKey); gone != 0 || kept != 1 || unrelated != 1 {
 		t.Errorf("recovery cleanup: superseded=%d current=%d unrelated=%d", gone, kept, unrelated)
 	}
+
+	// request выполняет GET-запрос и возвращает код HTTP и текст ответа.
+	//
+	// @Parameters:
+	//   - url: Адрес для получения объекта.
 	request := func(url string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -131,6 +155,11 @@ func TestRecordingMultipartCleanup(t *testing.T) {
 	}
 }
 
+// TestCancelledRecordingUploadAbortsMultipart проверяет прерывание составной загрузки
+// при отмене отправки записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCancelledRecordingUploadAbortsMultipart(t *testing.T) {
 	storage, ctx := recordingStorageFixture(t)
 	bucket := storage.bucket
@@ -231,6 +260,11 @@ func TestCancelledRecordingUploadAbortsMultipart(t *testing.T) {
 	}
 }
 
+// TestRecordingRollbackRemovesObjectVersions проверяет удаление версий объекта
+// при откате загрузки записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingRollbackRemovesObjectVersions(t *testing.T) {
 	storage, ctx := recordingStorageFixture(t)
 	if err := storage.minio.EnableVersioning(ctx, storage.bucket); err != nil {

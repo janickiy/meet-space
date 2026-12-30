@@ -23,7 +23,11 @@ import (
 	"time"
 )
 
-// Обёртка может завершиться раньше кодировщика, даже с кодом 0 и закрытыми каналами.
+// TestCancelStopsEncoderDescendant проверяет остановку дочернего кодировщика даже при успешном
+// завершении обёртки и закрытии каналов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCancelStopsEncoderDescendant(t *testing.T) {
 	for _, tc := range []struct {
 		name, wrapper, redirect string
@@ -76,6 +80,10 @@ func TestCancelStopsEncoderDescendant(t *testing.T) {
 	}
 }
 
+// encoderChildExited определяет, завершился ли дочерний процесс кодировщика.
+//
+// @Parameters:
+//   - pid: Идентификатор проверяемого процесса.
 func encoderChildExited(pid int) bool {
 	if syscall.Kill(pid, 0) == syscall.ESRCH {
 		return true

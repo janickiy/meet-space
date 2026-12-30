@@ -26,6 +26,10 @@ import (
 
 type auditDirectorySettings struct{}
 
+// LDAP возвращает включённую конфигурацию LDAP первой версии.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (auditDirectorySettings) LDAP(context.Context) (directory.Config, error) {
 	return directory.Config{Enabled: true, Revision: 1}, nil
 }
@@ -36,11 +40,21 @@ type auditDirectoryClient struct {
 	scans int
 }
 
+// Scan подсчитывает обходы каталога и возвращает подготовленную запись.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Настройки синхронизации LDAP.
 func (s *auditDirectoryClient) Scan(context.Context, directory.Config) ([]directory.Entry, error) {
 	s.scans++
 	return []directory.Entry{s.entry}, nil
 }
 
+// TestLDAPSyncReplaysCommittedResult проверяет повторную выдачу уже сохранённого
+// результата синхронизации LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSyncReplaysCommittedResult(t *testing.T) {
 	for _, scenario := range []struct {
 		name        string
@@ -97,6 +111,10 @@ func TestLDAPSyncReplaysCommittedResult(t *testing.T) {
 	}
 }
 
+// TestLDAPSnapshotAndResultAreAtomic проверяет атомарную запись снимка LDAP и результата задания.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSnapshotAndResultAreAtomic(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := t.Context()
@@ -130,7 +148,11 @@ func TestLDAPSnapshotAndResultAreAtomic(t *testing.T) {
 	}
 }
 
-// Параллельные ручные и периодические запросы создают одно задание с проверяемым состоянием и интервалом.
+// TestLDAPSyncQueueDeduplicationAndInterval проверяет объединение одновременных ручных и
+// периодических запросов синхронизации LDAP с учётом интервала запуска.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSyncQueueDeduplicationAndInterval(t *testing.T) {
 	db, _, ctx, actor, _ := settingsFixture(t)
 	if err := db.Exec(`UPDATE platform_settings SET values=jsonb_set(values,'{ldapEnabled}','true'::jsonb),revision=1`).Error; err != nil {
@@ -203,7 +225,11 @@ func TestLDAPSyncQueueDeduplicationAndInterval(t *testing.T) {
 	}
 }
 
-// Новый владелец аренды блокирует старый Begin/Complete и применение снимка; сбой сохраняет последний успешный результат времени.
+// TestLDAPSyncQueueLeaseAndRevision проверяет, что смена владельца аренды блокирует действия
+// прежнего обработчика, а при сбое сохраняется время последней успешной синхронизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSyncQueueLeaseAndRevision(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
@@ -263,7 +289,11 @@ func TestLDAPSyncQueueLeaseAndRevision(t *testing.T) {
 	}
 }
 
-// Истечение аренды в середине применения откатывает даже уже выполненные INSERT, а не только статистику задания.
+// TestLDAPSnapshotLeaseExpiresBeforeCommit проверяет полный откат применённых изменений при
+// истечении аренды до фиксации снимка LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPSnapshotLeaseExpiresBeforeCommit(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()

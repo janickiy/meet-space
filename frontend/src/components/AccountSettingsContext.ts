@@ -5,6 +5,7 @@ export const AccountSettingsContext = createContext<
   ((opener: HTMLElement) => void) | undefined
 >(undefined);
 
+/** Возвращает команды диалога настроек аккаунта. */
 export function useAccountSettings() {
   return useContext(AccountSettingsContext);
 }

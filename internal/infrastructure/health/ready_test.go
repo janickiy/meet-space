@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package health
 
 import (
@@ -9,6 +17,11 @@ import (
 	"testing"
 )
 
+// TestReadyReusesConnectionAfterReadingBody проверяет повторное использование соединения после
+// чтения ответа о готовности.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestReadyReusesConnectionAfterReadingBody(t *testing.T) {
 	var opened atomic.Int64
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -33,6 +46,11 @@ func TestReadyReusesConnectionAfterReadingBody(t *testing.T) {
 	}
 }
 
+// TestReadyStopsReadingOnCancellation проверяет прекращение чтения ответа о
+// готовности при отмене запроса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestReadyStopsReadingOnCancellation(t *testing.T) {
 	started := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

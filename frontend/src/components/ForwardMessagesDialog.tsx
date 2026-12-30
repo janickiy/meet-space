@@ -33,10 +33,20 @@ type Recipient =
   | { kind: "conversation"; item: PersonalConversation }
   | { kind: "user"; item: PersonalPeer };
 
+/**
+ * Строит устойчивый ключ получателя с учётом его типа.
+ *
+ * @param recipient — Получатель пересылаемых сообщений.
+ */
 function recipientKey(recipient: Recipient) {
   return `${recipient.kind}:${recipient.item.id}`;
 }
 
+/**
+ * Определяет отображаемое имя адресата.
+ *
+ * @param recipient — Получатель пересылаемых сообщений.
+ */
 function recipientName(recipient: Recipient) {
   if (recipient.kind === "user") return recipient.item.displayName;
   return recipient.item.type === "group"
@@ -44,6 +54,11 @@ function recipientName(recipient: Recipient) {
     : recipient.item.peer.displayName;
 }
 
+/**
+ * Выбирает аватар для адресата пересылки.
+ *
+ * @param recipient — Получатель пересылаемых сообщений.
+ */
 function RecipientAvatar({ recipient }: { recipient: Recipient }) {
   return recipient.kind === "conversation" ? (
     <ConversationAvatar conversation={recipient.item} />
@@ -52,7 +67,11 @@ function RecipientAvatar({ recipient }: { recipient: Recipient }) {
   );
 }
 
-/** A fresh context prevents a draft recipient from carrying over to another account or chat. */
+/**
+ * Изолирует выбор адресата пересылки при смене аккаунта или чата.
+ *
+ * @param props — Исходная переписка, выбранные сообщения и обработчики пересылки.
+ */
 export function ForwardMessagesDialog(props: ForwardMessagesDialogProps) {
   const { user } = useAuth();
   if (!user || user.guestConferenceId) return null;
@@ -65,6 +84,16 @@ export function ForwardMessagesDialog(props: ForwardMessagesDialogProps) {
   );
 }
 
+/**
+ * Управляет поиском получателя и подтверждением пересылки.
+ *
+ * @param sourceType — Тип исходной переписки.
+ * @param sourceId — Идентификатор исходного чата.
+ * @param messages — Сообщения выбранной переписки.
+ * @param onClose — Обработчик закрытия.
+ * @param onForwarded — Уведомление об успешной пересылке.
+ * @param actorId — Идентификатор инициатора операции.
+ */
 function ForwardMessagesForm({
   sourceType,
   sourceId,
@@ -125,13 +154,29 @@ function ForwardMessagesForm({
   const conversations = useInfiniteQuery({
     queryKey: ["forward-conversations", actorId, search],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает страницу доступных переписок.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.personalConversations(pageParam, signal, 20, { search }),
+    /**
+     * Возвращает курсор продолжения списка диалогов.
+     *
+     * @param last — Последняя полученная страница.
+     */
     getNextPageParam: (last) => last.nextCursor || undefined,
     retry: false,
   });
   const users = useQuery({
     queryKey: ["forward-users", actorId, search],
+    /**
+     * Ищет адресатов среди пользователей.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.searchPersonalUsers(search, signal),
     enabled: Array.from(search).length >= 2,
     retry: false,
@@ -156,12 +201,18 @@ function ForwardMessagesForm({
     conversations.isPending ||
     (searchingPeople && users.isPending);
 
+  /**
+   * Выбирает адресата пересылки.
+   *
+   * @param recipient — Получатель пересылаемых сообщений.
+   */
   function choose(recipient: Recipient) {
     if (controller.current) return;
     setSelected(recipient);
     setError(null);
   }
 
+  /** Передаёт сообщения выбранному адресату. */
   async function send() {
     if (!selected || invalid || controller.current) return;
     const recipient = selected;
@@ -214,6 +265,11 @@ function ForwardMessagesForm({
     }
   }
 
+  /**
+   * Выводит строку выбора адресата.
+   *
+   * @param recipient — Получатель пересылаемых сообщений.
+   */
   function recipientRow(recipient: Recipient) {
     const checked =
       !!selected && recipientKey(selected) === recipientKey(recipient);

@@ -59,16 +59,16 @@ type invitationDeliveryRepository interface {
 	CompleteInvitation(context.Context, jobs.Job, string, string) error
 }
 
-// deliverInvitation доставляет текущее задание по приглашению, используя настройки получателя и
-// данные об аренде.
+// deliverInvitation отправляет приглашение или восстанавливает результат предыдущей попытки
+// доставки.
 //
 // @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - job: Зарезервированное фоновое задание и токен его генерации или владельца.
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание с идентификатором приглашения и версией расписания.
+//   - recoverOnly: разрешено ли только восстановление результата без повторной отправки.
 //
 // @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
+//   - result1: nil в случае успеха или ошибка обработки приглашения.
 func (s *Service) deliverInvitation(ctx context.Context, job jobs.Job, recoverOnly bool) error {
 	repo, ok := s.repo.(invitationDeliveryRepository)
 	if !ok {
@@ -110,9 +110,12 @@ func (s *Service) deliverInvitation(ctx context.Context, job jobs.Job, recoverOn
 	return repo.CompleteInvitation(ctx, job, "sent", "")
 }
 
-// deliverInvitationReminder sends a scheduled follow-up to the original invitee.
-// ctx bounds delivery and job identifies the invitation and schedule version.
-// The job runner records completion and retries independently of the original invitation.
+// deliverInvitationReminder отправляет запланированное напоминание исходному получателю. Повторы и
+// завершение задания учитываются отдельно от приглашения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание с идентификатором приглашения и версией расписания.
 func (s *Service) deliverInvitationReminder(ctx context.Context, job jobs.Job) error {
 	repo, ok := s.repo.(invitationDeliveryRepository)
 	if !ok {
@@ -147,10 +150,16 @@ var invitationText = texttemplate.Must(texttemplate.New("meeting-invitation-v1")
 var invitationReminderHTML = template.Must(template.New("meeting-invitation-reminder-v1").Parse(`<h1>Напоминание о встрече</h1><p>Скоро состоится встреча «{{.Title}}», на которую вас пригласили.</p><p>Организатор: {{.Organizer}}</p>{{if .Scheduled}}<p>Начало встречи: {{.Scheduled}}</p>{{end}}<p><a href="{{.URL}}">Присоединиться к встрече</a></p><p>Сохраните ссылку, чтобы подключиться вовремя. Для подключения регистрация не требуется.</p>`))
 var invitationReminderText = texttemplate.Must(texttemplate.New("meeting-invitation-reminder-v1").Parse("Напоминание о встрече\nСкоро состоится встреча «{{.Title}}», на которую вас пригласили.\nОрганизатор: {{.Organizer}}\n{{if .Scheduled}}Начало встречи: {{.Scheduled}}\n{{end}}{{.URL}}\nСохраните ссылку, чтобы подключиться вовремя. Для подключения регистрация не требуется.\n"))
 
-// RenderInvitationReminderEmail renders escaped HTML and plain text for one invitee.
-// key is the retry-stable delivery ID, to is the original recipient, title and organizer
-// are public meeting details, scheduled is the UTC start time, and link is the trusted
-// guest-capable invitation URL. The returned message contains no other recipients.
+// RenderInvitationReminderEmail формирует для одного приглашённого экранированный HTML и текст
+// напоминания без списка других получателей.
+//
+// @Parameters:
+//   - key: идентификатор доставки, одинаковый для повторных попыток.
+//   - to: адрес исходного получателя приглашения.
+//   - title: название встречи.
+//   - organizer: отображаемое имя организатора встречи.
+//   - scheduled: время начала встречи в UTC, если она запланирована.
+//   - link: проверенная ссылка на встречу с возможностью гостевого входа.
 func RenderInvitationReminderEmail(key, to, title, organizer string, scheduled *time.Time, link string) (d.EmailMessage, error) {
 	return renderInvitationEmail(invitationReminderHTML, invitationReminderText, "Напоминание о встрече", key, to, title, organizer, scheduled, link)
 }
@@ -174,6 +183,19 @@ func RenderInvitationEmail(key, to, title, organizer string, scheduled *time.Tim
 	return renderInvitationEmail(invitationHTML, invitationText, "Приглашение на встречу", key, to, title, organizer, scheduled, link)
 }
 
+// renderInvitationEmail подставляет сведения о встрече в HTML- и текстовую версии письма одному
+// получателю.
+//
+// @Parameters:
+//   - htmlTemplate: шаблон HTML-версии письма.
+//   - textTemplate: шаблон текстовой версии письма.
+//   - subject: тема письма.
+//   - key: идентификатор доставки, одинаковый для повторных попыток.
+//   - to: адрес исходного получателя приглашения.
+//   - title: название встречи.
+//   - organizer: отображаемое имя организатора встречи.
+//   - scheduled: время начала встречи в UTC, если она запланирована.
+//   - link: проверенная ссылка на встречу с возможностью гостевого входа.
 func renderInvitationEmail(htmlTemplate *template.Template, textTemplate *texttemplate.Template, subject, key, to, title, organizer string, scheduled *time.Time, link string) (d.EmailMessage, error) {
 	data := struct{ Title, Organizer, Scheduled, URL string }{Title: title, Organizer: organizer, URL: link}
 	if scheduled != nil {

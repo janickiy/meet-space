@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -11,15 +19,22 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/chat"
 )
 
-// attachmentHeader builds signature-only fixtures; these are not complete documents.
-// prefix supplies the container marker and size is the required header length.
+// attachmentHeader создаёт тестовый заголовок с сигнатурой контейнера без
+// остального содержимого документа.
+//
+// @Parameters:
+//   - prefix: Маркер формата.
+//   - size: Требуемая длина заголовка в байтах.
 func attachmentHeader(prefix string, size int) []byte {
 	data := make([]byte, size)
 	copy(data, prefix)
 	return data
 }
 
-// TestDocumentAndArchiveContent validates new formats through the upload validator.
+// TestDocumentAndArchiveContent проверяет распознавание форматов документов и архивов при загрузке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDocumentAndArchiveContent(t *testing.T) {
 	var zipped bytes.Buffer
 	if err := zip.NewWriter(&zipped).Close(); err != nil {
@@ -107,7 +122,11 @@ func TestDocumentAndArchiveContent(t *testing.T) {
 	}
 }
 
-// TestStructuredAttachmentsRejectUnsafeInput protects bounded, inert processing.
+// TestStructuredAttachmentsRejectUnsafeInput проверяет отклонение небезопасного XML и исполняемого
+// или двоичного содержимого текстовых вложений.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestStructuredAttachmentsRejectUnsafeInput(t *testing.T) {
 	for _, data := range []string{
 		`<!DOCTYPE root [<!ENTITY x SYSTEM "file:///etc/passwd">]><root>&x;</root>`,
@@ -142,7 +161,11 @@ func TestStructuredAttachmentsRejectUnsafeInput(t *testing.T) {
 	}
 }
 
-// FuzzAttachmentContent checks that arbitrary upload bytes cannot panic validation.
+// FuzzAttachmentContent проверяет, что произвольные байты загрузки не вызывают
+// панику при проверке вложения.
+//
+// @Parameters:
+//   - f: Средства задания начальных примеров и запуска фаззинга.
 func FuzzAttachmentContent(f *testing.F) {
 	for _, seed := range []struct{ data, filename string }{{"<root/>", "document.xml"}, {"BZh9", "archive.bz2"}, {"{}", "document.json"}, {"MZ\x00", "document.one"}} {
 		f.Add([]byte(seed.data), seed.filename)
@@ -154,4 +177,33 @@ func FuzzAttachmentContent(f *testing.F) {
 		mediaType, _ := domain.AttachmentMIMEType(filename)
 		_ = validateContentLimit(data, domain.Attachment{Filename: filename, MimeType: mediaType, Size: int64(len(data))}, domain.MaxAttachmentBytes)
 	})
+}
+
+// TestEncryptedAttachmentSizeAndScope проверяет размер зашифрованного вложения с учётом тега и
+// ограничение области его использования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
+func TestEncryptedAttachmentSizeAndScope(t *testing.T) {
+	const limit = 1024
+	data := bytes.Repeat([]byte{0}, limit+domain.EncryptedAttachmentTagBytes)
+	a := domain.Attachment{
+		ConversationID: "conversation", Filename: "encrypted.bin",
+		MimeType: "application/octet-stream", Size: int64(len(data)),
+	}
+	if err := validateContentLimit(data, a, limit); err != nil {
+		t.Fatal("valid opaque size rejected", err)
+	}
+	if validateContentLimit(data[1:], a, limit) == nil || validateContentLimit(data, a, limit-1) == nil {
+		t.Fatal("mismatched or excessive ciphertext size accepted")
+	}
+	a.ConferenceID = "meeting"
+	a.ConversationID = ""
+	if validateContentLimit(data, a, limit) == nil {
+		t.Fatal("conference accepted an opaque attachment")
+	}
+	a.Filename, a.MimeType = "notes.txt", "text/plain"
+	if validateContentLimit(data, a, int64(len(data))) == nil {
+		t.Fatal("ordinary attachment did not undergo content validation")
+	}
 }

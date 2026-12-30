@@ -7,7 +7,7 @@ import {
 import { CalendarDays } from "lucide-react";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
-import { conferenceLink } from "../conferenceNavigation";
+import { conferenceLink } from "../navigation";
 import { chatTime } from "../chatPresentation";
 import {
   folderAccessDenied,
@@ -25,6 +25,11 @@ import { Button, ErrorNotice, Modal, StatusBadge } from "./ui";
 import { MessagingSkeleton } from "./MessagingSkeleton";
 import "./folders.css";
 
+/**
+ * Определяет подпись объекта папки.
+ *
+ * @param entry — Элемент личной папки.
+ */
 export function folderItemName(entry: FolderItem) {
   return entry.type === "conference"
     ? entry.item.title
@@ -32,14 +37,29 @@ export function folderItemName(entry: FolderItem) {
       ? entry.item.name
       : entry.item.peer.displayName;
 }
+/**
+ * Формирует ссылку на объект для операций с папкой.
+ *
+ * @param entry — Элемент личной папки.
+ */
 export function folderItemTarget(entry: FolderItem): FolderTarget {
   return { type: entry.type, id: entry.item.id };
 }
+/**
+ * Возвращает адрес страницы объекта папки.
+ *
+ * @param entry — Элемент личной папки.
+ */
 export function folderItemHref(entry: FolderItem) {
   return entry.type === "conversation"
     ? `/personal/${entry.item.id}`
     : conferenceLink(entry.item);
 }
+/**
+ * Выводит название и значок объекта папки.
+ *
+ * @param entry — Элемент личной папки.
+ */
 export function FolderItemLabel({ entry }: { entry: FolderItem }) {
   const { user } = useAuth();
   return (
@@ -98,6 +118,13 @@ export function FolderItemLabel({ entry }: { entry: FolderItem }) {
     </>
   );
 }
+/**
+ * Открывает выбор содержимого папки.
+ *
+ * @param folderId — Идентификатор папки.
+ * @param onClose — Обработчик закрытия.
+ * @param onUnavailable — Обработчик недоступности выбранной папки.
+ */
 export function FolderItemPicker({
   folderId,
   onClose,
@@ -117,6 +144,13 @@ export function FolderItemPicker({
     />
   );
 }
+/**
+ * Ищет объекты для папки и меняет их принадлежность.
+ *
+ * @param folderId — Идентификатор папки.
+ * @param onClose — Обработчик закрытия.
+ * @param onUnavailable — Обработчик недоступности выбранной папки.
+ */
 function FolderItemPickerContent({
   folderId,
   onClose,
@@ -141,8 +175,19 @@ function FolderItemPickerContent({
   const query = useInfiniteQuery({
     queryKey: ["folder-candidates", user?.id, folderId, { type, search }],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Запрашивает страницу доступных объектов.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.folderCandidates(folderId, { type, search }, pageParam, signal),
+    /**
+     * Возвращает курсор следующего набора объектов.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
     refetchInterval: visible ? 15000 : false,
@@ -152,6 +197,12 @@ function FolderItemPickerContent({
     if (unavailable) onUnavailable();
   }, [unavailable, onUnavailable]);
   const write = useMutation({
+    /**
+     * Меняет наличие объекта в папке.
+     *
+     * @param target — Объект, который связывают с папкой.
+     * @param present — Должен ли объект находиться в папке.
+     */
     mutationFn: ({
       target,
       present,
@@ -159,12 +210,25 @@ function FolderItemPickerContent({
       target: FolderTarget;
       present: boolean;
     }) => api.setFolderItem(folderId, target, present, request.signal()),
+    /**
+     * Обновляет список после изменения состава папки.
+     *
+     * @param item — Обновлённая сервером папка.
+     * @param target — Объект, который связывают с папкой.
+     * @param present — Должен ли объект находиться в папке.
+     */
     onSuccess: async ({ item }, { target, present }) => {
       if (!request.mounted.current || !user) return;
       updateFolder(client, user.id, item, target, present);
       updateFolderMapping(client, user.id, folderId, target, present);
       await invalidateFolders(client, user.id);
     },
+    /**
+     * Обрабатывает отказ в изменении состава папки.
+     *
+     * @param error — Ошибка операции.
+     * @param target — Объект, который связывают с папкой.
+     */
     onError: (error, { target }) => {
       if (!request.mounted.current || !user) return;
       if (error instanceof ApiError && error.status === 404) {
@@ -176,6 +240,7 @@ function FolderItemPickerContent({
         void query.refetch();
       }
     },
+    /** Завершает обновление состава папки. */
     onSettled: () => {
       gate.current = false;
       if (request.mounted.current) setPending(null);

@@ -3,9 +3,19 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { Brand, Button, ErrorNotice, Loading } from "./ui";
 
+/**
+ * Загружает политику авторизации при необходимости.
+ *
+ * @param enabled — Включено ли действие.
+ */
 export function useAuthPolicy(enabled = true) {
   const query = useQuery({
     queryKey: ["auth-providers"],
+    /**
+     * Запрашивает разрешённые способы авторизации.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.authProviders(signal),
     enabled,
     staleTime: 0,
@@ -22,6 +32,11 @@ export function useAuthPolicy(enabled = true) {
   };
 }
 
+/**
+ * Показывает состояние загрузки правил входа.
+ *
+ * @param policy — Состояние загрузки правил авторизации.
+ */
 export function AuthPolicyStatus({
   policy,
 }: {
@@ -39,6 +54,11 @@ export function AuthPolicyStatus({
   );
 }
 
+/**
+ * Выводит страницу ожидания или ошибки политики входа.
+ *
+ * @param policy — Состояние загрузки правил авторизации.
+ */
 export function AuthPolicyPage({
   policy,
 }: {

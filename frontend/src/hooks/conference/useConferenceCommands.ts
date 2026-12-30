@@ -19,11 +19,17 @@ export function useConferenceCommands(
 ) {
   const client = useQueryClient();
   const mutation = useMutation({
+    /**
+     * Запрашивает изменение состояния встречи.
+     *
+     * @param action — Запрошенное действие.
+     */
     mutationFn: async (action: ConferenceCommand) => {
       if (action === "join" || action === "leave")
         await api.membership(id, action);
       else await api.transition(id, action);
     },
+    /** Обновляет данные встречи после команды. */
     onSettled: () => {
       for (const key of [
         "conference",
@@ -37,6 +43,12 @@ export function useConferenceCommands(
     onSuccess: onTransitionSuccess,
   });
   const moderation = useMutation({
+    /**
+     * Передаёт команду модерации участника.
+     *
+     * @param participantId — Идентификатор участника конференции.
+     * @param action — Запрошенное действие.
+     */
     mutationFn: ({
       participantId,
       action,
@@ -44,13 +56,24 @@ export function useConferenceCommands(
       participantId: string;
       action: ModerationAction;
     }) => api.moderate(id, participantId, action),
+    /** Завершает обработку команды модерации. */
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ["participants"] });
       void client.invalidateQueries({ queryKey: ["membership"] });
     },
   });
   const stopRecording = useMutation({
+    /**
+     * Останавливает выбранную запись.
+     *
+     * @param recordingId — Идентификатор записи конференции.
+     */
     mutationFn: (recordingId: string) => api.stopRecording(id, recordingId),
+    /**
+     * Применяет ответ об остановке записи.
+     *
+     * @param response — Ответ сервера.
+     */
     onSuccess: (response) => {
       client.setQueryData<Items<ConferenceRecording>>(
         ["recordings", id],
@@ -63,6 +86,7 @@ export function useConferenceCommands(
           },
       );
     },
+    /** Завершает обработку остановки записи. */
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ["recordings", id] });
     },

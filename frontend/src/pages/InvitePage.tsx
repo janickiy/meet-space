@@ -10,6 +10,11 @@ export function InvitePage() {
   const valid = /^[A-Za-z0-9_-]{32}$/.test(code);
   const query = useQuery({
     queryKey: ["public-invite", code],
+    /**
+     * Загружает сведения о встрече по приглашению.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.invite(code, signal),
     enabled: valid,
     retry: false,

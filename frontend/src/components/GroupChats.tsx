@@ -35,7 +35,7 @@ import type {
   PersonalPeer,
 } from "../types";
 import { initials } from "../utils";
-import { personalInfoLink } from "../personalInfoNavigation";
+import { personalInfoLink } from "../navigation";
 import { Button, ErrorNotice, Modal } from "./ui";
 import { ItemActions } from "./ItemActions";
 import { MessagingSkeleton } from "./MessagingSkeleton";
@@ -43,6 +43,12 @@ import { AvatarPicker } from "./AvatarPicker";
 import { UserAvatar } from "./UserAvatar";
 import "./group-chats.css";
 
+/**
+ * Показывает аватар группы или собеседника.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param large — Использовать увеличенный аватар.
+ */
 export function ConversationAvatar({
   conversation,
   large = false,
@@ -92,6 +98,15 @@ export function ConversationAvatar({
   );
 }
 
+/**
+ * Управляет выбором и подготовкой фотографии группы.
+ *
+ * @param group — Групповая переписка.
+ * @param file — Исходный файл фотографии.
+ * @param onChange — Обработчик изменения значения.
+ * @param disabled — Заблокировано ли действие.
+ * @param onPreparing — Обработчик начала и окончания подготовки аватара.
+ */
 function AvatarFileField({
   group,
   file,
@@ -123,6 +138,15 @@ function AvatarFileField({
   );
 }
 
+/**
+ * Позволяет выбрать участников с учётом ограничений группы.
+ *
+ * @param selected — Текущий выбор.
+ * @param onChange — Обработчик изменения значения.
+ * @param excluded — Идентификаторы недоступных для выбора пользователей.
+ * @param disabled — Заблокировано ли действие.
+ * @param max — Максимальное количество участников в выборе.
+ */
 function GroupUserPicker({
   selected,
   onChange,
@@ -146,6 +170,11 @@ function GroupUserPicker({
   }, [text]);
   const query = useQuery({
     queryKey: ["group-user-search", user?.id, search],
+    /**
+     * Ищет пользователей по введённой строке.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.searchPersonalUsers(search, signal),
     enabled: Array.from(search).length >= 2 && !disabled,
     retry: false,
@@ -229,6 +258,12 @@ function GroupUserPicker({
   );
 }
 
+/**
+ * Обновляет кэш группы и её участников.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param id — Идентификатор группового чата.
+ */
 function invalidateGroup(
   client: ReturnType<typeof useQueryClient>,
   id: string,
@@ -247,6 +282,11 @@ function invalidateGroup(
     });
 }
 
+/**
+ * Открывает форму создания групповой переписки.
+ *
+ * @param onClose — Обработчик закрытия.
+ */
 export function GroupCreateModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const client = useQueryClient();
@@ -272,6 +312,11 @@ export function GroupCreateModal({ onClose }: { onClose: () => void }) {
       controller.current?.abort();
     };
   }, []);
+  /**
+   * Завершает создание и переходит к новой группе.
+   *
+   * @param group — Групповая переписка.
+   */
   const finish = (group: GroupConversation) => {
     client.setQueryData(["personal-detail", group.id, user?.id], {
       status: "success",
@@ -282,6 +327,7 @@ export function GroupCreateModal({ onClose }: { onClose: () => void }) {
     navigate(`/personal/${group.id}`);
   };
   const create = useMutation({
+    /** Создаёт группу по введённым данным. */
     mutationFn: async () => {
       controller.current = new AbortController();
       let group = saved.current;
@@ -310,9 +356,15 @@ export function GroupCreateModal({ onClose }: { onClose: () => void }) {
         ).item;
       return group;
     },
+    /**
+     * Обрабатывает созданную группу.
+     *
+     * @param group — Групповая переписка.
+     */
     onSuccess: (group) => {
       if (mounted.current) finish(group);
     },
+    /** Завершает отправку формы создания. */
     onSettled: () => {
       submitting.current = false;
     },
@@ -426,6 +478,17 @@ export type GroupView =
   "info" | "members" | "add" | "edit" | "leave" | "transfer" | "delete";
 const roles = { owner: "Владелец", admin: "Администратор", member: "Участник" };
 
+/**
+ * Показывает сведения о группе и действия с её участниками.
+ *
+ * @param group — Групповая переписка.
+ * @param initialView — Раздел для открытия при первом показе.
+ * @param onClose — Обработчик закрытия.
+ * @param returnFocus — Элемент для возврата фокуса после закрытия.
+ * @param embedded — Показывать содержимое внутри родительского экрана.
+ * @param onMemberProfile — Переход в профиль участника.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function GroupInfoModal({
   group,
   initialView = "info",
@@ -462,6 +525,11 @@ export function GroupInfoModal({
   useEffect(() => () => controller.current?.abort(), []);
   const detail = useQuery({
     queryKey: ["personal-detail", group.id, user?.id],
+    /**
+     * Загружает актуальные сведения о группе.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.personalConversation(group.id, signal),
     initialData: { status: "success", item: group },
   });
@@ -472,6 +540,7 @@ export function GroupInfoModal({
     () => document.visibilityState !== "hidden",
   );
   useEffect(() => {
+    /** Учитывает видимость вкладки при обновлении состава. */
     const onVisibility = () => {
       const visible = document.visibilityState !== "hidden";
       setVisible(visible);
@@ -486,6 +555,11 @@ export function GroupInfoModal({
   }, [client, group.id, user?.id]);
   const members = useQuery({
     queryKey: ["group-members", group.id, user?.id],
+    /**
+     * Загружает состав группы.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.groupMembers(group.id, signal),
     enabled: visible,
     retry: false,
@@ -510,15 +584,28 @@ export function GroupInfoModal({
   const presenceKnown =
     visible && connected && !members.isPaused && !members.isError;
   const mutation = useMutation({
+    /**
+     * Выполняет выбранную операцию управления группой.
+     *
+     * @param operation — Операция для выполнения.
+     */
     mutationFn: async (operation: () => Promise<unknown>) => operation(),
+    /** Обновляет данные группы после изменения. */
     onSuccess: () => {
       invalidateGroup(client, group.id);
       setRemoveTarget(undefined);
     },
+    /** Завершает выполнение операции с группой. */
     onSettled: () => {
       submitting.current = false;
     },
   });
+  /**
+   * Запускает операцию и выбирает следующий экран.
+   *
+   * @param operation — Операция для выполнения.
+   * @param next — Раздел для перехода после успешной операции.
+   */
   const run = (operation: () => Promise<unknown>, next?: GroupView) => {
     if (submitting.current) return;
     submitting.current = true;
@@ -528,6 +615,11 @@ export function GroupInfoModal({
       return result;
     });
   };
+  /**
+   * Запрашивает выход из группы или её удаление.
+   *
+   * @param deleting — Удалить группу вместо выхода из неё.
+   */
   const exit = async (deleting: boolean) => {
     if (deleting) await api.deleteGroup(group.id);
     else await api.leaveGroup(group.id);
@@ -544,6 +636,11 @@ export function GroupInfoModal({
     transfer: "Передать владение",
     delete: "Удалить группу",
   };
+  /**
+   * Переключает раздел сведений о группе.
+   *
+   * @param next — Выбранный раздел группы.
+   */
   const openView = (next: GroupView) => {
     actionTrigger.current =
       document.activeElement instanceof HTMLElement
@@ -609,6 +706,11 @@ export function GroupInfoModal({
       )}
     </>
   );
+  /**
+   * Выводит список участников с доступными действиями.
+   *
+   * @param memberView — Режим отображения списка участников.
+   */
   const renderMembers = (memberView: "info" | "members" | "transfer") => (
     <>
       <div className="group-members-heading">
@@ -713,6 +815,7 @@ export function GroupInfoModal({
                                 : "Назначить администратором",
                             icon: <ShieldCheck size={18} />,
                             disabled: mutation.isPending,
+                            /** Изменяет роль выбранного участника. */
                             run: () =>
                               run(() =>
                                 api.setGroupRole(
@@ -729,6 +832,7 @@ export function GroupInfoModal({
                       icon: <Trash2 size={18} />,
                       danger: true,
                       disabled: mutation.isPending,
+                      /** Запрашивает подтверждение исключения участника. */
                       run: () => setRemoveTarget(person),
                     },
                   ]}
@@ -812,6 +916,7 @@ export function GroupInfoModal({
             {
               label: "Передать владение",
               icon: <ShieldCheck size={18} />,
+              /** Открывает выбор нового владельца. */
               run: () => openView("transfer"),
             },
             {
@@ -819,6 +924,7 @@ export function GroupInfoModal({
               icon: <Trash2 size={18} />,
               danger: true,
               separatorBefore: true,
+              /** Открывает подтверждение удаления группы. */
               run: () => openView("delete"),
             },
           ]}

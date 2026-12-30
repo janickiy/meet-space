@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -24,6 +32,12 @@ type recordingLibraryService struct {
 	calls int
 }
 
+// Library запоминает пользователя и фильтры запроса библиотеки и возвращает пустую страницу.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - actor: Идентификатор пользователя.
+//   - q: Фильтры и параметры страницы записей.
 func (s *recordingLibraryService) Library(_ context.Context, actor string, q records.LibraryQuery) (records.LibraryPage, error) {
 	s.actor, s.query = actor, q
 	s.calls++
@@ -32,6 +46,10 @@ func (s *recordingLibraryService) Library(_ context.Context, actor string, q rec
 
 type recordingLibraryTokens struct{}
 
+// Verify принимает только действующий тестовый токен библиотеки записей.
+//
+// @Parameters:
+//   - token: Строка токена доступа.
 func (recordingLibraryTokens) Verify(token string) (string, error) {
 	if token == "synthetic-valid" {
 		return "account", nil
@@ -39,6 +57,10 @@ func (recordingLibraryTokens) Verify(token string) (string, error) {
 	return "", errors.New("invalid")
 }
 
+// VerifySession имитирует пользовательскую или гостевую сессию при запросе записей.
+//
+// @Parameters:
+//   - token: Токен проверяемой сессии.
 func (recordingLibraryTokens) VerifySession(token string) (string, string, time.Time, error) {
 	if token == "synthetic-valid" {
 		return "account", "", time.Now().Add(time.Hour), nil
@@ -49,11 +71,22 @@ func (recordingLibraryTokens) VerifySession(token string) (string, string, time.
 	return "", "", time.Time{}, errors.New("invalid")
 }
 
+// TestRecordingLibraryRouteIsAuthenticatedAndHasExplicitEndCursor проверяет авторизацию библиотеки
+// записей и явный признак конца списка.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingLibraryRouteIsAuthenticatedAndHasExplicitEndCursor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &recordingLibraryService{}
 	r := gin.New()
 	RegisterConferenceRecordingRoutes(r, recordingsapp.NewHandler(s), httpmiddleware.Authenticate(recordingLibraryTokens{}))
+
+	// request выполняет GET-запрос к библиотеке записей.
+	//
+	// @Parameters:
+	//   - path: Путь запроса.
+	//   - authorized: Нужно ли добавить заголовок Authorization.
 	request := func(path string, authorized bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		if authorized {
@@ -105,23 +138,49 @@ type playableConferenceRecordingsService struct {
 	query             records.PlayablePageQuery
 }
 
+// List моделирует прежний список записей с одной незавершённой записью.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Лимит записей.
+//   - arg5: Смещение страницы.
 func (s *playableConferenceRecordingsService) List(_ context.Context, _, _ string, _, _ int) ([]records.RecordCard, error) {
 	s.legacyCalls++
 	return []records.RecordCard{{Record: records.Record{Status: records.StatusRecording}}}, nil
 }
 
+// ListPlayable фиксирует параметры запроса воспроизводимых записей и возвращает пустую
+// страницу с общим числом записей.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - actor: Идентификатор пользователя.
+//   - conference: Идентификатор конференции.
+//   - query: Параметры страницы записей.
 func (s *playableConferenceRecordingsService) ListPlayable(_ context.Context, actor, conference string, query records.PlayablePageQuery) ([]records.RecordCard, int64, error) {
 	s.actor, s.conference, s.query = actor, conference, query
 	s.playableCalls++
 	return []records.RecordCard{}, 11, nil
 }
 
+// TestPlayableConferenceRecordingsRouteUsesOptInAndReturnsPageTotal проверяет явный выбор режима
+// воспроизводимых записей и выдачу общего числа элементов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPlayableConferenceRecordingsRouteUsesOptInAndReturnsPageTotal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &playableConferenceRecordingsService{}
 	r := gin.New()
 	RegisterConferenceRecordingRoutes(r, recordingsapp.NewHandler(s), httpmiddleware.Authenticate(recordingLibraryTokens{}))
 	conferenceID := uuid.NewString()
+
+	// request запрашивает записи тестовой конференции от имени авторизованного пользователя.
+	//
+	// @Parameters:
+	//   - suffix: Часть адреса после /recordings, включая параметры запроса.
 	request := func(suffix string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/conferences/"+conferenceID+"/recordings"+suffix, nil)
 		req.Header.Set("Authorization", "Bearer synthetic-valid")

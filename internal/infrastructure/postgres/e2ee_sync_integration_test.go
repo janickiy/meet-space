@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -14,6 +22,14 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/personal"
 )
 
+// signedSync подписывает запись синхронизации ключом, выбранным по виду данных.
+//
+// @Parameters:
+//   - d: Тестовое устройство отправителя.
+//   - kind: Вид синхронизируемых данных.
+//   - id: Идентификатор записи.
+//   - revision: Версия записи.
+//   - payload: Содержимое записи.
 func signedSync(d testEncryptionDevice, kind personal.SyncKind, id string, revision int64, payload string) personal.SyncWrite {
 	key := d.root
 	if kind == personal.SyncPair || kind == personal.SyncTransfer {
@@ -27,6 +43,11 @@ func signedSync(d testEncryptionDevice, kind personal.SyncKind, id string, revis
 	}
 }
 
+// TestAuditE2EESyncPair проверяет подпись и однократное получение данных
+// привязки устройства владельцем.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EESyncPair(t *testing.T) {
 	db := auditDatabase(t)
 	repo, ctx := NewPersonalRepository(db), context.Background()
@@ -102,6 +123,11 @@ func TestAuditE2EESyncPair(t *testing.T) {
 	}
 }
 
+// TestAuditE2EESyncBackup проверяет подпись резервной копии и изоляцию
+// архивов разных пользователей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EESyncBackup(t *testing.T) {
 	db := auditDatabase(t)
 	repo, ctx := NewPersonalRepository(db), context.Background()
@@ -174,6 +200,11 @@ func TestAuditE2EESyncBackup(t *testing.T) {
 	}
 }
 
+// TestAuditE2EESyncQuotasAndErasure проверяет квоты синхронизации, запрет перезаписи
+// фрагментов и очистку данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EESyncQuotasAndErasure(t *testing.T) {
 	db := auditDatabase(t)
 	repo, ctx := NewPersonalRepository(db), context.Background()
@@ -231,6 +262,11 @@ func TestAuditE2EESyncQuotasAndErasure(t *testing.T) {
 	}
 }
 
+// TestAuditE2EESyncTransfer проверяет приватность, получение и удаление передаваемой
+// между устройствами истории.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EESyncTransfer(t *testing.T) {
 	db := auditDatabase(t)
 	repo, ctx := NewPersonalRepository(db), context.Background()
@@ -241,6 +277,8 @@ func TestAuditE2EESyncTransfer(t *testing.T) {
 	if kind.RecordLimit() != 128 || personal.MaxSyncTransferTotal != 64<<20 {
 		t.Fatal("incorrect transfer quota")
 	}
+
+	// put сохраняет подписанную копию зашифрованной истории и возвращает её идентификатор.
 	put := func() string {
 		t.Helper()
 		id := uuid.NewString()
@@ -249,6 +287,12 @@ func TestAuditE2EESyncTransfer(t *testing.T) {
 		}
 		return id
 	}
+
+	// checkErased проверяет, что после удаления истории в базе осталась запись без данных и
+	// подписи.
+	//
+	// @Parameters:
+	//   - id: Идентификатор удалённой копии.
 	checkErased := func(id string) {
 		t.Helper()
 		var erased bool
@@ -308,6 +352,10 @@ func TestAuditE2EESyncTransfer(t *testing.T) {
 	checkErased(revoked)
 }
 
+// TestAuditE2EESyncTransferQuota проверяет отдельные ограничения числа и объёма переносов истории.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EESyncTransferQuota(t *testing.T) {
 	db := auditDatabase(t)
 	repo, ctx := NewPersonalRepository(db), context.Background()
@@ -321,6 +369,12 @@ func TestAuditE2EESyncTransferQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.NewString()
+
+	// put сохраняет подписанные данные синхронизации и возвращает ошибку репозитория.
+	//
+	// @Parameters:
+	//   - kind: Вид данных синхронизации.
+	//   - content: Содержимое тестового пакета.
 	put := func(kind personal.SyncKind, content string) error {
 		return repo.PutEncryptionSync(ctx, owner, kind, id, signedSync(d, kind, id, 1, content))
 	}

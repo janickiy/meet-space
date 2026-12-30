@@ -179,6 +179,10 @@ var filePattern = regexp.MustCompile(`^[a-f0-9]{64}\.bin$`)
 var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // openBackupFile привязывает проверку типа и размера к открытому файлу внутри каталога.
+//
+// @Parameters:
+//   - root: открытый корневой каталог резервной копии.
+//   - name: относительный путь к файлу резервной копии.
 func openBackupFile(root *os.Root, name string) (*os.File, os.FileInfo, error) {
 	before, err := root.Lstat(name)
 	if err != nil || !before.Mode().IsRegular() {
@@ -196,7 +200,11 @@ func openBackupFile(root *os.Root, name string) (*os.File, os.FileInfo, error) {
 	return file, info, nil
 }
 
-// Для загрузки используем тот же дескриптор, по которому проверили контрольную сумму.
+// openVerified открывает проверенную резервную копию для загрузки через тот же дескриптор, по
+// которому вычислена контрольная сумма.
+//
+// @Parameters:
+//   - root: открытый корневой каталог резервной копии.
 func (entry object) openVerified(root *os.Root) (*os.File, error) {
 	file, info, err := openBackupFile(root, entry.File)
 	if err != nil {

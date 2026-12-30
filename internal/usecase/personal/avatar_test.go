@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package personal
 
 import (
@@ -18,10 +26,25 @@ type avatarRepository struct {
 	pending Asset
 }
 
+// BeginAvatar запоминает метаданные загружаемого аватара группы.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор группы.
+//   - a: Данные нового аватара.
 func (r *avatarRepository) BeginAvatar(_ context.Context, _, _ string, a Asset) error {
 	r.pending = a
 	return nil
 }
+
+// ActivateAvatar возвращает группу с активированной версией аватара.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - conversation: Идентификатор группы.
+//   - version: Версия аватара.
 func (r *avatarRepository) ActivateAvatar(_ context.Context, _, conversation, version string) (personal.Conversation, error) {
 	return personal.Conversation{ID: conversation, Type: "group", AvatarVersion: &version}, nil
 }
@@ -32,7 +55,21 @@ type avatarStorage struct {
 	typ, checksum string
 }
 
+// CheckAttachmentPrivacy имитирует успешную проверку приватности хранилища аватаров.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (s *avatarStorage) CheckAttachmentPrivacy(context.Context) error { return nil }
+
+// PutPersonalAvatar сохраняет байты аватара, тип содержимого и контрольную сумму для сверки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ объекта.
+//   - r: Поток данных аватара.
+//   - arg4: Заявленный размер в байтах.
+//   - typ: Тип содержимого.
+//   - sum: Контрольная сумма.
 func (s *avatarStorage) PutPersonalAvatar(_ context.Context, _ string, r io.Reader, _ int64, typ, sum string) error {
 	var err error
 	s.data, err = io.ReadAll(r)
@@ -41,7 +78,11 @@ func (s *avatarStorage) PutPersonalAvatar(_ context.Context, _ string, r io.Read
 	return err
 }
 
-// TestGroupAvatarUpload keeps metadata, content type and storage checksum aligned.
+// TestGroupAvatarUpload проверяет совпадение метаданных, типа содержимого и контрольной суммы
+// загруженного аватара группы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestGroupAvatarUpload(t *testing.T) {
 	repo := &avatarRepository{}
 	storage := &avatarStorage{}

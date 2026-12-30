@@ -123,6 +123,7 @@
   padding: 20px 0;
 }
 .conference-stage-main {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -322,9 +323,8 @@
   gap: 8px;
   flex-shrink: 0;
 }
-/* Уровень реального звука управляет рамкой и заполнением микрофона.
- * Рамка не меняет геометрию плитки; циклического мигания по таймеру нет. */
-.conference-room-page .media-tile::after {
+/* Рамка говорящего не зависит от громкости и не меняет размер плитки. */
+.conference-room-page .media-tile-speaking::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -332,8 +332,6 @@
   border-radius: inherit;
   pointer-events: none;
   z-index: 3;
-  opacity: var(--audio-level, 0);
-  transition: opacity 50ms linear;
 }
 .media-tile-microphone {
   position: relative;
@@ -366,8 +364,27 @@
   /* Контур остаётся читаемым над зелёной заливкой и тёмным фоном. */
   filter: drop-shadow(0 0 1px #161b24);
 }
+.conference-room-page .media-tile-microphone {
+  color: var(--room-muted);
+  transition: none;
+}
+.conference-room-page .media-tile-microphone::before {
+  content: none;
+}
+.conference-room-page .media-microphone-speaking > svg {
+  color: var(--room-speaking-accent);
+}
+@keyframes conference-mic-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .conference-room-page .media-microphone-speaking > svg {
+    animation: conference-mic-pulse 1.1s ease-in-out infinite;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .conference-room-page .media-tile::after,
   .media-tile-microphone::before,
   .media-tile-microphone {
     transition: none;
@@ -403,7 +420,7 @@
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   gap: 8px;
   padding: 6px;
@@ -431,6 +448,10 @@
   border-radius: 10px;
   box-shadow: none;
 }
+.conference-control-bar > .button > svg,
+.conference-control-bar .media-control-microphone {
+  height: 20px;
+}
 .conference-room-page .button-secondary,
 .conference-room-page .button-outline {
   background: var(--room-surface);
@@ -448,8 +469,77 @@
   border-color: #c499d6;
   background: #503a5b;
 }
+.conference-control-bar > .room-hand-control {
+  min-width: calc(116px * var(--text-scale));
+}
+.conference-room-page
+  .conference-control-bar
+  > .room-hand-control[aria-pressed="true"] {
+  border-color: #f3c269;
+  background: #554023;
+  color: #ffda92;
+}
+.room-participants-control {
+  position: relative;
+}
+.room-hand-count,
+.media-tile-hand {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: #ffda92;
+  color: #41290d;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 20px;
+  line-height: 1;
+}
+.room-hand-count {
+  top: -5px;
+  right: -4px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.media-tile-hand {
+  top: 10px;
+  right: 10px;
+  padding: 6px 10px;
+  font-size: calc(14px * var(--text-scale));
+  box-shadow: 0 1px 5px #0003;
+}
+.room-hand-notice:not(:empty) {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(90%, 380px);
+  padding: 10px 16px;
+  background: #241d2bf5;
+  color: var(--room-text);
+  border: 1px solid var(--room-border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-float);
+  font-size: calc(14px * var(--text-scale));
+  pointer-events: none;
+}
+.room-hand-notice svg {
+  flex-shrink: 0;
+  color: #ffda92;
+}
+.room-hand-notice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .conference-room-page .conference-control-bar > .button-danger {
-  margin-left: 0;
+  margin-left: 12px;
   background: #ba2639;
   border-color: #ba2639;
   color: #fff;
@@ -759,6 +849,34 @@
   padding: 0;
   margin: 16px 0 0;
 }
+.room-hand-summary,
+.room-raised-hand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: calc(13px * var(--text-scale));
+}
+.room-raised-hand > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 14px;
+  background: #ffebc5;
+  color: #684209;
+  font-weight: 600;
+}
+.conference-stage-rail :is(.room-hand-summary, .room-raised-hand) > .button {
+  padding: 6px 9px;
+  min-height: 34px;
+  font-size: calc(12px * var(--text-scale));
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--line);
+}
 .room-participant-row {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
@@ -878,6 +996,13 @@
   }
 }
 @media (max-width: 900px) {
+  .conference-control-bar > .button {
+    padding-inline: 5px;
+    min-width: 70px;
+  }
+  .conference-control-bar > .room-hand-control {
+    min-width: calc(102px * var(--text-scale));
+  }
   .conference-stage {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1073,6 +1198,14 @@
     width: 360px;
   }
 }
+@media (min-width: 768px) and (max-width: 1080px) {
+  .conference-control-bar > .button-primary,
+  .conference-control-bar > .button-primary + .button {
+    max-width: 16vw;
+    font-size: calc(11px * var(--text-scale));
+    padding: 4px;
+  }
+}
 @media (max-width: 767px) {
   .conference-room-page {
     padding: env(safe-area-inset-top) 12px 0;
@@ -1126,7 +1259,10 @@
     /* При увеличении текста кнопки переходят в новые строки, не сжимая подписи. */
     grid-template-columns: repeat(
       auto-fit,
-      minmax(min(100%, max(64px, calc(64px * var(--text-scale)))), 1fr)
+      minmax(
+        min(100%, max(64px, calc(64px * var(--text-scale)), 25% - 5px)),
+        1fr
+      )
     );
     gap: 6px;
   }
@@ -1137,8 +1273,39 @@
     padding: 7px 2px;
     font-size: calc(12px * var(--text-scale));
   }
-  .conference-control-bar > .button-primary {
+  /* До подключения в первой строке два способа входа и настройки,
+     во второй те же четыре действия, что и во время разговора. */
+  .conference-room-page .conference-control-bar:has(> .button-primary) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .conference-control-bar:has(> .button-primary) > .button {
     grid-column: span 2;
+  }
+  .conference-control-bar:has(> .button-primary) > .button:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .conference-room-page .conference-control-bar > .room-leave-control {
+    margin-left: 6px;
+    width: auto;
+  }
+  .room-hand-count svg {
+    display: none;
+  }
+  .room-hand-count {
+    min-width: 20px;
+    min-height: 20px;
+  }
+  .room-hand-notice:not(:empty) {
+    left: 10px;
+    transform: none;
+    max-width: calc(100% - 88px);
+    padding: 8px 10px;
+    font-size: calc(12px * var(--text-scale));
+  }
+}
+@media (max-width: 355px) {
+  .conference-room-page .conference-control-bar > .button {
+    font-size: calc(10px * var(--text-scale));
   }
 }
 .media-encryption-status {

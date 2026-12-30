@@ -4,16 +4,34 @@ import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import type { FolderPage, FolderTarget, PersonalFolder } from "./types";
 
+/**
+ * Загружает личные папки пользователя.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function usePersonalFolders(userId: string | undefined) {
   return useQuery({
     queryKey: ["folders", userId],
+    /**
+     * Получает список папок с поддержкой отмены.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.folders(undefined, signal),
     enabled: !!userId,
     refetchInterval: 15000,
   });
 }
 
-/** Обновляет количество, сохраняя состояние флажков для всех остальных целей. */
+/**
+ * Обновляет количество, сохраняя состояние флажков для всех остальных целей.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param folder — Данные выбранной папки.
+ * @param target — Объект, который связывают с папкой.
+ * @param present — Должен ли объект находиться в папке.
+ */
 export function updateFolder(
   client: QueryClient,
   userId: string,
@@ -43,6 +61,12 @@ export function updateFolder(
   });
 }
 
+/**
+ * Помечает данные папок пользователя для обновления.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ */
 export function invalidateFolders(client: QueryClient, userId: string) {
   return Promise.all(
     ["folders", "folder", "folder-items", "folder-candidates"].map((key) =>
@@ -50,7 +74,15 @@ export function invalidateFolders(client: QueryClient, userId: string) {
     ),
   );
 }
-/** Подтверждённая запись остаётся видимой, даже если последующее обновление происходит в автономном режиме. */
+/**
+ * Подтверждённая запись остаётся видимой, даже если последующее обновление происходит в автономном режиме.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param folderId — Идентификатор папки.
+ * @param target — Объект, который связывают с папкой.
+ * @param present — Должен ли объект находиться в папке.
+ */
 export function updateFolderMapping(
   client: QueryClient,
   userId: string,
@@ -93,10 +125,21 @@ export function updateFolderMapping(
           : data,
     );
 }
+/**
+ * Распознаёт ошибку потери доступа к папке.
+ *
+ * @param error — Ошибка операции.
+ */
 export function folderAccessDenied(error: unknown) {
   return error instanceof ApiError && [403, 404].includes(error.status);
 }
-/** Синхронно удаляет известные отозванные превью; недоступные значения сбрасываются. */
+/**
+ * Синхронно удаляет известные отозванные превью; недоступные значения сбрасываются.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param target — Объект, который связывают с папкой.
+ */
 export function purgeFolderTarget(
   client: QueryClient,
   userId: string,
@@ -127,6 +170,13 @@ export function purgeFolderTarget(
   void client.resetQueries({ queryKey: ["folder", userId] });
   void invalidateFolders(client, userId);
 }
+/**
+ * Удаляет недоступную папку из кэша пользователя.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param userId — Идентификатор пользователя.
+ * @param folderId — Идентификатор папки.
+ */
 export function purgeFolder(
   client: QueryClient,
   userId: string,
@@ -138,6 +188,11 @@ export function purgeFolder(
   }
   void client.resetQueries({ queryKey: ["folders", userId] });
 }
+/**
+ * Откладывает обновление поиска до паузы во вводе.
+ *
+ * @param text — Исходный текст.
+ */
 export function useFolderSearch(text: string) {
   const [search, setSearch] = useState(text.trim());
   useEffect(() => {
@@ -146,17 +201,20 @@ export function useFolderSearch(text: string) {
   }, [text]);
   return search;
 }
+/** Отслеживает видимость страницы для обновления папок. */
 export function useFolderVisibility() {
   const [visible, setVisible] = useState(
     () => document.visibilityState !== "hidden",
   );
   useEffect(() => {
+    /** Сверяет видимость вкладки с состоянием документа. */
     const update = () => setVisible(document.visibilityState !== "hidden");
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   return visible;
 }
+/** Управляет отменой запросов к содержимому папок. */
 export function useFolderRequest() {
   const controller = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -169,6 +227,7 @@ export function useFolderRequest() {
   }, []);
   return {
     mounted,
+    /** Отменяет предыдущий запрос и создаёт сигнал для следующего. */
     signal: () => {
       controller.current?.abort();
       controller.current = new AbortController();

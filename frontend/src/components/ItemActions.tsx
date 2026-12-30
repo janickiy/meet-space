@@ -29,7 +29,17 @@ export interface ItemQuickReaction {
   run: () => void;
 }
 
-/** Открывает доступное с клавиатуры меню действий и возвращает фокус к его кнопке. */
+/**
+ * Открывает доступное с клавиатуры меню действий и возвращает фокус к его кнопке.
+ *
+ * @param label — Подпись элемента.
+ * @param actions — Команды, доступные в меню.
+ * @param quickReactions — Набор реакций для быстрого выбора.
+ * @param triggerIcon — Значок кнопки открытия меню.
+ * @param triggerLabel — Доступное название кнопки открытия.
+ * @param placement — Предпочтительное расположение элемента.
+ * @param disabled — Заблокировано ли действие.
+ */
 export function ItemActions({
   label,
   actions,
@@ -59,6 +69,7 @@ export function ItemActions({
       focused.current = false;
       return;
     }
+    /** Размещает меню с учётом свободного места. */
     function place() {
       const anchor = trigger.current?.getBoundingClientRect(),
         popup = menu.current?.getBoundingClientRect();
@@ -95,6 +106,11 @@ export function ItemActions({
   }, [open, position]);
   useEffect(() => {
     if (!open) return;
+    /**
+     * Закрывает меню по нажатию снаружи.
+     *
+     * @param event — Событие указателя с координатами и целевым элементом.
+     */
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -102,12 +118,22 @@ export function ItemActions({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
 
+  /**
+   * Выполняет выбранную команду меню.
+   *
+   * @param run — Обработчик выбранной команды.
+   */
   function choose(run: () => void) {
     setOpen(false);
     trigger.current?.focus();
     run();
   }
 
+  /**
+   * Обрабатывает клавиши навигации и выбора.
+   *
+   * @param event — Событие нажатия клавиши.
+   */
   function key(event: KeyboardEvent<HTMLDivElement>) {
     if (disabled) return;
     if (event.key === "Escape") {

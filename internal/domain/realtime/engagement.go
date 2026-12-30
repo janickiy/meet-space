@@ -10,6 +10,16 @@ package realtime
 
 const MessageReactionsUpdated = "chat.message.reactions.updated"
 
+const ConversationTyping = "conversation.typing"
+
+// TypingUpdate is an ephemeral hint. Draft text never leaves the client.
+type TypingUpdate struct {
+	ConversationID string `json:"conversationId"`
+	Type           string `json:"type"`
+	UserID         string `json:"userId"`
+	Typing         bool   `json:"typing"`
+}
+
 // MessageReactionsUpdate identifies a message whose reaction summary should be fetched again.
 type MessageReactionsUpdate struct {
 	ConversationID string `json:"conversationId,omitempty"`

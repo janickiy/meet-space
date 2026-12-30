@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -7,14 +15,22 @@ import (
 	"gorm.io/gorm"
 )
 
-// Each process has a bounded, asynchronous writer. It must stop before its SQL
-// pool closes; losing the error store must never affect application readiness.
+// startErrorLogging запускает асинхронную запись ошибок с ограниченной очередью. Остановка
+// предшествует закрытию пула БД, а сбой журнала не влияет на готовность приложения.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func startErrorLogging(db *gorm.DB) (*operations.ErrorLogRecorder, func()) {
 	recorder := operations.NewErrorRecorder(postgresinfra.NewErrorLogsRepository(db))
 	restore := operations.SetErrorRecorder(recorder)
 	return recorder, func() { restore(); recorder.Close() }
 }
 
+// registerErrorLoggingMetrics регистрирует счётчики приёма и обработки событий журнала ошибок.
+//
+// @Parameters:
+//   - runtime: реестр служебных метрик процесса.
+//   - recorder: источник статистики записи ошибок.
 func registerErrorLoggingMetrics(runtime *operations.Runtime, recorder *operations.ErrorLogRecorder) {
 	for _, counter := range []struct {
 		name, help string

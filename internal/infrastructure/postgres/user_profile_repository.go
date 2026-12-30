@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -9,8 +17,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// UpdateProfile locks policy before the account, matching authentication and
-// administrative mode changes. Partial patches never overwrite omitted fields.
+// UpdateProfile обновляет только переданные поля профиля после повторной проверки режима входа и
+// версии доступа. Политика блокируется до аккаунта.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор пользовательского аккаунта.
+//   - input: переданные пользователем изменения профиля.
+//   - expectedAuthVersion: версия данных доступа на момент первоначальной проверки аккаунта.
 func (r *UserRepository) UpdateProfile(ctx context.Context, id string, input users.UpdateProfileRequest, expectedAuthVersion int64) (users.User, error) {
 	patch, err := input.Normalized()
 	if err != nil {
@@ -42,8 +56,14 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id string, input use
 	return user, err
 }
 
-// Для текста и фотографии одинаков порядок блокировок и проверка прав.
-// За время проверки ввода пользователь мог потерять доступ к аккаунту.
+// lockEditableProfile повторно проверяет права пользователя при изменении профиля или фотографии,
+// соблюдая единый порядок блокировок.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - id: идентификатор пользовательского аккаунта.
+//   - expectedAuthVersion: версия данных доступа на момент первоначальной проверки аккаунта.
+//   - user: получатель актуальных данных аккаунта после блокировки строки.
 func lockEditableProfile(tx *gorm.DB, id string, expectedAuthVersion int64, user *users.User) error {
 	ldapOnly, err := lockAuthenticationMode(tx)
 	if err != nil {

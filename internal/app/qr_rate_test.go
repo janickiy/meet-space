@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -8,6 +16,10 @@ import (
 	"github.com/janickiy/meet-space/internal/config"
 )
 
+// TestQRRateBudgets проверяет лимиты запросов по IP для разных этапов входа по QR-коду.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestQRRateBudgets(t *testing.T) {
 	const prefix = "/api/v1/auth/qr/"
 	for _, test := range []struct{ login, want int }{{0, 10}, {1, 1}, {25, 10}} {

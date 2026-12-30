@@ -12,6 +12,7 @@ afterEach(() => {
   configureAuth(null, () => false);
 });
 
+/** Завершает текущий тестовый сеанс и переключает клиент на другой аккаунт. */
 function switchAccount() {
   configureAuth(null);
   configureAuth("account-b-token");
@@ -19,6 +20,7 @@ function switchAccount() {
 
 test("a late 204 mutation cannot report success after switching accounts", async () => {
   let resolve;
+  /** Задерживает ответ на изменение данных до переключения аккаунта. */
   globalThis.fetch = () =>
     new Promise((done) => {
       resolve = done;
@@ -33,6 +35,7 @@ test("a late 204 mutation cannot report success after switching accounts", async
 });
 
 test("an unchanged account still accepts an empty 204 response", async () => {
+  /** Возвращает успешный ответ без тела для неизменившегося аккаунта. */
   globalThis.fetch = async () => new Response(null, { status: 204 });
   assert.equal(await api.disconnectCalendar("calendar-a"), undefined);
 });
@@ -44,9 +47,11 @@ test("JSON body cancellation remains AbortError without session recovery", async
     return false;
   });
   for (const status of [200, 401]) {
+    /** Моделирует прерывание чтения тела ответа при разных HTTP-статусах. */
     globalThis.fetch = async () => ({
       status,
       ok: status === 200,
+      /** Прерывает разбор JSON исключением AbortError. */
       json: async () => {
         throw new DOMException("Cancelled body", "AbortError");
       },
@@ -57,6 +62,7 @@ test("JSON body cancellation remains AbortError without session recovery", async
 });
 
 test("invalid successful JSON still surfaces a protocol error", async () => {
+  /** Возвращает HTML прокси вместо ожидаемого JSON. */
   globalThis.fetch = async () => new Response("proxy HTML", { status: 200 });
   await assert.rejects(
     api.me(),
@@ -71,9 +77,11 @@ for (const kind of ["profile", "group"]) {
     const started = new Promise((resolve) => {
       bodyStarted = resolve;
     });
+    /** Выдаёт заголовки успешного ответа и откладывает чтение тела. */
     globalThis.fetch = async () => ({
       ok: true,
       status: 200,
+      /** Оповещает тест о начале чтения и ожидает передачи содержимого. */
       json: () =>
         new Promise((resolve) => {
           finishBody = resolve;
@@ -104,9 +112,11 @@ test("cancelled binary error bodies cannot initiate session recovery", async () 
     recoveries++;
     return false;
   });
+  /** Имитирует ответ 401 с прерванным разбором ошибки при загрузке файла. */
   globalThis.fetch = async () => ({
     ok: false,
     status: 401,
+    /** Имитирует отмену чтения JSON с описанием ошибки. */
     json: async () => {
       throw new DOMException("Cancelled body", "AbortError");
     },
@@ -120,6 +130,7 @@ test("cancelled binary error bodies cannot initiate session recovery", async () 
 
 test("valid avatar metadata remains available to its original account", async () => {
   const expected = { status: "success", user: { id: "user-a" } };
+  /** Возвращает ожидаемые метаданные аватара. */
   globalThis.fetch = async () => Response.json(expected);
   const file = new File(["synthetic JPEG"], "avatar.jpg", {
     type: "image/jpeg",
@@ -129,6 +140,12 @@ test("valid avatar metadata remains available to its original account", async ()
 
 test("profile and group avatar uploads use the same file validation", async () => {
   const requests = [];
+  /**
+   * Запоминает параметры загрузки аватара и подтверждает операцию.
+   *
+   * @param path — путь API загрузки.
+   * @param options — метод запроса и его тело.
+   */
   globalThis.fetch = async (path, { method, body }) => {
     requests.push({ path, method, body });
     return Response.json({ status: "success" });

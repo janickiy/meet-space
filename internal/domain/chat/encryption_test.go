@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -10,6 +18,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestEncryptedRequestNormalization проверяет кодирование и идентификацию повторных запросов
+// отправки и правки зашифрованных сообщений.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptedRequestNormalization(t *testing.T) {
 	frame := append([]byte{0, 1, 0, 2}, bytes.Repeat([]byte{0xf8}, MaxCiphertextBytes-4)...)
 	valid := SendRequest{
@@ -75,6 +88,11 @@ func TestEncryptedRequestNormalization(t *testing.T) {
 	}
 }
 
+// TestCiphertextRequiresCanonicalBase64 проверяет требование канонической
+// записи шифротекста в Base64.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCiphertextRequiresCanonicalBase64(t *testing.T) {
 	for _, invalid := range []string{`null`, `""`, `[65]`, `"YQ"`, `"YQ==\n"`, `"YR=="`, `"***"`} {
 		var data Ciphertext

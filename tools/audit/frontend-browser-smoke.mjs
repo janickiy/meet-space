@@ -146,12 +146,19 @@ try {
       const page = await context.newPage();
       page.setDefaultTimeout(10000);
       page.on("pageerror", (error) => item.errors.push(error.message));
+      /**
+       * Регистрирует результат проверки и прерывает тест при несовпадении.
+       *
+       * @param name — название проверяемого условия.
+       * @param passed — логический результат проверки.
+       */
       const check = (name, passed) => {
         item.checks.push({ name, passed });
         assert.equal(passed, true, name);
       };
       const welcome = `${origin}/welcome`;
       const landingTitle = page.locator("#hero-title");
+      /** Открывает страницу входа с учётом расположения меню на узком экране. */
       const openLogin = async () => {
         if (viewport.width < 900) {
           await page.getByRole("button", { name: "Открыть меню" }).click();
@@ -159,6 +166,7 @@ try {
         await page.getByRole("link", { name: "Вход", exact: true }).click();
         await page.locator("#email").waitFor();
       };
+      /** Переходит к регистрации и дожидается заголовка формы. */
       const openRegistration = async () => {
         await page.locator('.auth-mode-switch a[href="/register"]').click();
         await page
@@ -226,6 +234,7 @@ try {
         });
         const session = await context.newCDPSession(page);
         await session.send("HeapProfiler.enable");
+        /** Открывает вход и регистрацию и возвращается на приветственную страницу. */
         const cycle = async () => {
           await openLogin();
           await openRegistration();
@@ -237,6 +246,11 @@ try {
             "SPA navigation reloaded the document",
           );
         };
+        /**
+         * Собирает показатели памяти после принудительной сборки мусора.
+         *
+         * @param completedCycles — число выполненных циклов навигации.
+         */
         const sample = async (completedCycles) => {
           await page.waitForTimeout(250);
           await session.send("HeapProfiler.collectGarbage");
@@ -254,6 +268,11 @@ try {
             (completedCycles === 0 || completedCycles === cycles)
           ) {
             const chunks = [];
+            /**
+             * Добавляет полученный фрагмент снимка кучи в общий буфер.
+             *
+             * @param event — событие профилировщика с полем chunk.
+             */
             const collect = ({ chunk }) => chunks.push(chunk);
             session.on("HeapProfiler.addHeapSnapshotChunk", collect);
             try {

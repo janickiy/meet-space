@@ -34,6 +34,11 @@ test("notification settings update both chat types in every cached view", () => 
     client.setQueryData(key, { pages: [folderPage], pageParams: [undefined] });
 
   const cancelled = [];
+  /**
+   * Запоминает ключи кеша для проверки отмены запросов.
+   *
+   * @param filters — фильтр с ключом запроса queryKey.
+   */
   client.cancelQueries = async ({ queryKey }) => {
     cancelled.push(queryKey);
   };

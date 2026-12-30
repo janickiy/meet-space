@@ -57,6 +57,8 @@ type Config struct {
 func (c Config) String() string {
 	return fmt.Sprintf("directory.Config{Enabled:%t,Mode:%q,Revision:%d,BindPassword:<redacted>}", c.Enabled, c.Mode, c.Revision)
 }
+
+// GoString выводит параметры LDAP для отладки без пароля служебной учётной записи.
 func (c Config) GoString() string { return c.String() }
 
 // Entry связывает запись каталога с неизменяемым внешним ID.
@@ -84,7 +86,24 @@ type LDAPApplyResult struct {
 }
 
 type Client interface {
+	// Authenticate проверяет учётные данные пользователя в настроенном каталоге LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: параметры подключения и поиска в каталоге LDAP.
+	//   - arg3: значение для поиска пользователя в каталоге.
+	//   - arg4: пароль пользователя.
 	Authenticate(context.Context, Config, string, string) (Entry, error)
+	// Scan получает полный снимок пользователей, разрешённых политикой LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: параметры подключения и поиска в каталоге LDAP.
 	Scan(context.Context, Config) ([]Entry, error)
+	// Test проверяет подключение к каталогу и доступность записей.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: параметры подключения и поиска в каталоге LDAP.
 	Test(context.Context, Config) (TestResult, error)
 }

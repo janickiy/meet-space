@@ -19,6 +19,14 @@ import (
 	"time"
 )
 
+// checkDrain сверяет статус завершения работы и число активных задач в служебном HTTP-ответе.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - r: Тестовая среда сервиса.
+//   - method: Метод HTTP-запроса.
+//   - draining: Ожидаемый признак завершения работы.
+//   - active: Ожидаемое число активных задач.
 func checkDrain(t *testing.T, r *Runtime, method string, draining bool, active int) {
 	t.Helper()
 	req := httptest.NewRequest(method, "/operations/drain", nil)
@@ -36,6 +44,11 @@ func checkDrain(t *testing.T, r *Runtime, method string, draining bool, active i
 	}
 }
 
+// TestAdminRequestsParticipateInDrain проверяет учёт административных
+// запросов при завершении работы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminRequestsParticipateInDrain(t *testing.T) {
 	r := &Runtime{}
 	r.Config.MetricsSecret = strings.Repeat("x", 32)
@@ -80,6 +93,11 @@ func TestAdminRequestsParticipateInDrain(t *testing.T) {
 	checkDrain(t, r, "GET", true, 0)
 }
 
+// TestDrainWaitsForMaintenanceAndAcceptedWork проверяет ожидание служебных операций и уже
+// принятых задач при остановке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDrainWaitsForMaintenanceAndAcceptedWork(t *testing.T) {
 	r := &Runtime{}
 	r.Config.MetricsSecret = strings.Repeat("x", 32)
@@ -120,6 +138,11 @@ func TestDrainWaitsForMaintenanceAndAcceptedWork(t *testing.T) {
 	checkDrain(t, r, "GET", true, 0)
 }
 
+// TestDrainStatusDuringAdmissionShutdown проверяет статус завершения работы во время
+// прекращения приёма новых задач.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDrainStatusDuringAdmissionShutdown(t *testing.T) {
 	r := &Runtime{}
 	r.Config.MetricsSecret = strings.Repeat("x", 32)

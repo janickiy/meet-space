@@ -16,13 +16,25 @@ export type EncryptedFile = {
 const binary = "application/octet-stream";
 const opaqueName = "encrypted.bin";
 const tagBytes = 16;
+/** Возвращает ошибку проверки зашифрованного файла. */
 const invalidFile = () =>
   new Error("Не удалось проверить зашифрованное вложение.");
 
+/**
+ * Подготавливает обезличенные метаданные вложения с учётом размера шифротекста.
+ *
+ * @param size — Размер исходного файла в байтах до добавления тега аутентификации.
+ */
 export function opaqueAttachment(size: number) {
   return { filename: opaqueName, mimeType: binary, size: size + tagBytes };
 }
 
+/**
+ * Проверяет допустимость файла для защищённой загрузки.
+ *
+ * @param file — Вложение перед шифрованием.
+ * @param limit — Максимальный размер файла в байтах.
+ */
 export function validateEncryptedFile(
   file: Pick<File, "name" | "size">,
   limit?: number,
@@ -39,6 +51,11 @@ export function validateEncryptedFile(
   return validateAttachment(file, limit);
 }
 
+/**
+ * Определяет тип изображения по имени файла.
+ *
+ * @param filename — Имя файла с расширением.
+ */
 function imageType(filename: string) {
   switch (filename.split(".").pop()?.toLowerCase()) {
     case "jpg":
@@ -52,6 +69,12 @@ function imageType(filename: string) {
 }
 
 // Only these three passive image formats may be previewed as object URLs.
+/**
+ * Подбирает тип содержимого для вложения.
+ *
+ * @param filename — Имя файла с расширением.
+ * @param type — Заявленный тип содержимого.
+ */
 function contentType(filename: string, type: string) {
   return (
     imageType(filename) ||
@@ -59,8 +82,20 @@ function contentType(filename: string, type: string) {
   );
 }
 
+/**
+ * Сверяет сигнатуру изображения с его описанием.
+ *
+ * @param data — Байты проверяемого изображения.
+ * @param file — Описание зашифрованного файла.
+ */
 function checkImage(data: ArrayBuffer, file: EncryptedFile) {
   const head = new Uint8Array(data, 0, Math.min(12, data.byteLength));
+  /**
+   * Сравнивает фрагмент файла с ожидаемой сигнатурой.
+   *
+   * @param offset — Смещение в байтах.
+   * @param signature — Ожидаемые байты заголовка изображения.
+   */
   const matches = (offset: number, ...signature: number[]) =>
     signature.every((byte, i) => head[offset + i] === byte);
   if (
@@ -73,6 +108,11 @@ function checkImage(data: ArrayBuffer, file: EncryptedFile) {
     throw invalidFile();
 }
 
+/**
+ * Проверяет формат служебных данных зашифрованного файла.
+ *
+ * @param file — Описание зашифрованного файла.
+ */
 export function checkEncryptedMetadata(file: EncryptedFile) {
   if (
     !file ||
@@ -91,6 +131,12 @@ export function checkEncryptedMetadata(file: EncryptedFile) {
     throw invalidFile();
 }
 
+/**
+ * Готовит параметры шифрования с привязкой к чату и файлу.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param file — Описание зашифрованного файла.
+ */
 function parameters(scopeId: string, file: EncryptedFile) {
   if (!scopeId) throw invalidFile();
   return {
@@ -110,6 +156,14 @@ function parameters(scopeId: string, file: EncryptedFile) {
   };
 }
 
+/**
+ * Шифрует вложение перед отправкой.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param id — Идентификатор вложения.
+ * @param file — Файл для шифрования.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function sealAttachment(
   scopeId: string,
   id: string,
@@ -148,6 +202,14 @@ export async function sealAttachment(
   };
 }
 
+/**
+ * Проверяет и расшифровывает содержимое вложения.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param file — Метаданные вложения.
+ * @param ciphertext — Зашифрованные данные.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function decryptAttachment(
   scopeId: string,
   file: EncryptedFile,
@@ -176,7 +238,13 @@ export async function decryptAttachment(
   return new Blob([plaintext], { type: imageType(file.filename) || binary });
 }
 
-/** Match by ID, never by order. Reject missing, duplicate, or substituted server records. */
+/**
+ * Сопоставляет вложения по идентификаторам и отклоняет пропуски, дубликаты и подмену записей.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param attachments — Список вложений сообщения.
+ * @param metadata — Проверенные описания исходных файлов.
+ */
 export function restoreFiles(
   scopeId: string,
   attachments: ChatAttachment[],
@@ -217,6 +285,14 @@ export function restoreFiles(
   });
 }
 
+/**
+ * Скачивает зашифрованное вложение и восстанавливает исходный файл.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param file — Метаданные вложения.
+ * @param transport — Клиент для работы с сообщениями и вложениями.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function downloadEncryptedFile(
   scopeId: string,
   file: ChatAttachment,

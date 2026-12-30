@@ -19,6 +19,11 @@ const USER = {
   const server = await serve(path.join(root, "dist"));
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const report = { tests: {}, javascriptErrors: [], completed: false };
+  /**
+   * Открывает форму авторизации и подменяет запросы входа и восстановления по почте.
+   *
+   * @param options — начальные условия и ответы тестового API.
+   */
   async function fixture(options = {}) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 1100 },
@@ -46,6 +51,12 @@ const USER = {
     await page.route("**/api/v1/**", async (route) => {
       const request = route.request();
       const endpoint = new URL(request.url()).pathname.replace("/api/v1", "");
+      /**
+       * Отправляет JSON-ответ для проверяемой формы.
+       *
+       * @param data — данные ответа.
+       * @param status — код HTTP.
+       */
       const send = (data, status = 200) =>
         route.fulfill({
           status,
@@ -107,6 +118,13 @@ const USER = {
     });
     return { page, state };
   }
+  /**
+   * Заполняет форму сброса пароля и его подтверждения.
+   *
+   * @param fixture — подготовленный сценарий со страницей формы.
+   * @param password — новый пароль.
+   * @param confirmation — повторный ввод пароля.
+   */
   async function resetForm(
     fixture,
     password = PASSWORD,

@@ -29,20 +29,47 @@ type participantActionService struct {
 	err                                 error
 }
 
+// record сохраняет действие над участником и подсчитывает вызовы.
+//
+// @Parameters:
+//   - conferenceID: Идентификатор конференции.
+//   - participantID: Идентификатор участника.
+//   - action: Действие модератора.
 func (s *participantActionService) record(conferenceID, participantID, action string) (conferences.ParticipantView, error) {
 	s.calls++
 	s.conferenceID, s.participantID, s.action = conferenceID, participantID, action
 	return conferences.ParticipantView{}, s.err
 }
 
+// Admission фиксирует решение о допуске участника в конференцию.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор модератора.
+//   - conferenceID: Идентификатор конференции.
+//   - participantID: Идентификатор участника.
+//   - request: Решение о допуске.
 func (s *participantActionService) Admission(_ context.Context, _, conferenceID, participantID string, request conferences.AdmissionRequest) (conferences.ParticipantView, error) {
 	return s.record(conferenceID, participantID, request.Decision)
 }
 
+// Moderate фиксирует команду модератора для выбранного участника.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор модератора.
+//   - conferenceID: Идентификатор конференции.
+//   - participantID: Идентификатор участника.
+//   - request: Команда модерации.
 func (s *participantActionService) Moderate(_ context.Context, _, conferenceID, participantID string, request conferences.ModerationRequest) (conferences.ParticipantView, error) {
 	return s.record(conferenceID, participantID, request.Action)
 }
 
+// TestParticipantActionHTTPContract проверяет разбор параметров и ответы HTTP для
+// допуска и модерации участников.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestParticipantActionHTTPContract(t *testing.T) {
 	const conferenceID = "7fbd3f70-18a3-4f4a-b8c3-93cef3395657"
 	const participantID = "5c2d7e6a-090a-4a46-ae10-735c631d0d28"

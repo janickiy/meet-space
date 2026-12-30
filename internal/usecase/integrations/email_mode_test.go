@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package integrations
 
 import (
@@ -13,8 +21,24 @@ type dynamicMailFixture struct {
 	err  error
 }
 
-func (p *dynamicMailFixture) Mode(context.Context) (string, error)       { return p.mode, p.err }
+// Mode возвращает заданный режим почтового провайдера и результат его чтения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+func (p *dynamicMailFixture) Mode(context.Context) (string, error) { return p.mode, p.err }
+
+// Send имитирует успешную отправку через почтовый провайдер.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Письмо для отправки.
 func (p *dynamicMailFixture) Send(context.Context, d.EmailMessage) error { return nil }
+
+// TestEmailCapabilitiesFollowRuntimeMode проверяет изменение доступности почтовых функций вместе
+// с текущим режимом отправки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailCapabilitiesFollowRuntimeMode(t *testing.T) {
 	provider := &dynamicMailFixture{mode: "noop"}
 	service := Service{adapters: d.Providers{Email: provider, Capabilities: d.Capabilities{Email: "noop"}}}

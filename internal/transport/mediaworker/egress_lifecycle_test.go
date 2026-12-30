@@ -28,18 +28,57 @@ import (
 
 type recordingRegistry struct{ route media.Route }
 
+// RegisterWorker имитирует регистрацию медиаворкера.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Описание медиаворкера.
+//   - arg3: Срок регистрации.
 func (r recordingRegistry) RegisterWorker(context.Context, media.Worker, time.Duration) error {
 	return nil
 }
+
+// GetOwner возвращает заранее заданный маршрут владельца комнаты.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
 func (r recordingRegistry) GetOwner(context.Context, string) (media.Route, error) {
 	return r.route, nil
 }
+
+// Renew имитирует продление аренды комнаты.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
+//   - arg3: Маршрут текущего владельца.
+//   - arg4: Срок продления.
 func (r recordingRegistry) Renew(context.Context, string, media.Route, time.Duration) error {
 	return nil
 }
+
+// Release имитирует освобождение комнаты её владельцем.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
+//   - arg3: Маршрут текущего владельца.
 func (r recordingRegistry) Release(context.Context, string, media.Route) error { return nil }
+
+// RemoveWorker имитирует удаление обработчика из реестра медиа.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор обработчика.
+//   - arg3: Адрес обработчика.
 func (r recordingRegistry) RemoveWorker(context.Context, string, string) error { return nil }
 
+// TestDrainWaitsForRecordingOnlyStream проверяет ожидание потока записи без подключений
+// участников при завершении работы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDrainWaitsForRecordingOnlyStream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -55,6 +94,12 @@ func TestDrainWaitsForRecordingOnlyStream(t *testing.T) {
 	h.heartbeat(ctx)
 	server := httptest.NewServer(h.Routes())
 	defer server.Close()
+
+	// subscribe запрашивает подписку на медиапоток конференции с новыми идентификаторами запроса и
+	// записи.
+	//
+	// @Parameters:
+	//   - conferenceID: Идентификатор конференции.
 	subscribe := func(conferenceID string) *http.Response {
 		t.Helper()
 		req.ConferenceID = conferenceID

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -17,6 +25,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestProfileBioMigrationPreservesExistingAccounts проверяет сохранность аккаунтов при
+// добавлении поля описания профиля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfileBioMigrationPreservesExistingAccounts(t *testing.T) {
 	db := auditDatabase(t, 0)
 	dir := copyTableMigrations(t, 104)
@@ -53,6 +66,11 @@ func TestProfileBioMigrationPreservesExistingAccounts(t *testing.T) {
 	}
 }
 
+// TestProfileBioAtomicPartialUpdatesAndAuthorization проверяет атомарность частичных изменений
+// профиля и контроль прав доступа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfileBioAtomicPartialUpdatesAndAuthorization(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -147,6 +165,11 @@ func TestProfileBioAtomicPartialUpdatesAndAuthorization(t *testing.T) {
 	}
 }
 
+// TestProfileBioOwnResponsesAndAccountErasure проверяет возврат описания владельцу профиля и
+// очистку при удалении аккаунта.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfileBioOwnResponsesAndAccountErasure(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -205,13 +228,21 @@ type accountDeletePasswords struct {
 	onVerify func()
 }
 
+// Verify запускает тестовое действие при проверке пароля перед удалением аккаунта.
+//
+// @Parameters:
+//   - password: Проверяемый пароль.
+//   - hash: Хеш для сравнения.
 func (p accountDeletePasswords) Verify(password, hash string) (bool, error) {
 	p.onVerify()
 	return p.auditPasswords.Verify(password, hash)
 }
 
-// Между проверкой аккаунта и удалением проходит дорогостоящая проверка пароля.
-// Изменившиеся за это время права должны отменять удаление вместе с очисткой данных.
+// TestAccountDeletionRechecksAccessAfterPasswordWork проверяет отмену удаления аккаунта и очистки
+// данных при изменении прав за время проверки пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAccountDeletionRechecksAccessAfterPasswordWork(t *testing.T) {
 	for _, tt := range []struct {
 		name, change string

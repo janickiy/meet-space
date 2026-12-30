@@ -7,6 +7,12 @@ import { formatDate } from "../utils";
 import { Button, ErrorNotice, Modal } from "./ui";
 import "./personal-chat-search.css";
 
+/**
+ * Выделяет совпадение в отрывке найденного сообщения.
+ *
+ * @param text — Исходный текст.
+ * @param query — Строка, которую нужно выделить.
+ */
 function SearchExcerpt({ text, query }: { text: string; query: string }) {
   const match = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   const start = Math.max(0, match - 60);
@@ -40,7 +46,17 @@ function SearchExcerpt({ text, query }: { text: string; query: string }) {
   );
 }
 
-/** Выполняет поиск в авторизованной истории, не помечая прочитанные результаты и не заменяя черновики. */
+/**
+ * Выполняет поиск в авторизованной истории, не помечая прочитанные результаты и не заменяя черновики.
+ *
+ * @param conversationId — Идентификатор переписки.
+ * @param conversationName — Название переписки для заголовка поиска.
+ * @param encrypted — Используется ли сквозное шифрование чата.
+ * @param onClose — Обработчик закрытия.
+ * @param onSelect — Обработчик выбора элемента.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ * @param returnFocus — Элемент для возврата фокуса после закрытия.
+ */
 export function PersonalChatSearchModal({
   conversationId,
   conversationName,
@@ -74,6 +90,12 @@ export function PersonalChatSearchModal({
       encrypted,
     ],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Ищет сообщения в истории выбранного диалога.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ pageParam, signal }) => {
       if (encrypted) {
         const { searchHistory } = await import("../e2ee/search");
@@ -94,6 +116,11 @@ export function PersonalChatSearchModal({
       );
     },
     enabled: !!user && Array.from(search).length >= 2,
+    /**
+     * Возвращает курсор продолжения поиска по истории.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
   });

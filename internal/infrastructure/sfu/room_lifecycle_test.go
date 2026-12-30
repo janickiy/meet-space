@@ -19,7 +19,12 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
-// Задержка доставки события удерживает поток peer до явного освобождения.
+// joinWithPendingDelivery подключает участника и удерживает обработчик на доставке события
+// политики до явного освобождения.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - m: Менеджер подключений SFU.
 func joinWithPendingDelivery(t *testing.T, m *Manager) (media.PeerView, func()) {
 	t.Helper()
 	entered, unblock := make(chan struct{}), make(chan struct{})
@@ -48,6 +53,11 @@ func joinWithPendingDelivery(t *testing.T, m *Manager) (media.PeerView, func()) 
 	return view, release
 }
 
+// TestLeaveHonorsDeadlineWhileDeliveryFinishes проверяет соблюдение срока выхода при
+// незавершённой доставке события.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLeaveHonorsDeadlineWhileDeliveryFinishes(t *testing.T) {
 	m := newLifecycleManager(t)
 	view, release := joinWithPendingDelivery(t, m)
@@ -72,6 +82,11 @@ func TestLeaveHonorsDeadlineWhileDeliveryFinishes(t *testing.T) {
 	}
 }
 
+// TestCloseConferenceWaitsForDetachedPeer проверяет ожидание завершения работы уже отсоединённого
+// участника при закрытии комнаты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCloseConferenceWaitsForDetachedPeer(t *testing.T) {
 	m := newLifecycleManager(t)
 	view, release := joinWithPendingDelivery(t, m)
@@ -98,6 +113,11 @@ func TestCloseConferenceWaitsForDetachedPeer(t *testing.T) {
 	}
 }
 
+// TestPolicyReconciliationOnlyPublishesChanges проверяет публикацию только изменившихся
+// параметров политики комнаты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPolicyReconciliationOnlyPublishesChanges(t *testing.T) {
 	m := newLifecycleManager(t)
 	var mu sync.Mutex
@@ -115,6 +135,11 @@ func TestPolicyReconciliationOnlyPublishesChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// apply применяет ограничения к тестовому участнику конференции.
+	//
+	// @Parameters:
+	//   - policy: Новые правила для медиапотоков участника.
 	apply := func(policy media.ParticipantPolicy) error {
 		return m.SetPolicy(t.Context(), view.ConferenceID, view.ParticipantID, policy)
 	}
@@ -153,6 +178,11 @@ func TestPolicyReconciliationOnlyPublishesChanges(t *testing.T) {
 	}
 }
 
+// TestDetachedPeerCannotReclaimScreenSlot проверяет, что отсоединённый участник не может
+// повторно занять слот показа экрана.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDetachedPeerCannotReclaimScreenSlot(t *testing.T) {
 	m := newLifecycleManager(t)
 	room := uuid.NewString()

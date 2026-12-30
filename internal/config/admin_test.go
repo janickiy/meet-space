@@ -1,7 +1,19 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package config
 
 import "testing"
 
+// TestAdminConfigurationOriginBoundary проверяет допустимые публичные адреса панели администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminConfigurationOriginBoundary(t *testing.T) {
 	t.Setenv("ADMIN_ENABLED", "true")
 	t.Setenv("ADMIN_HTTP_PORT", "8082")

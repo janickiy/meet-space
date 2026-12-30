@@ -32,9 +32,11 @@ test("avatar source allows photos but excludes active and oversized formats", ()
 test("avatar preparation closes late decoded images after cancellation", async () => {
   const controller = new AbortController();
   let close = 0;
+  /** Прерывает операцию во время декодирования и возвращает тестовый растр. */
   globalThis.createImageBitmap = async () => {
     controller.abort();
     return {
+      /** Учитывает освобождение растра после отмены операции. */
       close() {
         close++;
       },
@@ -53,9 +55,11 @@ test("avatar preparation closes late decoded images after cancellation", async (
 test("avatar preparation crops phone photos to a small metadata-free JPEG", async () => {
   let closed = 0;
   let args;
+  /** Возвращает крупный растр для проверки уменьшения аватара. */
   globalThis.createImageBitmap = async () => ({
     width: 4000,
     height: 3000,
+    /** Подсчитывает вызовы освобождения исходного изображения. */
     close() {
       closed++;
     },
@@ -63,17 +67,33 @@ test("avatar preparation crops phone photos to a small metadata-free JPEG", asyn
   const canvas = {
     width: 0,
     height: 0,
+    /** Создаёт контекст холста для проверки координат кадрирования. */
     getContext: () => ({
+      /** Имитирует заливку фона аватара. */
       fillRect() {},
+      /**
+       * Запоминает аргументы отрисовки для проверки масштаба и границ.
+       *
+       * @param values — изображение и координаты исходного и целевого прямоугольников.
+       */
       drawImage(...values) {
         args = values;
       },
     }),
+    /**
+     * Возвращает тестовый Blob с заданным форматом изображения.
+     *
+     * @param callback — обработчик результата кодирования.
+     * @param type — запрошенный MIME-тип.
+     */
     toBlob(callback, type) {
       callback(new Blob(["synthetic-jpeg"], { type }));
     },
   };
-  globalThis.document = { createElement: () => canvas };
+  globalThis.document = {
+    /** Возвращает тестовый холст для подготовки аватара. */
+    createElement: () => canvas,
+  };
   const file = await prepareAvatar(
     new File(["synthetic"], "photo.png", { type: "image/png" }),
     new AbortController().signal,
@@ -113,19 +133,34 @@ test("profile avatar export draws the selected crop and keeps the editor bitmap 
   const image = {
     width: 1200,
     height: 900,
+    /** Завершает тест с ошибкой при преждевременном освобождении растра редактора. */
     close() {
       assert.fail("The editor still owns this bitmap");
     },
   };
   let drawn;
   globalThis.document = {
+    /** Подменяет создание холста при экспорте из редактора аватара. */
     createElement: () => ({
+      /** Создаёт тестовый контекст рисования для проверки экспорта. */
       getContext: () => ({
+        /** Имитирует заливку фона перед отрисовкой аватара. */
         fillRect() {},
+        /**
+         * Сохраняет параметры рисования для сравнения с выбранной областью.
+         *
+         * @param args — растр и координаты прямоугольников при кадрировании.
+         */
         drawImage(...args) {
           drawn = args;
         },
       }),
+      /**
+       * Вызывает обработчик с тестовым изображением после экспорта.
+       *
+       * @param callback — обработчик готового файла.
+       * @param type — запрошенный MIME-тип.
+       */
       toBlob(callback, type) {
         callback(new Blob(["synthetic-jpeg"], { type }));
       },

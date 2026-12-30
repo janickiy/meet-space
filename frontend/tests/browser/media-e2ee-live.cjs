@@ -28,6 +28,14 @@ test(
     });
     t.after(() => browser.close());
     const errors = [];
+    /**
+     * Ожидает выполнения условия в браузере с ограничением времени.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param predicate — проверяемое условие на странице.
+     * @param arg — параметр для функции проверки.
+     * @param description — описание условия для сообщения о тайм-ауте.
+     */
     async function until(page, predicate, arg, description) {
       const deadline = Date.now() + 15000;
       do {
@@ -36,6 +44,12 @@ test(
       } while (Date.now() < deadline);
       throw new Error("Timed out waiting for " + description);
     }
+    /**
+     * Создаёт тестовый аккаунт, входит в него и дожидается регистрации первого
+     * устройства.
+     *
+     * @param label — отличительная метка участника.
+     */
     async function account(label) {
       const page = await browser.newPage({
         serviceWorkers: "block",
@@ -55,12 +69,18 @@ test(
       await page.addInitScript(() => {
         window.testPeers = [];
         window.RTCPeerConnection = class extends RTCPeerConnection {
+          /**
+           * Регистрирует соединение WebRTC для последующего чтения статистики.
+           *
+           * @param args — аргументы конструктора RTCPeerConnection.
+           */
           constructor(...args) {
             super(...args);
             window.testPeers.push(this);
           }
         };
         // Never capture the actual user's screen or system audio.
+        /** Создаёт искусственный видеопоток для демонстрации экрана. */
         navigator.mediaDevices.getDisplayMedia = async () => {
           const canvas = document.createElement("canvas");
           canvas.width = 640;
@@ -83,6 +103,12 @@ test(
           return stream;
         };
       });
+      /**
+       * Выполняет POST-запрос к службе аутентификации стенда.
+       *
+       * @param path — операция относительно /auth/.
+       * @param data — данные формы авторизации.
+       */
       async function post(path, data) {
         const r = await page.request.post(origin + "/api/v1/auth/" + path, {
           headers: { Origin: origin },
@@ -108,6 +134,12 @@ test(
       );
       return { user, page };
     }
+    /**
+     * Проверяет поступление аудио и видео по статистике входящего RTP.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param sources — ожидаемое число источников.
+     */
     async function received(page, sources = 1) {
       await until(
         page,
@@ -205,6 +237,11 @@ test(
       requests.push({ method: request.method(), path, body });
     });
 
+    /**
+     * Записывает встречу и проверяет индикацию записи у второго участника.
+     *
+     * @param audience — режим доступа к записи, включая local для записи на устройстве.
+     */
     async function record(audience) {
       const local = audience === "local";
       const indicator = b.getByText("Идёт зашифрованная запись");

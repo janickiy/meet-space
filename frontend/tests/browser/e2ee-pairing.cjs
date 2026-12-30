@@ -38,9 +38,19 @@ test(
       plugins: [
         {
           name: "pairing-fixture",
+          /**
+           * Перенаправляет импорт тестовой страницы подключения на виртуальный модуль.
+           *
+           * @param id — имя импортируемого модуля.
+           */
           resolveId(id) {
             if (id === "/pairing-fixture.js") return fixture;
           },
+          /**
+           * Создаёт виртуальный модуль React для двух сторон подключения по QR-коду.
+           *
+           * @param id — идентификатор запрошенного модуля.
+           */
           load(id) {
             if (id === fixture)
               return `
@@ -72,6 +82,7 @@ test(
     const relay = new Map();
     const transmissions = [];
     const errors = [];
+    /** Открывает отдельный профиль браузера с тестовым API подключения устройств. */
     async function connect() {
       const profile = await browser.newContext({ serviceWorkers: "block" });
       const page = await profile.newPage();
@@ -136,7 +147,9 @@ test(
       ui.approve({ userId, ...keys });
       return keys;
     });
-    await trusted.getByText("Показать приглашение").waitFor();
+    await trusted
+      .getByRole("button", { name: "Подключить", exact: true })
+      .waitFor();
     assert.equal(await trusted.locator('input[type="file"], video').count(), 0);
     assert.equal(await trusted.getByText(/Сканировать|Загрузить/).count(), 0);
     const fresh = await connect();
@@ -155,6 +168,7 @@ test(
         trusted.evaluate((q) => pairing.scanOffer(userId, q), invalid),
       );
     }
+    /** Ожидает подтверждения запроса на новом устройстве. */
     const receive = () =>
       fresh.evaluate(() => pairing.receiveOffer(request, signal));
     assert.equal(await receive(), false);
@@ -188,6 +202,7 @@ test(
           userId,
           rootKey,
           label: "Новый браузер",
+          /** Фиксирует завершение подключения нового браузера. */
           onConnected: async () => {
             window.connected = true;
           },
@@ -208,6 +223,11 @@ test(
     }, image.toString("base64"));
     const prefix = origin + "/app/settings#ms-pair=";
     assert(link?.startsWith(prefix));
+    /**
+     * Открывает ссылку подключения на доверенном устройстве и запускает подтверждение.
+     *
+     * @param url — ссылка из QR-кода.
+     */
     const openLink = (url) =>
       trusted.evaluate((url) => {
         history.replaceState(null, "", url);
@@ -239,6 +259,7 @@ test(
       const qr = new Image();
       qr.src = "data:image/png;base64," + data;
       await qr.decode();
+      /** Подменяет камеру видеопотоком с тестовым QR-кодом. */
       navigator.mediaDevices.getUserMedia = async () => {
         const stream = element.captureStream(10);
         window.camera = stream.getVideoTracks()[0];

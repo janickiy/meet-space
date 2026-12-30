@@ -27,6 +27,12 @@ import urllib.request
 import warnings
 
 
+# run запускает команду без оболочки с изолированным окружением Compose.
+#
+# @args
+#   - args: команда и её параметры.
+#   - capture: возвращать ли стандартный вывод.
+#   - data: данные для стандартного ввода.
 def run(*args, capture=False, data=None):
     """Run explicit arguments without a shell; capture only non-secret output."""
     # Compose otherwise gives the caller's exported variables precedence over --env-file.
@@ -39,6 +45,12 @@ def run(*args, capture=False, data=None):
     return result.stdout.strip() if capture else None
 
 
+# ask запрашивает значение в терминале и повторяет запрос при ошибке проверки.
+#
+# @args
+#   - label: текст приглашения.
+#   - default: значение при пустом ответе.
+#   - validate: необязательная функция проверки.
 def ask(label, default="", validate=None):
     """Read and validate a terminal value using a label, optional default and validator."""
     while True:
@@ -57,6 +69,11 @@ def ask(label, default="", validate=None):
         print('Проверьте значение и повторите ввод.')
 
 
+# yes запрашивает подтверждение операции без неявного согласия при обрыве ввода.
+#
+# @args
+#   - label: текст вопроса.
+#   - default: ответ при нажатии Enter.
 def yes(label, default=False):
     """Request an explicit yes/no answer without assuming consent on EOF."""
     value = ask(label + ' (да/нет)', 'да' if default else 'нет',
@@ -64,6 +81,11 @@ def yes(label, default=False):
     return value.lower() in ('да', 'yes', 'y')
 
 
+# configure_monitoring создаёт конфигурацию мониторинга отдельно от проверенного комплекта файлов.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - install_root: конечный путь установки, если отличается от рабочего каталога.
 def configure_monitoring(root, install_root=None):
     """Generate metrics configuration outside the checksum-verified bundle."""
     overlay_path = root / 'config/compose.json'
@@ -91,6 +113,11 @@ def configure_monitoring(root, install_root=None):
     update_owned_configuration(overlay_path, json.dumps(overlay, indent=2) + '\n')
 
 
+# save_installer_runtime сохраняет проверенный мастер для возобновления установки и управления.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - install_root: конечный путь установки, если отличается от рабочего каталога.
 def save_installer_runtime(root, install_root=None):
     """Retain this verified wizard outside the immutable bundle for resume/manage.
 
@@ -110,6 +137,10 @@ exec python3 -I '{install_root}/config/installer.py' --manage '{install_root}' "
 ''', 0o700)
 
 
+# smtp_host_valid проверяет имя или IP-адрес SMTP-сервера без схемы и пути.
+#
+# @args
+#   - value: введённый адрес сервера.
 def smtp_host_valid(value):
     """Validate value as a bare DNS hostname or an IP address, never a URL."""
     if not value or len(value) > 253 or any(char in value for char in '/\\\r\n\t @?#'):
@@ -125,6 +156,11 @@ def smtp_host_valid(value):
                    for label in value.split('.'))
 
 
+# smtp_email_valid проверяет адрес одного почтового ящика без отображаемого имени и разделителей
+#   заголовков.
+#
+# @args
+#   - value: введённый адрес почты.
 def smtp_email_valid(value):
     """Accept one ASCII mailbox in value without display names or header delimiters."""
     if len(value) > 254 or not value.isascii() or value.count('@') != 1:
@@ -135,6 +171,7 @@ def smtp_email_valid(value):
             and '..' not in local and domain_valid(domain.lower()))
 
 
+# smtp_password читает пароль SMTP из терминала со скрытием ввода.
 def smtp_password():
     """Read an SMTP password from the terminal without allowing an echoed fallback."""
     while True:
@@ -149,6 +186,7 @@ def smtp_password():
         print('Введите непустой пароль длиной до 4096 символов без переводов строки.')
 
 
+# administrator_password запрашивает пароль администратора и подтверждение со скрытием ввода.
 def administrator_password():
     """Read/confirm an admin password only through an un-echoed terminal."""
     while True:
@@ -168,6 +206,12 @@ def administrator_password():
         print('Пароли должны совпадать: 8–128 символов, до 512 байт UTF-8, без переводов строки и NUL.')
 
 
+# administrator_command запускает локальную команду управления администраторами.
+#
+# @args
+#   - args: аргументы проекта Docker Compose.
+#   - command: название административной команды.
+#   - data: секретные данные JSON для стандартного ввода.
 def administrator_command(args, command, data=None):
     """Run the local-only CLI; secret JSON travels solely through a stdin pipe."""
     output = run(*args, 'run', '--rm', '--no-deps', '-T', '--entrypoint',
@@ -181,6 +225,10 @@ def administrator_command(args, command, data=None):
     return result
 
 
+# bootstrap_administrator создаёт первого администратора только при отсутствии существующих записей.
+#
+# @args
+#   - args: аргументы проекта Docker Compose.
 def bootstrap_administrator(args):
     """Keep existing administrators intact, including when resuming an installation."""
     current = administrator_command(args, 'status')
@@ -206,6 +254,11 @@ def bootstrap_administrator(args):
         password = payload = None
 
 
+# check_smtp проверяет TLS и авторизацию SMTP и при явном запросе отправляет пробное письмо.
+#
+# @args
+#   - settings: настройки сервера и авторизации.
+#   - recipient: адрес для пробного письма или пустая строка.
 def check_smtp(settings, recipient=''):
     """Verify TLS and AUTH PLAIN; send a test only when recipient was explicitly supplied.
 
@@ -256,6 +309,10 @@ def check_smtp(settings, recipient=''):
             client.close()
 
 
+# configure_smtp запрашивает необязательные параметры SMTP без записи секретов на диск.
+#
+# @args
+#   - domain: доменное имя сервера MeetSpace.
 def configure_smtp(domain):
     """Collect optional SMTP settings for domain and return them without persisting secrets."""
     print('\nEmail-уведомления: приглашение сразу и напоминание за 3 часа до встречи.')
@@ -303,6 +360,10 @@ def configure_smtp(domain):
         return settings
 
 
+# dotenv_literal экранирует однострочное значение для env-файла Compose.
+#
+# @args
+#   - value: исходное значение переменной.
 def dotenv_literal(value):
     """Quote a single-line value for Compose env files without expanding dollar references."""
     if any(char in value for char in '\r\n\x00'):
@@ -310,6 +371,12 @@ def dotenv_literal(value):
     return json.dumps(value, ensure_ascii=False).replace('$', '$$')
 
 
+# write создаёт файл с указанными правами без перезаписи существующего содержимого.
+#
+# @args
+#   - path: путь нового файла.
+#   - text: текст для записи.
+#   - mode: права доступа в восьмеричной форме.
 def write(path, text, mode=0o600):
     """Create a new private file; existing files must never be overwritten implicitly."""
     with path.open('x') as output:
@@ -317,6 +384,12 @@ def write(path, text, mode=0o600):
     path.chmod(mode)
 
 
+# update_owned_configuration обновляет созданную установщиком конфигурацию с сохранением inode.
+#
+# @args
+#   - path: путь обычного файла.
+#   - text: новое содержимое.
+#   - mode: права доступа к файлу.
 def update_owned_configuration(path, text, mode=0o600):
     """Write generated text to an owned regular file without replacing its inode.
 
@@ -340,6 +413,10 @@ def update_owned_configuration(path, text, mode=0o600):
         os.fchmod(output.fileno(), mode)
 
 
+# digest вычисляет SHA-256 по блокам файла.
+#
+# @args
+#   - path: путь к проверяемому файлу.
 def digest(path):
     """Return a streaming SHA-256 digest without loading image archives into memory."""
     result = hashlib.sha256()
@@ -349,6 +426,11 @@ def digest(path):
     return result.hexdigest()
 
 
+# warn_disk_space предупреждает о нехватке свободного места без прерывания установки.
+#
+# @args
+#   - location: путь на проверяемом диске.
+#   - recommended_bytes: рекомендуемый объём свободного места в байтах.
 def warn_disk_space(location, recommended_bytes):
     """Warn, without aborting, when location has less than recommended_bytes available."""
     available = shutil.disk_usage(location).free
@@ -359,6 +441,11 @@ def warn_disk_space(location, recommended_bytes):
               'может завершиться ошибкой и повлиять на другие службы этого диска.')
 
 
+# verify_inventory сверяет полный перечень обычных файлов каталога и их контрольные суммы.
+#
+# @args
+#   - root: проверяемый каталог.
+#   - expected: относительные пути и ожидаемые суммы SHA-256.
 def verify_inventory(root, expected):
     """Validate an exact relative-path/SHA-256 inventory of ordinary files under root."""
     assert root.is_dir() and not root.is_symlink() and isinstance(expected, dict) and expected
@@ -376,6 +463,11 @@ def verify_inventory(root, expected):
     assert actual == set(expected)
 
 
+# validate_service_inventory проверяет совместимость списка образов с выбранным вариантом
+#   развёртывания.
+#
+# @args
+#   - manifest: манифест выбранного релиза.
 def validate_service_inventory(manifest):
     """Reject old package inventories without changing their signed/checksummed bytes."""
     layout = manifest.get('deploymentLayout', 'classic')
@@ -390,6 +482,10 @@ def validate_service_inventory(manifest):
                            'используйте --mode source --ref с проверенным коммитом новой версии.')
 
 
+# metadata сверяет состав релиза, файлов развёртывания и приложенных исходников.
+#
+# @args
+#   - bundle: каталог комплекта поставки.
 def metadata(bundle):
     """Check release, deployment and optional GitHub source inventories on every run."""
     info = json.loads((bundle / 'bundle.json').read_text())
@@ -408,6 +504,10 @@ def metadata(bundle):
     return manifest
 
 
+# apt устанавливает необходимые зависимости через apt при наличии пакетного менеджера.
+#
+# @args
+#   - packages: названия пакетов.
 def apt(*packages):
     """Install named prerequisite packages only when apt is available."""
     if not shutil.which('apt-get'):
@@ -416,6 +516,7 @@ def apt(*packages):
     run('apt-get', 'install', '-y', *packages)
 
 
+# docker_setup предлагает установить Docker из официального репозитория Ubuntu или Debian.
 def docker_setup():
     """Offer Docker installation from its official Ubuntu/Debian repository."""
     if os.environ.get('DOCKER_HOST') or os.environ.get('DOCKER_CONTEXT'):
@@ -469,6 +570,7 @@ def docker_setup():
         raise RuntimeError('Нужен обычный Docker Engine на Linux (не rootless).')
 
 
+# require_local_docker отклоняет удалённый контекст Docker перед установкой и управлением.
 def require_local_docker():
     """Reject a persisted remote Docker context before any installation or management."""
     if os.environ.get('DOCKER_HOST') or os.environ.get('DOCKER_CONTEXT'):
@@ -478,6 +580,10 @@ def require_local_docker():
         raise RuntimeError('Выберите локальный Docker context с Unix-сокетом.')
 
 
+# require_image_store проверяет поддержку хранилища containerd для ссылок на образы по хешу манифеста.
+#
+# @args
+#   - manifest: манифест выбранного релиза.
 def require_image_store(manifest):
     """Require containerd storage for OCI bundles referenced by manifest digest."""
     if not manifest.get('imageConfigIDs'):
@@ -490,12 +596,20 @@ def require_image_store(manifest):
                            'Мастер не переключает хранилище существующего Docker автоматически.')
 
 
+# domain_valid проверяет доменное имя без схемы, IP-адреса и метасимволов оболочки.
+#
+# @args
+#   - value: строка с предполагаемым именем сервера.
 def domain_valid(value):
     """Accept a DNS hostname, excluding URLs, IP literals and shell metacharacters."""
     return not re.fullmatch(r'[0-9.]+', value) and len(value) <= 253 and '.' in value and all(
         re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in value.split('.'))
 
 
+# public_ip проверяет принадлежность адреса к публично маршрутизируемым IPv4-адресам.
+#
+# @args
+#   - value: строка с адресом.
 def public_ip(value):
     """Accept an assigned, globally routable IPv4 address."""
     try:
@@ -505,6 +619,10 @@ def public_ip(value):
         return False
 
 
+# detect_server_ipv4 ищет единственный публичный IPv4-адрес, общий для DNS и локальных интерфейсов.
+#
+# @args
+#   - domain: доменное имя сервера MeetSpace.
 def detect_server_ipv4(domain):
     """Return the unique public IPv4 shared by domain DNS and a local interface.
 
@@ -559,12 +677,21 @@ def detect_server_ipv4(domain):
     return address
 
 
+# safe_root проверяет пригодность нового каталога для установки в /opt или /srv.
+#
+# @args
+#   - value: абсолютный путь нового каталога.
 def safe_root(value):
     """Require a new, canonical installation directory below /opt or /srv."""
     path = Path(value)
     return valid_installation_path(value) and not path.exists() and not path.is_symlink()
 
 
+# valid_installation_path проверяет канонический путь установки в /opt или /srv и отсутствие
+#   символических ссылок.
+#
+# @args
+#   - value: путь к новому или существующему каталогу.
 def valid_installation_path(value):
     """Accept a canonical, non-symlink path below /opt or /srv, including existing paths.
 
@@ -576,6 +703,11 @@ def valid_installation_path(value):
             and path.resolve() == path and not path.is_symlink())
 
 
+# inspect_existing_install читает состояние существующей установки и проверяет принадлежность каталога
+#   установщику.
+#
+# @args
+#   - root: рабочий каталог установки.
 def inspect_existing_install(root):
     """Read a private installer-owned directory without changing its files or resources.
 
@@ -619,6 +751,12 @@ def inspect_existing_install(root):
     return state, manifest
 
 
+# offer_existing_install предлагает продолжить проверенную незавершённую установку.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - requested_manifest: ожидаемый манифест релиза, если задан.
+#   - expected_domain: ожидаемое доменное имя, если задано.
 def offer_existing_install(root, requested_manifest=None, expected_domain=None):
     """Offer explicit continuation of a verified incomplete install, never an upgrade.
 
@@ -654,6 +792,12 @@ def offer_existing_install(root, requested_manifest=None, expected_domain=None):
     return None
 
 
+# check_ports проверяет доступность портов кратковременным открытием сокетов.
+#
+# @args
+#   - include_http: проверять ли порт HTTP.
+#   - include_grafana: проверять ли порт Grafana.
+#   - admin_port: порт панели администратора, если включена.
 def check_ports(include_http=False, include_grafana=False, admin_port=None):
     """Bind every required TCP/UDP port briefly, without changing firewall rules."""
     sockets = []
@@ -686,6 +830,11 @@ def check_ports(include_http=False, include_grafana=False, admin_port=None):
             sock.close()
 
 
+# check_project проверяет принадлежность существующих ресурсов Compose текущей установке.
+#
+# @args
+#   - project: имя проекта Docker Compose.
+#   - token: метка незавершённой установки.
 def check_project(project, token=None):
     """Reject existing Compose resources unless they belong to this incomplete install."""
     for kind in ('container', 'volume', 'network'):
@@ -708,6 +857,11 @@ def check_project(project, token=None):
                                    'Для отдельной установки выберите другое имя проекта. Данные не изменены.')
 
 
+# validate_certificate сверяет имя сервера, срок действия сертификата и соответствие ключа.
+#
+# @args
+#   - directory: каталог с сертификатом и закрытым ключом.
+#   - domain: доменное имя сервера MeetSpace.
 def validate_certificate(directory, domain):
     """Check certificate hostname, expiry and matching public keys before copying."""
     cert, key = directory / 'fullchain.pem', directory / 'privkey.pem'
@@ -724,6 +878,11 @@ def validate_certificate(directory, domain):
         raise RuntimeError('Сертификат и приватный ключ не соответствуют друг другу.')
 
 
+# configure собирает параметры и создаёт каталог после подтверждения пользователем.
+#
+# @args
+#   - bundle: каталог проверенного комплекта.
+#   - manifest: манифест выбранного релиза.
 def configure(bundle, manifest):
     """Collect installation choices, then create only the newly confirmed directory."""
     print('\n[3/7] Параметры MeetSpace')
@@ -819,6 +978,14 @@ def configure(bundle, manifest):
     return root, state
 
 
+# prepare_installation готовит закрытую конфигурацию до переноса установки в конечный каталог.
+#
+# @args
+#   - root: временный каталог установки.
+#   - bundle: каталог проверенного комплекта.
+#   - manifest: манифест выбранного релиза.
+#   - state: параметры и текущее состояние установки.
+#   - smtp: настройки почты для установки.
 def prepare_installation(root, bundle, manifest, state, smtp):
     """Prepare a private configuration before publishing its directory at state['root']."""
     root.mkdir(mode=0o700)
@@ -839,6 +1006,11 @@ def prepare_installation(root, bundle, manifest, state, smtp):
     write(root / 'installation.json', json.dumps(state, indent=2) + '\n')
 
 
+# valid_subnet проверяет, что подсеть изолированной сети Compose имеет префикс /24 и частный диапазон
+#   IPv4.
+#
+# @args
+#   - value: подсеть в формате CIDR.
 def valid_subnet(value):
     """Allow an RFC1918 /24 for the isolated Compose network."""
     try:
@@ -849,6 +1021,13 @@ def valid_subnet(value):
         return False
 
 
+# make_configuration создаёт закрытые настройки и дополнительные файлы Compose для установки.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - manifest: манифест выбранного релиза.
+#   - state: параметры и текущее состояние установки.
+#   - smtp: настройки почты для установки.
 def make_configuration(root, manifest, state, smtp=None):
     """Generate private configuration and Compose overlays for the verified installation.
 
@@ -955,6 +1134,11 @@ server {
     configure_monitoring(root, install_root)
 
 
+# bounded_cpu_limits ограничивает квоты CPU доступным числом процессоров.
+#
+# @args
+#   - services: описания служб после обработки Compose.
+#   - cpu_count: число доступных процессоров.
 def bounded_cpu_limits(services, cpu_count):
     """Return reduced CPU quotas for rendered services exceeding cpu_count available CPUs."""
     limits = {}
@@ -969,6 +1153,12 @@ def bounded_cpu_limits(services, cpu_count):
     return limits
 
 
+# compose_base_args формирует базовые аргументы Compose для выбранного варианта развёртывания.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - manifest: манифест выбранного релиза.
+#   - state: параметры и текущее состояние установки.
 def compose_base_args(root, manifest, state):
     """Select the verified release layout for root using manifest and installation state."""
     deploy = root / 'bundle/deployment'
@@ -979,6 +1169,12 @@ def compose_base_args(root, manifest, state):
     return args
 
 
+# compose_args добавляет к параметрам Compose созданные при установке файлы конфигурации.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - manifest: манифест выбранного релиза.
+#   - state: параметры и текущее состояние установки.
 def compose_args(root, manifest, state):
     """Add root's generated installation overlays to the verified release Compose arguments."""
     args = [*compose_base_args(root, manifest, state), '-f', str(root / 'config/compose.json'),
@@ -986,6 +1182,11 @@ def compose_args(root, manifest, state):
     return args
 
 
+# certificates получает или копирует TLS-сертификаты и настраивает их обновление.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - state: параметры и текущее состояние установки.
 def certificates(root, state):
     """Issue/copy TLS credentials and install a renewal hook for this installation."""
     print('\n[4/7] HTTPS-сертификат')
@@ -1014,6 +1215,11 @@ install -o root -g 1000 -m 0640 '{source}/privkey.pem' '{root}/certs/privkey.pem
         run('systemctl', 'enable', '--now', 'certbot.timer')
 
 
+# verify_public проверяет HTTPS и обе публичные версии сборки с ограничением числа попыток.
+#
+# @args
+#   - state: параметры и текущее состояние установки.
+#   - manifest: манифест выбранного релиза.
 def verify_public(state, manifest):
     """Verify trusted HTTPS and both public build identifiers with bounded retries."""
     for attempt in range(12):
@@ -1033,6 +1239,11 @@ def verify_public(state, manifest):
             time.sleep(5)
 
 
+# verify_administrator_https проверяет локальный вход HTTPS с реальным именем сервера и запрет доступа
+#   на публичном порту.
+#
+# @args
+#   - state: параметры и текущее состояние установки.
 def verify_administrator_https(state):
     """Check TLS locally with the real hostname/SNI, plus the public-port deny rule."""
     domain, port = state['domain'], state['adminHTTPSPort']
@@ -1056,6 +1267,12 @@ def verify_administrator_https(state):
             time.sleep(2)
 
 
+# install запускает или продолжает установку под управлением мастера.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - state: параметры и текущее состояние установки.
+#   - manifest: манифест выбранного релиза.
 def install(root, state, manifest):
     """Resume only this installer-owned fresh installation; never upgrade an existing app."""
     if state['complete']:
@@ -1110,6 +1327,10 @@ def install(root, state, manifest):
         create_account(state)
 
 
+# create_account регистрирует обычного пользователя через HTTPS без сохранения пароля.
+#
+# @args
+#   - state: параметры и текущее состояние установки.
 def create_account(state):
     """Register an ordinary user over verified HTTPS; never save or print the password."""
     print('Создаётся обычный аккаунт MeetSpace, без дополнительных прав администратора.')
@@ -1129,6 +1350,15 @@ def create_account(state):
                                      headers={'Content-Type': 'application/json', 'Origin': origin}, method='POST')
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         """Prevent registration credentials from being forwarded to another origin."""
+        # redirect_request запрещает переход по перенаправлению при регистрации аккаунта.
+        #
+        # @args
+        #   - request: исходный запрос HTTP.
+        #   - response: ответ сервера.
+        #   - code: код перенаправления HTTP.
+        #   - message: текст статуса HTTP.
+        #   - headers: заголовки ответа.
+        #   - target: новый адрес запроса.
         def redirect_request(self, request, response, code, message, headers, target):
             return None
     try:
@@ -1142,6 +1372,12 @@ def create_account(state):
               f'Повторить: sudo {state["root"]}/manage.sh create-account')
 
 
+# manage выполняет разрешённую команду управления существующей установкой.
+#
+# @args
+#   - root: рабочий каталог установки.
+#   - command: выбранная команда.
+#   - extra: дополнительные аргументы команды.
 def manage(root, command, extra):
     """Expose a small set of explicit operational commands without automatic upgrades."""
     require_local_docker()
@@ -1185,6 +1421,7 @@ def manage(root, command, extra):
         raise RuntimeError('Команды: status, logs [служба], create-account, reset-admin-password, certificates, reload-tls.')
 
 
+# main получает блокировку на сервере и запускает установку, возобновление или управление.
 def main():
     """Hold a host-wide lock and dispatch fresh install, resume or management."""
     os.umask(0o077)

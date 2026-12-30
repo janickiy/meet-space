@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -24,14 +32,27 @@ import (
 
 type reactionRouteTokens struct{ userID string }
 
+// Verify возвращает заданный идентификатор пользователя для тестового токена.
+//
+// @Parameters:
+//   - arg1: Проверяемый токен доступа.
 func (v reactionRouteTokens) Verify(string) (string, error) { return v.userID, nil }
 
 type reactionRouteAccounts struct{ personalapp.Repository }
 
+// Account имитирует доступность аккаунта для теста маршрутов чата.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (reactionRouteAccounts) Account(context.Context, string) error { return nil }
 
 type reactionRouteStorage struct{ chatusecase.Storage }
 
+// CheckAttachmentPrivacy имитирует положительную проверку приватности вложений чата.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (reactionRouteStorage) CheckAttachmentPrivacy(context.Context) error { return nil }
 
 type reactionRouteRepo struct {
@@ -41,6 +62,14 @@ type reactionRouteRepo struct {
 	err   error
 }
 
+// SetReaction сохраняет параметры изменения реакции и имитирует результат операции.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - userID: Идентификатор пользователя.
+//   - scopeID: Идентификатор чата.
+//   - messageID: Идентификатор сообщения.
+//   - emoji: Символ реакции или пустая строка для удаления.
 func (r *reactionRouteRepo) SetReaction(_ context.Context, userID, scopeID, messageID, emoji string) ([]chat.MessageReaction, error) {
 	r.calls++
 	r.args = [4]string{userID, scopeID, messageID, emoji}
@@ -56,6 +85,12 @@ type reactionRouteEvents struct {
 	calls int
 }
 
+// BroadcastMessageReactionsUpdated фиксирует рассылку уведомления об изменении реакций.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - scopeID: Идентификатор чата.
+//   - messageID: Идентификатор сообщения.
 func (e *reactionRouteEvents) BroadcastMessageReactionsUpdated(_ context.Context, scopeID, messageID string) error {
 	e.calls++
 	e.args = [2]string{scopeID, messageID}
@@ -64,10 +99,49 @@ func (e *reactionRouteEvents) BroadcastMessageReactionsUpdated(_ context.Context
 
 type reactionRouteLimiter struct{ deny bool }
 
+// Allow имитирует разрешение или отклонение запроса ограничителем частоты.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ счётчика.
+//   - arg3: Лимит запросов.
+//   - arg4: Длительность окна.
 func (l *reactionRouteLimiter) Allow(context.Context, string, int, time.Duration) (ratelimit.Result, error) {
 	return ratelimit.Result{Allowed: !l.deny}, nil
 }
 
+// TestChatRateLimitKey проверяет привязку лимита к пользователю и каноническому UUID чата.
+//
+// @Parameters:
+//   - t: объект теста для проверки ключей ограничения запросов.
+func TestChatRateLimitKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	userID := uuid.NewString()
+	router.GET("/:id", httpmiddleware.Authenticate(reactionRouteTokens{userID: userID}), func(c *gin.Context) {
+		c.String(http.StatusOK, "%s", chatRateLimitKey(c))
+	})
+	const id = "839b09e1-9af0-42ec-aac1-ed535670e759"
+	for _, tt := range []struct{ path, want string }{
+		{strings.ToUpper(id), userID + ":" + id},
+		{uuid.Nil.String(), ""},
+		{"invalid", ""},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/"+tt.path, nil)
+		req.Header.Set("Authorization", "Bearer synthetic")
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != http.StatusOK || res.Body.String() != tt.want {
+			t.Errorf("id %q, status %d, key %q, want %q", tt.path, res.Code, res.Body.String(), tt.want)
+		}
+	}
+}
+
+// TestChatReactionRoutes проверяет маршруты изменения реакций, переданные
+// параметры и рассылку событий.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestChatReactionRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &reactionRouteRepo{}
@@ -84,6 +158,11 @@ func TestChatReactionRoutes(t *testing.T) {
 	RegisterPersonalRoutes(router, &personalapp.Handler{Repo: reactionRouteAccounts{}}, chatapp.NewHandler(service).ForConversations(), auth, limiter)
 	for _, namespace := range []string{"conferences", "conversations"} {
 		t.Run(namespace, func(t *testing.T) {
+			// request отправляет запрос на изменение реакции к тестовому сообщению.
+			//
+			// @Parameters:
+			//   - authenticated: Нужно ли добавить заголовок Authorization.
+			//   - body: Тело запроса.
 			request := func(authenticated bool, body string) *httptest.ResponseRecorder {
 				path := APIV1Prefix + "/" + namespace + "/" + scopeID + "/messages/" + messageID + "/reaction"
 				req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
@@ -94,6 +173,14 @@ func TestChatReactionRoutes(t *testing.T) {
 				router.ServeHTTP(res, req)
 				return res
 			}
+
+			// checkSuccess сверяет ответ на изменение реакции, параметры записи в базу и адресацию
+			// события.
+			//
+			// @Parameters:
+			//   - body: Тело запроса.
+			//   - emoji: Ожидаемая реакция в вызове репозитория.
+			//   - want: Ожидаемый список реакций в ответе.
 			checkSuccess := func(body, emoji string, want []chat.MessageReaction) {
 				t.Helper()
 				res := request(true, body)
@@ -126,7 +213,10 @@ func TestChatReactionRoutes(t *testing.T) {
 				t.Run(tt.name, func(t *testing.T) {
 					limiter.deny, repo.err = tt.limit, tt.repoErr
 					res := request(tt.auth, tt.body)
-					if res.Code != tt.status || res.Header().Get("Cache-Control") != "private, no-store" {
+					if res.Code != tt.status ||
+						res.Header().Get("Cache-Control") != "private, no-store" ||
+						res.Header().Get("X-Content-Type-Options") != "nosniff" ||
+						res.Header().Get("Pragma") != "" {
 						t.Fatalf("status %d, want %d, headers %v", res.Code, tt.status, res.Header())
 					}
 				})

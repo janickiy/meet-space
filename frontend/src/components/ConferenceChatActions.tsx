@@ -27,7 +27,11 @@ import {
 } from "./ConferenceChatInfo";
 import "./conference-chat-info.css";
 
-/** Show row actions on demand; completed meetings expose only their chat information. */
+/**
+ * Открывает действия по запросу. Для завершённой встречи доступны только сведения о чате.
+ *
+ * @param conference — Данные выбранной встречи.
+ */
 export function ConferenceChatActions({
   conference,
 }: {
@@ -43,6 +47,11 @@ export function ConferenceChatActions({
   useEffect(() => {
     if (!open) return;
     root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    /**
+     * Закрывает меню при нажатии за его пределами.
+     *
+     * @param event — Событие указателя с координатами и целевым элементом.
+     */
     function closeOutside(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
@@ -50,6 +59,11 @@ export function ConferenceChatActions({
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
 
+  /**
+   * Обрабатывает перемещение по пунктам меню с клавиатуры.
+   *
+   * @param event — Событие нажатия клавиши.
+   */
   function navigateMenu(event: KeyboardEvent<HTMLDivElement>) {
     if (view || folderOpen) return;
     if (event.key === "Escape") {
@@ -136,6 +150,15 @@ export function ConferenceChatActions({
   );
 }
 
+/**
+ * Располагает меню чата рядом с кнопкой вызова.
+ *
+ * @param id — Идентификатор конференции.
+ * @param conference — Данные выбранной встречи.
+ * @param anchor — Элемент для позиционирования меню.
+ * @param onSelect — Обработчик выбора элемента.
+ * @param onFolder — Открытие выбора папки.
+ */
 function ConferenceChatMenu({
   id,
   conference,
@@ -155,13 +178,28 @@ function ConferenceChatMenu({
   const key = ["conference-chat-info", conference.id, user?.id];
   const info = useQuery({
     queryKey: key,
+    /**
+     * Загружает настройки участника чата.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.conferenceChatInfo(conference.id, signal),
     retry: false,
     enabled: !past,
   });
   const notifications = useMutation({
+    /**
+     * Меняет подписку на события чата.
+     *
+     * @param enabled — Желаемое состояние уведомлений чата.
+     */
     mutationFn: (enabled: boolean) =>
       api.setConferenceChatNotifications(conference.id, enabled),
+    /**
+     * Синхронизирует настройку уведомлений после сохранения.
+     *
+     * @param item — Запись переписки из кэша до обновления.
+     */
     onSuccess: ({ item }) => {
       client.setQueryData<{ item: ConferenceChatInfo }>(key, (current) =>
         current
@@ -188,6 +226,7 @@ function ConferenceChatMenu({
     top: number;
   } | null>(null);
   useLayoutEffect(() => {
+    /** Вписывает меню в видимую часть окна. */
     function placeMenu() {
       const bounds = anchor()?.getBoundingClientRect();
       const popup = menu.current?.getBoundingClientRect();

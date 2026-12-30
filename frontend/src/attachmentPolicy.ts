@@ -134,9 +134,11 @@ export const attachmentAccept = attachmentExtensions
 const allowedExtensions = new Set<string>(attachmentExtensions);
 
 /**
- * Validate an attachment before uploading without trusting its browser-supplied MIME type.
- * @param file Selected file name and size in bytes.
- * @returns A user-facing validation error, or null when the file can be uploaded.
+ * Проверяет имя и размер вложения до отправки, не полагаясь на тип из браузера. Возвращает текст
+ * ошибки или null.
+ *
+ * @param file — Файл или его описание для обработки.
+ * @param maxBytes — Предельный размер в байтах.
  */
 export function validateAttachment(
   file: Pick<File, "name" | "size">,

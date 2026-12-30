@@ -1,9 +1,20 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package records
 
 import "testing"
 
-// TestIsSFURecording verifies processing requires a supported mode, source,
-// transport, and matching conference identity without weakening read compatibility.
+// TestIsSFURecording проверяет требования к режиму, источнику, транспорту и конференции для
+// обработки записи SFU с учётом старых записей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestIsSFURecording(t *testing.T) {
 	conference := "0fbfa099-e4dc-4441-ad28-ec89a3c51f38"
 	other := "970cf22e-8045-4d05-a947-d3dc49b9bb7b"

@@ -3,6 +3,16 @@ const fs = require("node:fs/promises");
 const { serve, fixture, chromium } = require("./harness.cjs");
 const directory = process.argv[2] || "dist";
 const MiB = 1024 * 1024;
+/**
+ * Формирует запись редактируемой настройки панели.
+ *
+ * @param key — ключ параметра.
+ * @param label — подпись поля.
+ * @param type — тип поля.
+ * @param value — значение параметра.
+ * @param group — раздел настроек.
+ * @param extra — дополнительные свойства записи.
+ */
 const item = (key, label, type, value, group, extra = {}) => ({
   key,
   label,
@@ -100,6 +110,11 @@ const item = (key, label, type, value, group, extra = {}) => ({
   const gate = new Promise((resolve) => {
     release = resolve;
   });
+  /**
+   * Подменяет чтение и сохранение конфигурации панели администратора.
+   *
+   * @param route — путь API, запрос Playwright и функция отправки ответа.
+   */
   const intercept = async ({ endpoint, request, fulfill }) => {
     if (endpoint !== "/settings") return false;
     if (request.method() === "GET") {
@@ -155,8 +170,10 @@ const item = (key, label, type, value, group, extra = {}) => ({
       await page.getByLabel("Размер вложения", { exact: true }).inputValue(),
       "20",
     );
+    /** Находит кнопку сохранения изменений. */
     const save = () =>
       page.getByRole("button", { name: "Сохранить изменения", exact: true });
+    /** Ожидает появления подтверждения сохранения. */
     const saved = () =>
       page.getByText("Изменения сохранены.", { exact: true }).waitFor();
     await page.getByLabel("Размер вложения", { exact: true }).fill("32");
@@ -256,6 +273,7 @@ const item = (key, label, type, value, group, extra = {}) => ({
       0,
     );
     await page.getByRole("tab", { name: /^Основные/ }).click();
+    /** Находит переключатель проверки адреса электронной почты. */
     const verification = () => page.getByRole("switch", { name: "Подтверждение email", exact: true });
     assert.equal(await verification().isDisabled(), true);
     await page.getByText("Для изменения сначала настройте и сохраните SMTP во вкладке «Почта».", { exact: true }).waitFor();

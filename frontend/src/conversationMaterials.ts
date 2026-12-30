@@ -1,6 +1,11 @@
 import type { ChatMessage, ConferenceChatMaterial } from "./types";
 
-/** Формирует вкладки из расшифрованной страницы, без отправки текста и имён на сервер. */
+/**
+ * Формирует вкладки из расшифрованной страницы, без отправки текста и имён на сервер.
+ *
+ * @param messages — Сообщения выбранной переписки.
+ * @param kind — Тип материала.
+ */
 export function localConversationMaterials(
   messages: ChatMessage[],
   kind: "media" | "file" | "link",
@@ -31,7 +36,11 @@ export function localConversationMaterials(
   );
 }
 
-/** Ссылки из сообщений открываются только как явные HTTP(S)-адреса. */
+/**
+ * Ссылки из сообщений открываются только как явные HTTP(S)-адреса.
+ *
+ * @param value — Проверяемая ссылка на материал.
+ */
 export function sharedMaterialURL(value?: string): string | undefined {
   if (
     !value ||
@@ -51,7 +60,12 @@ export function sharedMaterialURL(value?: string): string | undefined {
   }
 }
 
-/** Пересекающиеся страницы не дублируют вложения и не возвращают удалённые сообщения. */
+/**
+ * Пересекающиеся страницы не дублируют вложения и не возвращают удалённые сообщения.
+ *
+ * @param pages — Загруженные страницы.
+ * @param historyClearedThrough — Граница истории, скрытой после очистки.
+ */
 export function visibleConversationMaterials(
   pages: ReadonlyArray<{ items: ConferenceChatMaterial[] }>,
   historyClearedThrough = 0,
@@ -82,6 +96,11 @@ export function visibleConversationMaterials(
   return [...items.values()];
 }
 
+/**
+ * Форматирует заголовок месяца для списка материалов.
+ *
+ * @param createdAt — Момент создания материала.
+ */
 export function materialMonth(createdAt: string): string {
   const date = new Date(createdAt);
   return Number.isFinite(date.getTime())

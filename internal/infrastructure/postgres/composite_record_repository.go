@@ -206,8 +206,13 @@ func (r *RecordRepository) SaveCompositeArtifacts(ctx context.Context, id, token
 		})
 }
 
-// CompositeArtifactsCommitted сверяет поколение результата с основной БД. Блокировка
-// строки дожидается исхода транзакции, даже если ответ на COMMIT потерян.
+// CompositeArtifactsCommitted сверяет поколение результата с основной БД. Блокировка строки
+// дожидается исхода транзакции, даже если ответ на COMMIT потерян.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор записи конференции.
+//   - finalKey: ключ итогового файла записи в хранилище.
 func (r *RecordRepository) CompositeArtifactsCommitted(ctx context.Context, id, finalKey string) (bool, error) {
 	var record records.Record
 	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -219,6 +224,11 @@ func (r *RecordRepository) CompositeArtifactsCommitted(ctx context.Context, id, 
 }
 
 // PublishedObjectKeys возвращает только ключи, на которые ещё ссылаются метаданные записи.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - recordID: числовой идентификатор записи в БД.
+//   - bucket: имя бакета с файлами записи.
 func (r *RecordRepository) PublishedObjectKeys(ctx context.Context, recordID int64, bucket string) ([]string, error) {
 	var keys []string
 	err := r.db.WithContext(ctx).Model(&records.RecordFile{}).

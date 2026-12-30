@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package users
 
 import (
@@ -58,11 +66,20 @@ type QRState struct {
 	SessionID string `json:"-"`
 }
 
+// ValidQRID проверяет, что идентификатор записан как ненулевой UUID в каноническом формате.
+//
+// @Parameters:
+//   - id: строка с проверяемым UUID.
 func ValidQRID(id string) bool {
 	v, err := uuid.Parse(id)
 	return err == nil && v != uuid.Nil && v.String() == id
 }
 
+// validQROpaque проверяет ограниченную по длине строку Base64 без переводов строк.
+//
+// @Parameters:
+//   - s: поле QR-запроса, закодированное в Base64.
+//   - maxLen: предельная длина закодированной строки.
 func validQROpaque(s string, maxLen int) bool {
 	if len(s) == 0 || len(s) > maxLen || strings.ContainsAny(s, "\r\n") {
 		return false
@@ -71,6 +88,10 @@ func validQROpaque(s string, maxLen int) bool {
 	return err == nil
 }
 
+// Verify проверяет поля и подпись начального запроса на вход по QR-коду.
+//
+// @Parameters:
+//   - origin: адрес сервера, к которому привязан запрос входа.
 func (q QRStart) Verify(origin string) error {
 	if !ValidQRID(q.ID) || len(q.PublicKey) != ed25519.PublicKeySize || !validQROpaque(q.Offer, 2048) ||
 		len(origin) == 0 || len(origin) > 512 || strings.ContainsAny(origin, "\r\n") {
@@ -83,7 +104,13 @@ func (q QRStart) Verify(origin string) error {
 	return nil
 }
 
-// Preview and redemption must never accept each other's signatures.
+// VerifyProof проверяет подпись нового устройства отдельно для просмотра и завершения входа,
+// исключая подмену одной операции другой.
+//
+// @Parameters:
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - proof: подписанное доказательство владения ключом нового устройства.
+//   - finish: true для завершения входа, false для предварительного просмотра.
 func (q QRRequest) VerifyProof(origin string, proof QRProof, finish bool) error {
 	prefix := "meetspace/qr-preview/v1"
 	if finish {
@@ -96,6 +123,12 @@ func (q QRRequest) VerifyProof(origin string, proof QRProof, finish bool) error 
 	return nil
 }
 
+// VerifyApproval проверяет подтверждение входа по ключам доверенного устройства и аккаунта.
+//
+// @Parameters:
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - deviceKey: открытый ключ доверенного устройства.
+//   - rootKey: открытый корневой ключ аккаунта.
 func (q QRState) VerifyApproval(origin string, deviceKey, rootKey []byte) error {
 	if !ValidQRID(q.UserID) || !ValidQRID(q.SessionID) || !ValidQRID(q.Pair.DeviceID) || !validQROpaque(q.Pair.Data, 8192) ||
 		len(deviceKey) != ed25519.PublicKeySize || len(rootKey) != ed25519.PublicKeySize {

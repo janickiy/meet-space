@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package websocket
 
 import (
@@ -15,6 +23,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestDisconnectUserRevokesAllTargetStreamsOnly проверяет прекращение всех потоков выбранного
+// пользователя без закрытия чужих.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDisconnectUserRevokesAllTargetStreamsOnly(t *testing.T) {
 	target1, cancel1 := context.WithCancelCause(context.Background())
 	target2, cancel2 := context.WithCancelCause(context.Background())
@@ -39,6 +52,11 @@ func TestDisconnectUserRevokesAllTargetStreamsOnly(t *testing.T) {
 	}
 }
 
+// TestAuthenticationRevocationHasExplicitWebSocketClose проверяет явное закрытие
+// WebSocket при отзыве авторизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthenticationRevocationHasExplicitWebSocketClose(t *testing.T) {
 	finished := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,10 +89,21 @@ type legacySocketVerifier struct {
 	revoked bool
 }
 
+// VerifyAuthorization имитирует авторизацию WebSocket по токену без идентификатора сессии.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Токен доступа.
 func (v *legacySocketVerifier) VerifyAuthorization(context.Context, string) (string, string, string, time.Time, error) {
 	return "account", "", "", time.Now().Add(time.Minute), nil
 }
 
+// AuthorizeLegacyToken сверяет аккаунт, контрольную сумму токена и отсутствие отзыва.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - userID: Идентификатор пользователя.
+//   - digest: Контрольная сумма старого токена.
 func (v *legacySocketVerifier) AuthorizeLegacyToken(_ context.Context, userID, digest string) error {
 	if userID != "account" || digest != fmt.Sprintf("%x", sha256.Sum256([]byte("test-credential"))) || v.revoked {
 		return apperrors.ErrUnauthorized
@@ -82,6 +111,11 @@ func (v *legacySocketVerifier) AuthorizeLegacyToken(_ context.Context, userID, d
 	return nil
 }
 
+// TestUserSocketRechecksIssuingLegacyToken проверяет повторную авторизацию WebSocket по
+// исходному токену прежнего формата.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserSocketRechecksIssuingLegacyToken(t *testing.T) {
 	verifier := &legacySocketVerifier{}
 	h := &UserHandler{auth: &Handler{verifier: verifier}, accounts: socketTestAccount{}}

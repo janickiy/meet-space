@@ -28,6 +28,15 @@ test("shared materials accept explicit HTTP(S) links without credentials or acti
     assert.equal(sharedMaterialURL(url), undefined);
 });
 
+/**
+ * Создаёт элемент материалов переписки и связанное с ним сообщение.
+ *
+ * @param id — идентификатор сообщения.
+ * @param sequence — порядковый номер.
+ * @param version — ревизия сообщения.
+ * @param deletedAt — время удаления или null.
+ * @param attachment — метаданные вложения.
+ */
 const material = (
   id,
   sequence,

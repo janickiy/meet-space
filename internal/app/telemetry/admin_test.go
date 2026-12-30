@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package telemetry
 
 import (
@@ -17,7 +25,17 @@ import (
 
 type eventProbe struct{ events []errorlogs.Event }
 
+// Record добавляет событие в тестовый журнал телеметрии.
+//
+// @Parameters:
+//   - e: Событие панели администратора.
 func (p *eventProbe) Record(e errorlogs.Event) bool { p.events = append(p.events, e); return true }
+
+// TestAdminTelemetrySanitizedCaptureAndBoundedRate проверяет очистку телеметрии администратора и
+// ограничение частоты приёма.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminTelemetrySanitizedCaptureAndBoundedRate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	probe := &eventProbe{}
@@ -27,6 +45,12 @@ func TestAdminTelemetrySanitizedCaptureAndBoundedRate(t *testing.T) {
 	h := NewAdminHandler(slog.New(operations.NewErrorHandler(slog.NewJSONHandler(&out, nil))))
 	actor := admin.Administrator{ID: uuid.NewString()}
 	body := Report{Version: "test-release", Route: "/errors", Code: "react_render_error", Browser: "chromium", Stack: []Frame{{File: "index-abcdefgh.js", Line: 12, Column: 3}}}
+
+	// receive передаёт отчёт об ошибке административного клиента и проверяет подтверждение приёма
+	// при статусе 202.
+	//
+	// @Parameters:
+	//   - payload: Тело JSON-запроса с отчётом.
 	receive := func(payload []byte) int {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -69,6 +93,12 @@ func TestAdminTelemetrySanitizedCaptureAndBoundedRate(t *testing.T) {
 		t.Fatal("rejected event entered log")
 	}
 }
+
+// TestAdminTelemetryRejectsConcretePathsAndRawStack проверяет отказ в приёме конкретных путей и
+// необработанного стека вызовов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminTelemetryRejectsConcretePathsAndRawStack(t *testing.T) {
 	valid := Report{Version: "test-release", Route: "/settings", Code: "uncaught_error", Browser: "safari", Stack: []Frame{}}
 	if !validAdminReport(valid) {
@@ -86,6 +116,12 @@ func TestAdminTelemetryRejectsConcretePathsAndRawStack(t *testing.T) {
 		t.Fatal("raw stack asset accepted")
 	}
 }
+
+// TestAdminReportLimiterHasFixedMemoryBound проверяет ограничение памяти счётчика запросов
+// административной телеметрии.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminReportLimiterHasFixedMemoryBound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	limiter := &adminReportLimiter{identities: map[string]reportWindow{}}

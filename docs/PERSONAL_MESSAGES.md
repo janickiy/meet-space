@@ -51,6 +51,7 @@ GetOrCreate использует INSERT ON CONFLICT внутри транзак�
 | `POST /conversations/direct` | `{userId}` → `{status,item}`; 201 при создании, 200 для существующей пары |
 | `GET /conversations/{id}` | `{status,item}`; безопасные сведения о собеседнике, превью, время и число непрочитанных |
 | `GET /conversations/{id}/peer-presence` | `{status,item:{conversationId,peerId,online}}`; присутствие только собеседника доступного direct-чата |
+| `POST /conversations/{id}/typing` | `{"typing":true}` или `{"typing":false}`, ответ 204 без тела. До 120 запросов в минуту на аккаунт. |
 | `PATCH /conversations/{id}/preferences` | `{notificationsEnabled:boolean}` → `{status,item}`; уведомления только текущего аккаунта; direct и group |
 | `POST /conversations/{id}/clear-history` | `{status,item}`; персональная очистка истории, только direct |
 | `POST /conversations/{id}/hide` | `{status,hidden:true,historyClearedThrough:number}`; скрытие чата и прежней истории только текущего аккаунта |
@@ -234,6 +235,7 @@ Nginx записывает `$uri` без параметра ticket и огран
 | `message.created`, `message.updated`, `message.deleted` | `{conversationId,type:"direct",message,notificationsEnabled,historyClearedThrough}`; персональные поля обновляются перед записью в сокет |
 | `conversation.updated` | `{conversationId,type:"direct"}` при создании пары |
 | `conversation.read.updated` | `{conversationId,type:"direct",state}` для читающего аккаунта |
+| `conversation.typing` | `{conversationId,type:"direct",userId,typing}` только собеседнику, без текста |
 | `conversation.preferences.updated`, `conversation.history.cleared` | `{conversationId,type,userId,item,historyClearedThrough}` только владельцу действия; preferences также поддерживает group |
 | `conversation.hidden` | `{conversationId,type:"direct",userId,hidden:true,historyClearedThrough}` только владельцу действия |
 | `user.presence` | `{userId,online,connections}` для собственных вкладок |
@@ -271,6 +273,13 @@ lease каждого физического соединения. Lua испол
 «Онлайн» или «Не в сети», ожидание — «Проверяем статус…», неизвестный статус
 или сбой — «Статус недоступен». После `403/404` опрос этой области прекращается,
 а недоступная переписка и её приватный кэш закрываются/очищаются.
+
+При вводе текста веб-клиент отправляет `POST /conversations/{id}/typing`
+с полем `typing` типа boolean. Пока ввод продолжается, статус обновляется
+раз в 2,5 секунды. После паузы в три секунды, отправки или ухода из диалога
+клиент сообщает об остановке. Если последний сигнал потерян, через шесть
+секунд индикатор исчезает сам. Сервер проверяет доступ перед публикацией
+и доставкой. События не сохраняются в истории и не влияют на непрочитанные.
 
 Раз в пять секунд сервер проверяет постоянную серверную сессию и аккаунт.
 JWT с session ID может истечь во время работы WS; отзыв сессии/logout закрывает

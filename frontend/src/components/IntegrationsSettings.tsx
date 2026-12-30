@@ -35,6 +35,9 @@ const preferenceLabels: Record<
 
 /**
  * Отображает настройки каналов и подключения календаря без сбора токенов.
+ *
+ * @param notificationsOnly — Показывать только параметры уведомлений.
+ *
  * @return Карточки уведомлений и интеграций текущего пользователя.
  */
 export function IntegrationsSettings({
@@ -44,18 +47,38 @@ export function IntegrationsSettings({
   const client = useQueryClient();
   const capabilities = useQuery({
     queryKey: ["integration-capabilities", user?.id],
+    /**
+     * Запрашивает доступные интеграции.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.integrationCapabilities(signal),
   });
   const preferences = useQuery({
     queryKey: ["notification-preferences", user?.id],
+    /**
+     * Загружает предпочтения уведомлений.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.notificationPreferences(signal),
   });
   const calendars = useQuery({
     queryKey: ["calendars", user?.id],
+    /**
+     * Запрашивает подключения календарей.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.calendars(signal),
     enabled: !notificationsOnly,
   });
   const calendarAction = useMutation({
+    /**
+     * Выполняет действие с календарной интеграцией.
+     *
+     * @param action — Команда управления календарём.
+     */
     mutationFn: async (action: string) => {
       if (action === "mock") return api.connectMockCalendar();
       if (action === "connect") {
@@ -68,6 +91,7 @@ export function IntegrationsSettings({
       }
       return api.disconnectCalendar(action);
     },
+    /** Обновляет список подключённых календарей. */
     onSuccess: () =>
       void client.invalidateQueries({ queryKey: ["calendars", user?.id] }),
   });
@@ -227,7 +251,13 @@ function PreferencesForm({
     };
   }, [user?.id]);
   const save = useMutation({
+    /** Сохраняет параметры уведомлений. */
     mutationFn: () => api.saveNotificationPreferences(draft),
+    /**
+     * Заменяет локальные настройки подтверждёнными значениями.
+     *
+     * @param data — Сохранённые настройки уведомлений.
+     */
     onSuccess: (data) =>
       client.setQueryData(["notification-preferences", user?.id], data),
   });
@@ -442,6 +472,11 @@ export function ConferenceCalendarStatus({
 }) {
   const query = useQuery({
     queryKey: ["calendar-sync", userId, conferenceId],
+    /**
+     * Запрашивает состояние синхронизации встречи с календарём.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.calendarSync(conferenceId, signal),
     refetchInterval: 15_000,
     retry: false,

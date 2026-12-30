@@ -3,6 +3,11 @@
 // membership change (epoch 1). The key never leaves the endpoints.
 type Bytes = Uint8Array<ArrayBuffer>;
 
+/**
+ * Объединяет байтовые массивы в порядке передачи.
+ *
+ * @param parts — Части данных в порядке объединения.
+ */
 function concat(...parts: Uint8Array[]) {
   const result = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
   let offset = 0;
@@ -13,10 +18,21 @@ function concat(...parts: Uint8Array[]) {
   return result;
 }
 
+/**
+ * Определяет длину числового поля в байтах.
+ *
+ * @param value — Число для записи в заголовок.
+ */
 function width(value: number) {
   return value < 8 ? 0 : Math.ceil((32 - Math.clz32(value)) / 8);
 }
 
+/**
+ * Кодирует заголовок защищённого медиакадра.
+ *
+ * @param kid — Идентификатор ключа медиапотока.
+ * @param ctr — Счётчик кадров потока.
+ */
 function header(kid: number, ctr: number) {
   if (
     !Number.isInteger(ctr) ||
@@ -36,8 +52,19 @@ function header(kid: number, ctr: number) {
   return bytes;
 }
 
+/**
+ * Разбирает служебные поля заголовка кадра.
+ *
+ * @param frame — Обрабатываемый медиакадр.
+ */
 function parseHeader(frame: Bytes) {
   let offset = 1;
+  /**
+   * Читает числовое поле с проверкой допустимой длины.
+   *
+   * @param nibble — Полубайт заголовка с признаком длины поля.
+   * @param max — Максимальная длина поля.
+   */
   function read(nibble: number, max: number) {
     if (nibble < 8) return nibble;
     const count = nibble - 7;
@@ -53,10 +80,22 @@ function parseHeader(frame: Bytes) {
   return { kid, ctr, offset };
 }
 
+/**
+ * Получает ключ и операции защиты для потока кадров.
+ *
+ * @param base — Исходный ключ медиасеанса.
+ * @param kid — Идентификатор ключа медиапотока.
+ */
 export async function deriveFrameKey(base: Bytes, kid: number) {
   const hkdf = await crypto.subtle.importKey("raw", base, "HKDF", false, [
     "deriveBits",
   ]);
+  /**
+   * Получает ключ или соль нужной длины с помощью HKDF.
+   *
+   * @param name — Назначение выводимого материала ключа.
+   * @param length — Длина результата в битах.
+   */
   const derive = (name: string, length: number) => {
     const suffix = new Uint8Array(10);
     // Eight-byte big-endian KID followed by the two-byte cipher suite ID.
@@ -85,6 +124,13 @@ export async function deriveFrameKey(base: Bytes, kid: number) {
     "decrypt",
   ]);
   new Uint8Array(raw).fill(0);
+  /**
+   * Формирует параметры обработки кадра по счётчику и метаданным.
+   *
+   * @param ctr — Счётчик кадров потока.
+   * @param head — Заголовок защищённого кадра.
+   * @param metadata — Связанные с кадром метаданные.
+   */
   const params = (ctr: number, head: Bytes, metadata: Bytes) => {
     const iv = new Uint8Array(salt.slice(0));
     const view = new DataView(iv.buffer);
@@ -97,6 +143,13 @@ export async function deriveFrameKey(base: Bytes, kid: number) {
     };
   };
   return {
+    /**
+     * Шифрует данные кадра с привязкой к метаданным.
+     *
+     * @param ctr — Счётчик кадров потока.
+     * @param metadata — Связанные с кадром метаданные.
+     * @param plain — Открытая полезная нагрузка кадра.
+     */
     async seal(ctr: number, metadata: Bytes, plain: Bytes) {
       const head = header(kid, ctr);
       const cipher = await crypto.subtle.encrypt(
@@ -106,6 +159,14 @@ export async function deriveFrameKey(base: Bytes, kid: number) {
       );
       return concat(head, new Uint8Array(cipher));
     },
+    /**
+     * Проверяет подлинность и расшифровывает полезную нагрузку кадра.
+     *
+     * @param ctr — Счётчик кадров потока.
+     * @param metadata — Связанные с кадром метаданные.
+     * @param frame — Обрабатываемый медиакадр.
+     * @param offset — Смещение в байтах.
+     */
     async open(ctr: number, metadata: Bytes, frame: Bytes, offset: number) {
       const plain = await crypto.subtle.decrypt(
         params(ctr, frame.subarray(0, offset), metadata),
@@ -125,6 +186,13 @@ export class FrameSession {
   private keys = new Map<number, ReturnType<typeof deriveFrameKey>>();
   private counters = new Map<number, number>();
 
+  /**
+   * Инициализирует обработку кадров текущего состава участников.
+   *
+   * @param base — Исходный ключ медиасеанса.
+   * @param members — Число участников в текущем составе.
+   * @param self — Идентификатор локального отправителя.
+   */
   constructor(base: Bytes, members: number, self: number) {
     if (
       base.length !== 16 ||
@@ -142,11 +210,17 @@ export class FrameSession {
     this.stride = 2 ** Math.ceil(Math.log2(members));
   }
 
+  /** Освобождает состояние обработки кадров. */
   destroy() {
     this.base.fill(0);
     this.keys.clear();
   }
 
+  /**
+   * Возвращает материал ключа для указанного потока.
+   *
+   * @param kid — Идентификатор ключа медиапотока.
+   */
   private key(kid: number) {
     let key = this.keys.get(kid);
     if (!key) {
@@ -158,6 +232,13 @@ export class FrameSession {
 
   // The VP8 frame header and Opus TOC stay readable by the packetizer, and
   // are authenticated as supplemental metadata. Never pass an unsealed frame.
+  /**
+   * Подготавливает защищённый исходящий кадр.
+   *
+   * @param source — Номер источника медиакадров.
+   * @param frame — Обрабатываемый медиакадр.
+   * @param prefix — Длина открытого префикса кадра.
+   */
   async send(source: number, frame: Bytes, prefix: number) {
     if (
       !Number.isInteger(source) ||
@@ -176,6 +257,13 @@ export class FrameSession {
     );
   }
 
+  /**
+   * Проверяет и открывает входящий кадр.
+   *
+   * @param video — Содержит ли кадр видео.
+   * @param frame — Обрабатываемый медиакадр.
+   * @param prefix — Длина открытого префикса кадра.
+   */
   async receive(video: boolean, frame: Bytes, prefix: number) {
     const body = frame.subarray(prefix);
     const { kid, ctr, offset } = parseHeader(body);

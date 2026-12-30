@@ -47,11 +47,17 @@ type Management = {
   mode: "rename" | "delete";
   folder: PersonalFolder;
 };
+/** Выбирает экран списка или содержимого папки. */
 export function FoldersPage() {
   const { id } = useParams();
   const { user } = useAuth();
   return id ? <FolderDetail key={`${user?.id}:${id}`} id={id} /> : null;
 }
+/**
+ * Загружает папку и управляет её содержимым.
+ *
+ * @param id — Идентификатор папки.
+ */
 function FolderDetail({ id }: { id: string }) {
   const { user } = useAuth();
   const client = useQueryClient();
@@ -64,16 +70,32 @@ function FolderDetail({ id }: { id: string }) {
   const folders = usePersonalFolders(user?.id).data?.items || [];
   const folderIndex = folders.findIndex((folder) => folder.id === id);
   const order = useMutation({
+    /**
+     * Сохраняет новый порядок папок.
+     *
+     * @param ids — Идентификаторы папок в новом порядке.
+     */
     mutationFn: (ids: string[]) => api.orderFolders(ids, orderRequest.signal()),
+    /**
+     * Применяет подтверждённый порядок папок.
+     *
+     * @param items — Элементы текущего списка.
+     */
     onSuccess: ({ items }) => {
       if (!orderRequest.mounted.current || !user) return;
       client.setQueryData(["folders", user.id], { status: "success", items });
       void invalidateFolders(client, user.id);
     },
+    /** Завершает перестановку папок. */
     onSettled: () => {
       orderGate.current = false;
     },
   });
+  /**
+   * Перемещает папку на заданное число позиций.
+   *
+   * @param step — Направление и величина смещения в списке.
+   */
   function moveFolder(step: -1 | 1) {
     const target = folderIndex + step;
     if (
@@ -110,6 +132,7 @@ function FolderDetail({ id }: { id: string }) {
   const [manage, setManage] = useState<Management | null>(null),
     [adding, setAdding] = useState(false),
     [mapping, setMapping] = useState<FolderItem | null>(null);
+  /** Удаляет недоступную папку из кэша и возвращает к списку. */
   const unavailable = useCallback(() => {
     if (user) purgeFolder(client, user.id, id);
     setManage(null);
@@ -119,8 +142,19 @@ function FolderDetail({ id }: { id: string }) {
   }, [user, client, id, navigate]);
   const meta = useQuery({
     queryKey: ["folder", user?.id, id],
+    /**
+     * Загружает сведения о текущей папке.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.folder(id, signal),
     refetchInterval: visible ? 15000 : false,
+    /**
+     * Проверяет возможность повторного запроса папки.
+     *
+     * @param count — Число предыдущих неудачных попыток.
+     * @param error — Ошибка операции.
+     */
     retry: (count, error) => !folderAccessDenied(error) && count < 2,
   });
   const entries = useInfiniteQuery({
@@ -131,6 +165,12 @@ function FolderDetail({ id }: { id: string }) {
       { type, search: params.get("search") || "" },
     ],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает часть содержимого папки.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.folderItems(
         id,
@@ -138,9 +178,20 @@ function FolderDetail({ id }: { id: string }) {
         pageParam,
         signal,
       ),
+    /**
+     * Возвращает курсор следующей страницы объектов.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     enabled: !!meta.data && !folderAccessDenied(meta.error),
     refetchInterval: visible ? 15000 : false,
+    /**
+     * Проверяет возможность повтора загрузки содержимого.
+     *
+     * @param count — Число предыдущих неудачных попыток.
+     * @param error — Ошибка операции.
+     */
     retry: (count, error) => !folderAccessDenied(error) && count < 2,
   });
   const denied =
@@ -149,8 +200,19 @@ function FolderDetail({ id }: { id: string }) {
     if (denied) unavailable();
   }, [denied, unavailable]);
   const remove = useMutation({
+    /**
+     * Исключает выбранный объект из папки.
+     *
+     * @param entry — Элемент личной папки.
+     */
     mutationFn: (entry: FolderItem) =>
       api.setFolderItem(id, folderItemTarget(entry), false, request.signal()),
+    /**
+     * Обновляет содержимое после исключения объекта.
+     *
+     * @param item — Обновлённая сервером папка.
+     * @param entry — Элемент личной папки.
+     */
     onSuccess: async ({ item }, entry) => {
       if (!request.mounted.current || !user) return;
       const target = folderItemTarget(entry);
@@ -158,9 +220,15 @@ function FolderDetail({ id }: { id: string }) {
       updateFolderMapping(client, user.id, id, target, false);
       await invalidateFolders(client, user.id);
     },
+    /**
+     * Обрабатывает ошибку удаления объекта из папки.
+     *
+     * @param error — Ошибка операции.
+     */
     onError: (error) => {
       if (request.mounted.current && folderAccessDenied(error)) unavailable();
     },
+    /** Разрешает следующую операцию с содержимым. */
     onSettled: () => {
       gate.current = false;
     },
@@ -196,23 +264,27 @@ function FolderDetail({ id }: { id: string }) {
               {
                 label: "Добавить чаты и встречи",
                 icon: <Plus size={18} aria-hidden="true" />,
+                /** Открывает выбор новых объектов. */
                 run: () => setAdding(true),
               },
               {
                 label: "Переименовать",
                 icon: <Pencil size={18} aria-hidden="true" />,
+                /** Открывает переименование текущей папки. */
                 run: () => setManage({ mode: "rename", folder }),
                 disabled: order.isPending,
               },
               {
                 label: "Переместить выше",
                 icon: <ArrowUp size={18} aria-hidden="true" />,
+                /** Перемещает папку выше. */
                 run: () => moveFolder(-1),
                 disabled: folderIndex <= 0 || order.isPending,
               },
               {
                 label: "Переместить ниже",
                 icon: <ArrowDown size={18} aria-hidden="true" />,
+                /** Перемещает папку ниже. */
                 run: () => moveFolder(1),
                 disabled:
                   folderIndex < 0 ||
@@ -222,6 +294,7 @@ function FolderDetail({ id }: { id: string }) {
               {
                 label: "Удалить папку",
                 icon: <Trash2 size={18} aria-hidden="true" />,
+                /** Открывает подтверждение удаления папки. */
                 run: () => setManage({ mode: "delete", folder }),
                 danger: true,
                 disabled: order.isPending,
@@ -317,6 +390,7 @@ function FolderDetail({ id }: { id: string }) {
                             {
                               label: "Добавить в папку",
                               icon: <FolderPlus size={18} aria-hidden="true" />,
+                              /** Открывает выбор папок для объекта. */
                               run: () => setMapping(entry),
                               disabled: remove.isPending,
                             },
@@ -325,6 +399,7 @@ function FolderDetail({ id }: { id: string }) {
                               icon: <Trash2 size={18} aria-hidden="true" />,
                               danger: true,
                               disabled: remove.isPending,
+                              /** Запускает исключение объекта из текущей папки. */
                               run: () => {
                                 if (gate.current) return;
                                 gate.current = true;

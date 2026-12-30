@@ -53,6 +53,7 @@ remote="${DEPLOY_USER}@${DEPLOY_HOST}"
 "${ssh_command[@]}" "${remote}" "mkdir -p '${DEPLOY_PATH}'"
 
 tmp_env=""
+# cleanup удаляет созданный на время развёртывания файл окружения.
 cleanup() {
   if [[ -n "${tmp_env}" && -f "${tmp_env}" ]]; then
     rm -f "${tmp_env}"

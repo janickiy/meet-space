@@ -18,12 +18,21 @@ APPLICATION_SERVICES = ('api', 'api-debug', 'media-worker', 'record-worker',
                         'record-worker-debug', 'product-worker', 'frontend', *LEGACY_SERVICES)
 
 
+# run выполняет команду Docker и возвращает вывод без передачи данных через стандартный ввод.
+#
+# @args
+#   - args: команда и её аргументы.
 def run(*args):
     """Capture only Docker diagnostics; never print environment or secret values."""
     return subprocess.run(args, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           text=True).stdout.strip()
 
 
+# legacy_containers находит контейнеры устаревшей службы проекта, включая остановленные.
+#
+# @args
+#   - project: имя проекта Docker Compose.
+#   - service: имя службы Compose.
 def legacy_containers(project, service):
     """Match only the requested project and service, including stopped containers."""
     if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
@@ -49,6 +58,13 @@ def legacy_containers(project, service):
         yield container, state['Running']
 
 
+# stop_legacy_container отключает перезапуск устаревшего контейнера и останавливает его с сохранением
+#   томов.
+#
+# @args
+#   - service: имя устаревшей службы.
+#   - container: идентификатор контейнера.
+#   - running: признак запущенного контейнера.
 def stop_legacy_container(service, container, running):
     """Leave the container and its volumes intact, including after daemon restart."""
     run('docker', 'update', '--restart=no', container)
@@ -59,6 +75,11 @@ def stop_legacy_container(service, container, running):
     print(service + ': stopped; container retained with restart disabled')
 
 
+# retire выводит из работы устаревшие контейнеры после завершения активных задач.
+#
+# @args
+#   - project: имя проекта Docker Compose.
+#   - timeout: предельное время ожидания в секундах.
 def retire(project, timeout=300):
     """Retire exact legacy containers in project after authenticated zero-active drain."""
     for service, port in LEGACY_SERVICES.items():
@@ -81,6 +102,11 @@ def retire(project, timeout=300):
             stop_legacy_container(service, container, running)
 
 
+# check_legacy_queue проверяет очереди всех виртуальных хостов перед переходом на PostgreSQL.
+#
+# @args
+#   - project: имя проекта Docker Compose.
+#   - retire: остановить ли брокер после успешной проверки.
 def check_legacy_queue(project, *, retire=False):
     """Check all virtual hosts before switching an existing project to PostgreSQL."""
     containers = list(legacy_containers(project, 'rabbitmq'))
@@ -114,6 +140,11 @@ def check_legacy_queue(project, *, retire=False):
             stop_legacy_container('rabbitmq', container, running)
 
 
+# require_migration_quiescence блокирует однократную миграцию схемы, пока в проекте работают
+#   приложения.
+#
+# @args
+#   - project: имя проекта Docker Compose.
 def require_migration_quiescence(project):
     """Block the one-time destructive schema transition while an application is running.
 
@@ -158,6 +189,7 @@ def require_migration_quiescence(project):
                                'Old images cannot be rolled back after cleanup without restoring the backup.')
 
 
+# main определяет проект Compose и запускает выбранные проверки перед миграцией.
 def main():
     """Accept an explicit project or obtain its name from a read-only Compose render."""
     parser = argparse.ArgumentParser(description=__doc__)

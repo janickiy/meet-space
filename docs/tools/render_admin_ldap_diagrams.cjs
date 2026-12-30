@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { instance } = require('@viz-js/viz');
 const sharp = require('sharp');
+/** Создаёт иллюстрации архитектуры административной панели и жизненного цикла LDAP. */
 async function main() {
   const root = path.resolve(__dirname, '../assets/technical-guide');
   const viz = await instance();

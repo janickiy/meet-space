@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package security
 
 import (
@@ -10,6 +18,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
+// TestMediaTicketBindingAndExpiry проверяет привязку и срок действия билета медиаподключения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMediaTicketBindingAndExpiry(t *testing.T) {
 	const ttl = 45 * time.Second
 	for _, tc := range []struct {

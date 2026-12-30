@@ -25,10 +25,16 @@ type roomLookup struct {
 	scans int
 }
 
+// Bindings возвращает копию привязок и подсчитывает полные обходы подключений.
 func (r *roomLookup) Bindings() []media.Binding {
 	r.scans++
 	return append([]media.Binding(nil), r.peers...)
 }
+
+// HasConference проверяет присутствие конференции в тестовом индексе комнат.
+//
+// @Parameters:
+//   - id: Идентификатор конференции.
 func (r *roomLookup) HasConference(id string) bool { return r.rooms[id] }
 
 type roomReleases struct {
@@ -36,11 +42,22 @@ type roomReleases struct {
 	released map[string]int
 }
 
+// Release подсчитывает освобождения аренды по каждой комнате.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор комнаты.
+//   - arg3: Маршрут владельца.
 func (r *roomReleases) Release(_ context.Context, id string, _ media.Route) error {
 	r.released[id]++
 	return nil
 }
 
+// roomLookupHandler создаёт обработчик с заданным числом комнат и подключений для проверки поиска.
+//
+// @Parameters:
+//   - rooms: Количество комнат.
+//   - peersPerRoom: Количество подключений в каждой комнате.
 func roomLookupHandler(rooms, peersPerRoom int) (*Handler, *roomLookup, *roomReleases) {
 	engine := &roomLookup{rooms: make(map[string]bool)}
 	registry := &roomReleases{released: make(map[string]int)}
@@ -56,6 +73,11 @@ func roomLookupHandler(rooms, peersPerRoom int) (*Handler, *roomLookup, *roomRel
 	return h, engine, registry
 }
 
+// TestReleaseEmptyUsesRoomMembershipIndex проверяет использование индекса комнат при
+// освобождении пустых конференций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestReleaseEmptyUsesRoomMembershipIndex(t *testing.T) {
 	h, engine, registry := roomLookupHandler(20, 4)
 	h.leases["recording"] = roomLease{}
@@ -70,6 +92,10 @@ func TestReleaseEmptyUsesRoomMembershipIndex(t *testing.T) {
 	}
 }
 
+// BenchmarkLeaseRoomLookup измеряет стоимость поиска пустых комнат при продлении аренд.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkLeaseRoomLookup(b *testing.B) {
 	h, _, _ := roomLookupHandler(100, 10)
 	b.ReportAllocs()

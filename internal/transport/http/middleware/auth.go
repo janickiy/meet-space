@@ -156,6 +156,9 @@ func Authenticate(tokens TokenVerifier) gin.HandlerFunc {
 //   - result1: Идентификатор аутентифицированной учетной записи из контекста запроса.
 func UserID(c *gin.Context) string { return c.GetString(authenticatedUserIDKey) }
 
-// SessionID is empty for legacy and guest credentials. Only the server-verified
-// session may authorize an additional login.
+// SessionID возвращает ID подтверждённого сервером сеанса для авторизации нового входа. Для гостей
+// и старых токенов ID пуст.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func SessionID(c *gin.Context) string { return c.GetString(authenticatedSessionIDKey) }

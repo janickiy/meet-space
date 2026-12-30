@@ -21,6 +21,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/directory"
 )
 
+// TestLoginFilterEscapesMetacharacters проверяет экранирование метасимволов имени
+// пользователя в фильтре LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLoginFilterEscapesMetacharacters(t *testing.T) {
 	c := directory.Config{UserFilter: "(objectClass=person)", LoginAttribute: "uid"}
 	filter := identityFilter(c, c.LoginAttribute, "alice*)(uid=*)", false)
@@ -32,6 +37,11 @@ func TestLoginFilterEscapesMetacharacters(t *testing.T) {
 	}
 }
 
+// TestStartTLSCancellationClosesRawTransport проверяет закрытие исходного
+// соединения при отмене StartTLS.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestStartTLSCancellationClosesRawTransport(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -89,6 +99,11 @@ func TestStartTLSCancellationClosesRawTransport(t *testing.T) {
 	}
 }
 
+// TestParseEntryPreservesImmutableIDsAndDisabledAD проверяет сохранение неизменяемых
+// идентификаторов и признака отключённой учётной записи AD.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestParseEntryPreservesImmutableIDsAndDisabledAD(t *testing.T) {
 	generic := directory.Config{Mode: directory.ModeGeneric, IDAttribute: "entryUUID", LoginAttribute: "uid", EmailAttribute: "mail", NameAttribute: "cn"}
 	raw := ldap.NewEntry("uid=alice,ou=people,dc=example,dc=test", map[string][]string{
@@ -139,6 +154,11 @@ type emailConnectionProbe struct {
 	userBindErr error
 }
 
+// Bind запоминает порядок привязок LDAP и имитирует результат входа пользователя.
+//
+// @Parameters:
+//   - dn: Полное имя записи LDAP.
+//   - password: Пароль для привязки.
 func (p *emailConnectionProbe) Bind(dn, password string) error {
 	p.binds = append(p.binds, dn)
 	if len(p.binds) > 1 {
@@ -146,6 +166,11 @@ func (p *emailConnectionProbe) Bind(dn, password string) error {
 	}
 	return nil
 }
+
+// Search сохраняет параметры поиска и выдаёт очередной подготовленный ответ LDAP.
+//
+// @Parameters:
+//   - request: Запрос поиска записей в каталоге.
 func (p *emailConnectionProbe) Search(request *ldap.SearchRequest) (*ldap.SearchResult, error) {
 	p.requests = append(p.requests, request)
 	if len(p.requests) > len(p.results) {
@@ -154,6 +179,11 @@ func (p *emailConnectionProbe) Search(request *ldap.SearchRequest) (*ldap.Search
 	return p.results[len(p.requests)-1], nil
 }
 
+// TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership проверяет сохранение логина и
+// проверку членства при входе в каталог по почте.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership(t *testing.T) {
 	cfg := directory.Config{Mode: directory.ModeGeneric, UserFilter: "(objectClass=person)", LoginAttribute: "uid", EmailAttribute: "mail", IDAttribute: "entryUUID", NameAttribute: "cn", UsersDN: "ou=people,dc=example,dc=test", GroupMembershipAttribute: "memberOf", GroupDN: "cn=allowed,ou=groups,dc=example,dc=test", BindDN: "cn=service,dc=example,dc=test"}
 	raw := ldap.NewEntry("uid=employee,ou=people,dc=example,dc=test", map[string][]string{
@@ -194,6 +224,11 @@ func TestEmailAuthenticationKeepsLoginIdentityAndChecksMembership(t *testing.T) 
 	}
 }
 
+// TestEmailFilterEscapesMetacharacters проверяет экранирование метасимволов
+// адреса почты в фильтре LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailFilterEscapesMetacharacters(t *testing.T) {
 	cfg := directory.Config{UserFilter: "(objectClass=person)", EmailAttribute: "mail", LoginAttribute: "uid"}
 	filter := identityFilter(cfg, cfg.EmailAttribute, "person*)(mail=*)@example.test", false)
@@ -205,6 +240,11 @@ func TestEmailFilterEscapesMetacharacters(t *testing.T) {
 	}
 }
 
+// TestParseEntryRequiresOneImmutableID проверяет требование единственного неизменяемого
+// идентификатора записи LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestParseEntryRequiresOneImmutableID(t *testing.T) {
 	cfg := directory.Config{Mode: directory.ModeGeneric, IDAttribute: "employeeNumber", LoginAttribute: "uid", EmailAttribute: "mail", NameAttribute: "cn"}
 	raw := ldap.NewEntry("uid=employee,ou=people,dc=example,dc=test", map[string][]string{
@@ -215,8 +255,18 @@ func TestParseEntryRequiresOneImmutableID(t *testing.T) {
 	}
 }
 
+// TestDirectoryMembershipAndCredentialProofUseOneIdentity проверяет, что членство и пароль
+// подтверждаются для одной записи каталога.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDirectoryMembershipAndCredentialProofUseOneIdentity(t *testing.T) {
 	cfg := directory.Config{Mode: directory.ModeGeneric, IDAttribute: "entryUUID", LoginAttribute: "uid", EmailAttribute: "mail", NameAttribute: "cn", UsersDN: "ou=people,dc=example,dc=test", GroupMembershipAttribute: "memberOf", GroupDN: "cn=members,dc=example,dc=test", UserFilter: "(objectClass=person)"}
+
+	// entry формирует запись сотрудника в тестовом каталоге LDAP.
+	//
+	// @Parameters:
+	//   - id: Значение атрибута entryUUID.
 	entry := func(id string) *ldap.Entry {
 		return ldap.NewEntry("uid=employee,"+cfg.UsersDN, map[string][]string{
 			"entryUUID": {id}, "uid": {"employee"}, "mail": {"employee@example.test"}, "cn": {"Employee"},

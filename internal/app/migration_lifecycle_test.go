@@ -20,8 +20,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Вызываем мигратор из пустого каталога. До выполнения SQL он должен вернуть
-// ошибку неполного плана и освободить уже открытое соединение.
+// TestMigrationCommandReleasesPoolOnPlanError проверяет, что запуск мигратора из пустого каталога
+// завершается ошибкой плана до выполнения SQL и освобождает соединение.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMigrationCommandReleasesPoolOnPlanError(t *testing.T) {
 	raw := os.Getenv("MEETSPACE_AUDIT_POSTGRES_DSN")
 	if raw == "" {

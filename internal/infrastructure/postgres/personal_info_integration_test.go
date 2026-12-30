@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -21,6 +29,11 @@ import (
 	httptransport "github.com/janickiy/meet-space/internal/transport/http"
 )
 
+// TestConversationProfileRequiresActiveSharedMembership проверяет доступность профиля только
+// активным участникам общей переписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConversationProfileRequiresActiveSharedMembership(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -92,6 +105,11 @@ func TestConversationProfileRequiresActiveSharedMembership(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+
+	// auth передаёт обработчику Gin идентификатор владельца как авторизованного пользователя.
+	//
+	// @Parameters:
+	//   - c: Контекст тестового HTTP-запроса.
 	auth := func(c *gin.Context) { c.Set("authenticated_user_id", owner); c.Next() }
 	httptransport.RegisterPersonalRoutes(router, &personalapp.Handler{Repo: repo}, &chatapp.Handler{}, auth, nil)
 	for _, tc := range []struct {
@@ -120,6 +138,11 @@ func TestConversationProfileRequiresActiveSharedMembership(t *testing.T) {
 	}
 }
 
+// TestConversationMaterialsPaginationAndVisibility проверяет постраничную выдачу
+// доступных материалов переписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConversationMaterialsPaginationAndVisibility(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -136,6 +159,12 @@ func TestConversationMaterialsPaginationAndVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacyChatFixture(t, db, direct.ID)
+
+	// send отправляет текстовое сообщение от имени владельца и возвращает сохранённое сообщение.
+	//
+	// @Parameters:
+	//   - id: Идентификатор чата.
+	//   - text: Текст сообщения.
 	send := func(id, text string) chat.Message {
 		t.Helper()
 		req, fingerprint, err := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: text})

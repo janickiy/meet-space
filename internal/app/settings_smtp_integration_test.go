@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -26,6 +34,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/settings"
 )
 
+// TestSettingsSMTPChild выполняет отправку по SMTP в выделенном процессе с
+// отдельными настройками TLS.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsSMTPChild(t *testing.T) {
 	if os.Getenv("MEETSPACE_SMTP_TEST_CHILD") != "1" {
 		t.Skip("isolated TLS subprocess helper")
@@ -39,6 +52,12 @@ func TestSettingsSMTPChild(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSettingsSMTPUsesVerifiedTLSAndAuthentication проверяет, что SMTP-клиент подтверждает
+// сертификат сервера и проходит аутентификацию.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsSMTPUsesVerifiedTLSAndAuthentication(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("macOS uses system Keychain roots; this isolated trust-store test runs on Linux")
@@ -90,6 +109,11 @@ func TestSettingsSMTPUsesVerifiedTLSAndAuthentication(t *testing.T) {
 				}
 				reader := bufio.NewReader(conn)
 				writer := bufio.NewWriter(conn)
+
+				// reply отправляет клиенту строку ответа SMTP и сбрасывает буфер записи.
+				//
+				// @Parameters:
+				//   - text: Ответ сервера без завершающих символов CRLF.
 				reply := func(text string) { _, _ = writer.WriteString(text + "\r\n"); _ = writer.Flush() }
 				reply("220 fixture ESMTP")
 				authenticated, delivered := false, false

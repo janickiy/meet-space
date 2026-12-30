@@ -122,6 +122,11 @@ func RunMigrations(db *gorm.DB, dir string) error {
 	})
 }
 
+// applyMigrationFiles выполняет файлы миграций с учётом уже зарегистрированных изменений.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - files: упорядоченные файлы для применения в транзакции.
 func applyMigrationFiles(tx *gorm.DB, files []migration) error {
 	for _, file := range files {
 		if err := validateMigrationSQL(file.name, file.sql); err != nil {

@@ -2,6 +2,16 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { pageLinks } from "../listPagination";
 import "./list-pagination.css";
 
+/**
+ * Отображает переходы между страницами списка.
+ *
+ * @param page — Текущий номер страницы.
+ * @param pageCount — Общее количество страниц.
+ * @param goTo — Переход на выбранную страницу.
+ * @param loading — Выполняется ли загрузка.
+ * @param label — Подпись элемента.
+ * @param placement — Предпочтительное расположение элемента.
+ */
 export function ListPagination({
   page,
   pageCount,

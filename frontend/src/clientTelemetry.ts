@@ -208,12 +208,23 @@ export function installClientTelemetry(): () => void {
     enabled: true,
     version: appBuild.version,
     origin: window.location.origin,
+    /** Возвращает текущий маршрут приложения. */
     pathname: () => window.location.pathname,
     userAgent: navigator.userAgent,
     fetch: window.fetch.bind(window),
   });
+  /**
+   * Передаёт ошибку страницы в журнал клиента.
+   *
+   * @param event — Событие с необработанной ошибкой страницы.
+   */
   const onError = (event: ErrorEvent) =>
     reportClientError("uncaught_error", event.error);
+  /**
+   * Регистрирует необработанный отказ асинхронной операции.
+   *
+   * @param event — Событие с причиной отклонения Promise.
+   */
   const onRejection = (event: PromiseRejectionEvent) =>
     reportClientError("unhandled_rejection", event.reason);
   window.addEventListener("error", onError);

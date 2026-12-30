@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,6 +23,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestAuditMessageReactionsInEachChat проверяет операции с реакциями в разных видах чатов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMessageReactionsInEachChat(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -52,6 +64,13 @@ func TestAuditMessageReactionsInEachChat(t *testing.T) {
 	} {
 		t.Run(scope.name, func(t *testing.T) {
 			message := sendReactionTestMessage(t, scope.repo, owner, scope.id)
+
+			// set изменяет реакцию пользователя и сверяет итоговый список реакций.
+			//
+			// @Parameters:
+			//   - actor: Идентификатор пользователя.
+			//   - emoji: Эмодзи реакции или пустая строка для её удаления.
+			//   - expected: Ожидаемые реакции после изменения.
 			set := func(actor, emoji string, expected ...chat.MessageReaction) {
 				t.Helper()
 				if expected == nil {
@@ -188,6 +207,11 @@ func TestAuditMessageReactionsInEachChat(t *testing.T) {
 	}
 }
 
+// TestAuditMessageReactionMigrationPreservesExistingMessages проверяет сохранность сообщений
+// при миграции таблиц реакций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMessageReactionMigrationPreservesExistingMessages(t *testing.T) {
 	db := auditDatabase(t, 0)
 	dir := copyTableMigrations(t, 105)
@@ -233,6 +257,11 @@ func TestAuditMessageReactionMigrationPreservesExistingMessages(t *testing.T) {
 	}
 }
 
+// reactionAccount создаёт пользователя для проверки реакций и возвращает его идентификатор.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func reactionAccount(t *testing.T, db *gorm.DB) string {
 	t.Helper()
 	id := uuid.NewString()
@@ -242,6 +271,13 @@ func reactionAccount(t *testing.T, db *gorm.DB) string {
 	return id
 }
 
+// sendReactionTestMessage отправляет сообщение для проверки реакций в выбранном чате.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - repo: Репозиторий сообщений.
+//   - actor: Идентификатор отправителя.
+//   - scope: Область переписки для отправки.
 func sendReactionTestMessage(t *testing.T, repo *ChatRepository, actor, scope string) chat.Message {
 	t.Helper()
 	request, fingerprint, err := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: "Reaction test message"})

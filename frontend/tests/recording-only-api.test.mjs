@@ -26,6 +26,12 @@ test("the client no longer exposes speech-processing operations", () => {
 
 test("recording creation and authorized playback remain available", async () => {
   const requests = [];
+  /**
+   * Сохраняет параметры запроса записи и возвращает запись в состоянии готовности.
+   *
+   * @param input — адрес запроса к API.
+   * @param init — параметры HTTP-запроса.
+   */
   globalThis.fetch = async (input, init) => {
     requests.push({ input, init });
     return Response.json({
@@ -47,6 +53,11 @@ test("recording creation and authorized playback remain available", async () => 
 });
 
 test("conference keyword search preserves membership and date filters", async () => {
+  /**
+   * Проверяет передачу текстового запроса и фильтров поиска конференций.
+   *
+   * @param input — адрес запроса к API.
+   */
   globalThis.fetch = async (input) => {
     const url = new URL(input, "https://synthetic.invalid");
     assert.equal(url.pathname, "/api/v1/search");
@@ -86,6 +97,12 @@ test("notification preferences contain only supported event and delivery setting
     email: false,
     push: false,
   };
+  /**
+   * Проверяет сохранение поддерживаемых настроек уведомлений.
+   *
+   * @param input — адрес запроса к API.
+   * @param init — параметры HTTP-запроса.
+   */
   globalThis.fetch = async (input, init) => {
     assert.equal(input, "/api/v1/notifications/preferences");
     assert.deepEqual(JSON.parse(init.body), preferences);

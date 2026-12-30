@@ -3,6 +3,13 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 registerHooks({
+  /**
+   * Подменяет данные сборки при импорте модуля клиентской телеметрии.
+   *
+   * @param specifier — имя импортируемого модуля.
+   * @param context — контекст разрешения импорта Node.js.
+   * @param nextResolve — следующий обработчик разрешения импортов.
+   */
   resolve(specifier, context, nextResolve) {
     if (
       specifier === "./buildInfo" &&
@@ -42,9 +49,16 @@ test("email link tokens never enter serialized telemetry, including error messag
       enabled: true,
       version: "fixture",
       origin,
+      /** Создаёт адрес с тестовыми секретами в параметрах запроса и фрагменте. */
       pathname: () =>
         `${route}?token=PrivateQueryCanary#token=PrivateFragmentCanary`,
       userAgent: "Chrome/123 PrivateBrowserCanary",
+      /**
+       * Запоминает содержимое отправленной телеметрии и подтверждает приём.
+       *
+       * @param url — адрес перехваченного запроса.
+       * @param options — параметры запроса fetch.
+       */
       fetch: async (url, options) => {
         sent.push({ url, options });
         return new Response(null, { status: 202 });

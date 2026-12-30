@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package personal
 
 import (
@@ -11,6 +19,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestDeviceCertificate проверяет подпись сертификата устройства и его привязку к аккаунту.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDeviceCertificate(t *testing.T) {
 	root, secret, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -57,6 +69,10 @@ func TestDeviceCertificate(t *testing.T) {
 	}
 }
 
+// TestSignedPackageBatch проверяет подпись и порядок пакетов ключей устройства.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSignedPackageBatch(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(nil)
 	if err != nil {

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package sfu
 
 import (
@@ -14,8 +22,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
-// newLifecycleManager creates an isolated SFU without external ICE servers or fixed ports.
-// t owns shutdown so failed assertions cannot leave peer workers behind.
+// newLifecycleManager создаёт изолированный SFU без внешних ICE-серверов и фиксированных портов.
+// Очистка регистрируется даже на случай неудачной проверки.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func newLifecycleManager(t *testing.T) *Manager {
 	t.Helper()
 	m, err := NewManager(Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), EgressQueueSize: 2})
@@ -32,14 +43,20 @@ func newLifecycleManager(t *testing.T) *Manager {
 	return m
 }
 
-// lifecycleBinding supplies synthetic server-side identities for one local peer.
-// conferenceID groups peers into the same isolated room.
+// lifecycleBinding создаёт тестовую привязку локального подключения к комнате.
+//
+// @Parameters:
+//   - conferenceID: Идентификатор конференции, общий для подключений комнаты.
 func lifecycleBinding(conferenceID string) media.Binding {
 	return media.Binding{ConferenceID: conferenceID, ParticipantID: uuid.NewString(), SessionID: uuid.NewString(), ConnectionID: uuid.NewString(), UserID: uuid.NewString()}
 }
 
-// TestRepeatedJoinLeaveReleasesResources checks registry ownership and worker completion.
-// Heap samples are diagnostic only: runtime caches are not evidence of a leak by themselves.
+// TestRepeatedJoinLeaveReleasesResources проверяет очистку реестра и завершение обработчиков при
+// повторных входах и выходах. Измерения кучи служат только для диагностики, поскольку кеши среды
+// выполнения могут сохраняться.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRepeatedJoinLeaveReleasesResources(t *testing.T) {
 	m := newLifecycleManager(t)
 	roomID := uuid.NewString()
@@ -78,7 +95,11 @@ func TestRepeatedJoinLeaveReleasesResources(t *testing.T) {
 	}
 }
 
-// TestConcurrentJoinAndShutdown bounds in-flight registrations during shutdown.
+// TestConcurrentJoinAndShutdown проверяет ограничение регистрации новых
+// подключений во время остановки SFU.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConcurrentJoinAndShutdown(t *testing.T) {
 	m := newLifecycleManager(t)
 	roomID := uuid.NewString()
@@ -112,7 +133,11 @@ func TestConcurrentJoinAndShutdown(t *testing.T) {
 	}
 }
 
-// TestEgressOverflowFailsClosed checks that a slow recorder cannot grow an unbounded queue.
+// TestEgressOverflowFailsClosed проверяет остановку потока записи при переполнении
+// очереди медленного получателя.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEgressOverflowFailsClosed(t *testing.T) {
 	m := newLifecycleManager(t)
 	for range 50 {
@@ -143,7 +168,11 @@ func TestEgressOverflowFailsClosed(t *testing.T) {
 	}
 }
 
-// TestRecordingEgressIsExclusive keeps the single-recorder lease independent of peers.
+// TestRecordingEgressIsExclusive проверяет исключительную аренду потока записи
+// независимо от подключений участников.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingEgressIsExclusive(t *testing.T) {
 	m := newLifecycleManager(t)
 	conferenceID, recordingID := uuid.NewString(), uuid.NewString()
@@ -174,7 +203,10 @@ func TestRecordingEgressIsExclusive(t *testing.T) {
 	}
 }
 
-// TestJoinRejectsRebinding checks that an existing connection cannot change its identity.
+// TestJoinRejectsRebinding проверяет запрет привязки существующего подключения к другому участнику.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestJoinRejectsRebinding(t *testing.T) {
 	m := newLifecycleManager(t)
 	binding := lifecycleBinding(uuid.NewString())

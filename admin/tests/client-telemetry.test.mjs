@@ -8,6 +8,11 @@ import {
 } from "../src/clientTelemetry.ts";
 
 const origin = "https://admin.example.test:8081";
+/**
+ * Подготавливает сборщик тестовой телеметрии с управляемым временем.
+ *
+ * @param extra — переопределения параметров сборщика.
+ */
 function fixture(extra = {}) {
   const sent = [];
   let now = 0,
@@ -15,10 +20,19 @@ function fixture(extra = {}) {
   const reporter = createAdminErrorReporter({
     version: "20261106-errors-test",
     origin,
+    /** Возвращает тестовый путь с параметром для проверки исключения приватных данных. */
     pathname: () => "/errors?token=private",
     userAgent: "Chrome/123 exact private user agent",
+    /** Сообщает, активна ли имитируемая сессия. */
     isActive: () => active,
+    /** Возвращает текущее значение тестовых часов. */
     now: () => now,
+    /**
+     * Запоминает событие и сигнал отмены вместо сетевой отправки.
+     *
+     * @param event — запись об ошибке клиента.
+     * @param signal — сигнал отмены операции.
+     */
     send: async (event, signal) => {
       sent.push({ event, signal });
     },
@@ -27,9 +41,19 @@ function fixture(extra = {}) {
   return {
     sent,
     reporter,
+    /**
+     * Устанавливает показания тестовых часов.
+     *
+     * @param n — время в миллисекундах.
+     */
     setTime: (n) => {
       now = n;
     },
+    /**
+     * Имитирует начало или завершение сеанса администратора.
+     *
+     * @param a — новое состояние активности.
+     */
     setActive: (a) => {
       active = a;
     },
@@ -82,6 +106,12 @@ test("inactive sessions never report; duplicates, minute and page budgets stay b
 test("closing aborts pending reports and adapter errors do not recurse", async () => {
   const pending = [];
   const f = fixture({
+    /**
+     * Запоминает сигнал для проверки отмены незавершённой отправки.
+     *
+     * @param _event — событие, содержимое которого не используется.
+     * @param signal — сигнал отмены операции.
+     */
     send: (_event, signal) => {
       pending.push(signal);
       return new Promise(() => {});
@@ -94,13 +124,17 @@ test("closing aborts pending reports and adapter errors do not recurse", async (
   f.reporter.report("react_render_error", null);
   assert.equal(pending.length, 1);
   const throwing = fixture({
+    /** Моделирует синхронное исключение при отправке телеметрии. */
     send: () => {
       throw Error("private");
     },
   });
   assert.doesNotThrow(() => throwing.reporter.report("uncaught_error", null));
   throwing.reporter.close();
-  const rejecting = fixture({ send: () => Promise.reject(Error("private")) });
+  const rejecting = fixture({
+    /** Имитирует асинхронный сбой отправки телеметрии. */
+    send: () => Promise.reject(Error("private")),
+  });
   rejecting.reporter.report("uncaught_error", null);
   await new Promise((resolve) => setImmediate(resolve));
   rejecting.reporter.close();

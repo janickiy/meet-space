@@ -8,6 +8,7 @@ import { utf8Bytes } from "../utils";
 import { useResendCooldown } from "../useResendCooldown";
 import "./auth-pages.css";
 
+/** Проверяет ссылку подтверждения почты. */
 export function EmailVerificationPage() {
   const policy = useAuthPolicy();
   const location = useLocation();
@@ -42,6 +43,11 @@ export function EmailVerificationPage() {
       navigate(location.pathname, { replace: true, state: location.state });
     }
   }, [location.hash, location.pathname, location.state, navigate]);
+  /**
+   * Обрабатывает повторную отправку письма подтверждения.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || !policy.registrationAllowed) return;

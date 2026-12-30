@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -9,13 +17,53 @@ import (
 )
 
 type qrRepository interface {
+	// StartQR сохраняет ограниченный по времени запрос на вход по QR-коду.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: подписанный запрос нового устройства.
 	StartQR(context.Context, string, users.QRRequest) error
+	// LoadQR загружает состояние запроса на вход для указанного адреса сервера.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: идентификатор запроса на вход по QR-коду.
 	LoadQR(context.Context, string, string) (users.QRState, error)
+	// ApproveQR фиксирует одобрение запроса на вход доверенным устройством.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: состояние запроса на вход по QR-коду.
 	ApproveQR(context.Context, string, users.QRState) error
+	// CheckQRSource повторно проверяет полномочия устройства и аккаунта, одобривших вход по
+	// QR-коду.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: состояние запроса на вход по QR-коду.
 	CheckQRSource(context.Context, string, users.QRState) (string, error)
+	// CreateQRSession атомарно создаёт сеанс и погашает одноразовое подтверждение входа. При сбое
+	// откатывает обе операции.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: состояние запроса на вход по QR-коду.
+	//   - arg4: неизменяемый идентификатор пользователя в корпоративном каталоге.
+	//   - arg5: создаваемый сеанс входа пользователя.
 	CreateQRSession(context.Context, string, users.QRState, string, users.AuthSession) error
 }
 
+// StartQR создаёт запрос на вход нового устройства по QR-коду.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - start: подписанные данные запроса нового устройства.
 func (s *Service) StartQR(ctx context.Context, origin string, start users.QRStart) (string, error) {
 	if err := start.Verify(origin); err != nil {
 		return "", err
@@ -28,6 +76,12 @@ func (s *Service) StartQR(ctx context.Context, origin string, start users.QRStar
 	return q.Nonce, repo.StartQR(ctx, origin, q)
 }
 
+// loadQR загружает запрос на вход по QR-коду и проверяет его доступность.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - id: идентификатор запроса на вход по QR-коду.
 func (s *Service) loadQR(ctx context.Context, origin, id string) (qrRepository, users.QRState, error) {
 	if !users.ValidQRID(id) {
 		return nil, users.QRState{}, apperrors.ErrInvalidInput
@@ -40,6 +94,13 @@ func (s *Service) loadQR(ctx context.Context, origin, id string) (qrRepository, 
 	return repo, q, err
 }
 
+// RequestQR возвращает доверенному устройству запрос для сверки перед подтверждением.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - id: идентификатор запроса на вход по QR-коду.
+//   - sessionID: идентификатор авторизованного сеанса входа.
 func (s *Service) RequestQR(ctx context.Context, origin, id, sessionID string) (users.QRRequest, error) {
 	if !users.ValidQRID(sessionID) {
 		return users.QRRequest{}, apperrors.ErrForbidden
@@ -54,6 +115,14 @@ func (s *Service) RequestQR(ctx context.Context, origin, id, sessionID string) (
 	return q.QRRequest, nil
 }
 
+// ApproveQR сохраняет подтверждение входа с доверенного устройства.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - sessionID: идентификатор авторизованного сеанса входа.
+//   - approval: подписанное одобрение запроса доверенным устройством.
 func (s *Service) ApproveQR(ctx context.Context, origin, userID, sessionID string, approval users.QRApproval) error {
 	if !users.ValidQRID(sessionID) || !users.ValidQRID(userID) {
 		return apperrors.ErrForbidden
@@ -73,8 +142,14 @@ func (s *Service) ApproveQR(ctx context.Context, origin, userID, sessionID strin
 	return repo.ApproveQR(ctx, origin, q)
 }
 
-// A nil result means pending. Only the recipient can poll, obtain the sealed
-// approval or redeem it. The preview signature is not sufficient for login.
+// ProveQR проверяет подпись получателя для просмотра подтверждения или входа. Пока подтверждения
+// нет, возвращает nil. Подпись просмотра не даёт права войти.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - proof: подписанное доказательство владения ключом нового устройства.
+//   - finish: true для завершения входа, false для предварительного просмотра.
 func (s *Service) ProveQR(ctx context.Context, origin string, proof users.QRProof, finish bool) (*users.QRPreview, *users.QRLoginResponse, error) {
 	repo, q, err := s.loadQR(ctx, origin, proof.ID)
 	if err != nil {

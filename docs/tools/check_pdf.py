@@ -23,16 +23,28 @@ from pypdf import PdfReader
 POPPLER = shutil.which("pdftoppm")
 
 
+# file_hash вычисляет SHA-256 файла документа.
+#
+# @args
+#   - path: путь к проверяемому файлу.
 def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+# pixel_hash вычисляет контрольную сумму размеров и пикселей изображения в RGBA.
+#
+# @args
+#   - image: изображение для сравнения.
 def pixel_hash(image):
     rgba = image.convert("RGBA")
     header = f"RGBA:{rgba.width}x{rgba.height}:".encode()
     return hashlib.sha256(header + rgba.tobytes()).hexdigest()
 
 
+# pdf_images собирает сведения об изображениях на страницах PDF с учётом повторных ссылок.
+#
+# @args
+#   - reader: открытый документ PdfReader.
 def pdf_images(reader):
     result = []
     seen = {}
@@ -51,6 +63,10 @@ def pdf_images(reader):
     return result
 
 
+# text_checks проверяет текст, наличие глифов и границы содержимого на страницах.
+#
+# @args
+#   - path: путь к PDF.
 def text_checks(path):
     pages = []
     bounds = []
@@ -90,6 +106,10 @@ def text_checks(path):
         "no_content_pages": [p["page"] for p in pages if p["body_char_count"] < 5 and p["image_count"] == 0]}
 
 
+# image_placements извлекает координаты изображений по страницам.
+#
+# @args
+#   - path: путь к PDF.
 def image_placements(path):
     result = {}
     with pdfplumber.open(path) as pdf:
@@ -100,6 +120,14 @@ def image_placements(path):
     return result
 
 
+# create_previews создаёт растровые превью страниц через pdftoppm.
+#
+# @args
+#   - pdf: путь к документу.
+#   - out: каталог отчёта.
+#   - count: число страниц документа.
+#   - pages: выбранные страницы.
+#   - all_previews: создать ли превью всех страниц.
 def create_previews(pdf, out, count, pages, all_previews):
     if not POPPLER:
         raise SystemExit("pdftoppm not found. Install Poppler and add it to PATH.")
@@ -151,6 +179,7 @@ def create_previews(pdf, out, count, pages, all_previews):
     return {"contacts": contact_paths, "full_pages": full_paths}
 
 
+# main запускает проверки PDF и формирует отчёт со снимками страниц.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdf", type=Path, required=True)

@@ -19,6 +19,12 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
+      /**
+       * Определяет допустимость повторного запроса после сбоя.
+       *
+       * @param failures — Число неудачных попыток запроса.
+       * @param error — Ошибка операции.
+       */
       retry: (failures, error) =>
         !(
           error instanceof APIError && [401, 403, 404].includes(error.status)
@@ -32,16 +38,33 @@ const queryClient = new QueryClient({
 const uninstallTelemetry = installAdminTelemetry({
   version: import.meta.env.VITE_BUILD_VERSION || "dev",
   origin: window.location.origin,
+  /** Возвращает путь открытого раздела панели. */
   pathname: () => window.location.pathname,
   userAgent: navigator.userAgent,
   isActive: hasAdministrativeSession,
+  /**
+   * Отправляет событие клиентской диагностики.
+   *
+   * @param event — Подготовленный отчёт об ошибке.
+   * @param signal — Сигнал отмены операции.
+   */
   send: (event, signal) =>
     api("/errors/client", { method: "POST", body: event, signal }),
 });
 if (import.meta.hot) import.meta.hot.dispose(uninstallTelemetry);
 
 ReactDOM.createRoot(document.getElementById("root")!, {
+  /**
+   * Регистрирует ошибку, перехваченную компонентом React.
+   *
+   * @param error — Ошибка операции.
+   */
   onCaughtError: (error) => reportAdminError("react_render_error", error),
+  /**
+   * Регистрирует необработанную ошибку React.
+   *
+   * @param error — Ошибка операции.
+   */
   onUncaughtError: (error) => reportAdminError("react_render_error", error),
 }).render(
   <React.StrictMode>

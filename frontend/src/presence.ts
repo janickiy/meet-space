@@ -1,6 +1,11 @@
 import type { Participant, PresenceParticipant, RealtimeState } from "./types";
 
-/** Применяет новое состояние медиа без изменения физического присутствия. */
+/**
+ * Применяет новое состояние медиа без изменения физического присутствия.
+ *
+ * @param state — Текущее состояние конференции.
+ * @param data — Событие об изменении медиа участника.
+ */
 export function applyParticipantMediaUpdate(
   state: RealtimeState | null,
   data: unknown,

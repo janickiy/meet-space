@@ -25,8 +25,17 @@ type providerModeProbe struct {
 	err     error
 }
 
+// Enabled имитирует чтение режима аутентификации из настроек.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p providerModeProbe) Enabled(context.Context) (bool, error) { return p.enabled, p.err }
 
+// TestProviderMetadataUsesExclusiveAuthenticationMode проверяет, что метаданные содержат
+// только активный способ входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProviderMetadataUsesExclusiveAuthenticationMode(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		handler := NewHandler(nil).WithLDAPProviders(providerModeProbe{enabled: enabled})
@@ -58,6 +67,11 @@ func TestProviderMetadataUsesExclusiveAuthenticationMode(t *testing.T) {
 	}
 }
 
+// TestProviderMetadataCannotDefaultToLocalWhenSettingsFail проверяет запрет перехода на локальный
+// вход при сбое чтения настроек.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProviderMetadataCannotDefaultToLocalWhenSettingsFail(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

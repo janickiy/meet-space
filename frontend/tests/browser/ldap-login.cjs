@@ -20,6 +20,11 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
     expiresIn: 900,
     user,
   };
+  /**
+   * Открывает форму входа с управляемыми ответами службы LDAP.
+   *
+   * @param options — переопределения начального состояния и режима входа.
+   */
   async function fixture(options = {}) {
     const state = {
       mode: "ldap",
@@ -40,6 +45,12 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
     await page.route("**/api/v1/**", async (route) => {
       const request = route.request();
       const endpoint = new URL(request.url()).pathname.replace("/api/v1", "");
+      /**
+       * Отвечает на запрос формы входа в формате JSON.
+       *
+       * @param data — данные ответа.
+       * @param status — код HTTP.
+       */
       const send = (data, status = 200) =>
         route.fulfill({
           status,
@@ -49,6 +60,7 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
       if (endpoint === "/auth/providers") {
         state.providerCalls++;
         providerSeen();
+        /** Возвращает текущую политику входа или ошибку службы поставщиков. */
         const reply = () =>
           send(
             state.providerFailure
@@ -96,6 +108,11 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
     });
     return { page, state };
   }
+  /**
+   * Проверяет отсутствие действий локальной регистрации и восстановления пароля.
+   *
+   * @param page — страница Playwright с тестовым клиентом.
+   */
   async function noLocalActions(page) {
     assert.equal(
       await page

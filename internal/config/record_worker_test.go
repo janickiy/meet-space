@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package config
 
 import (
@@ -5,6 +13,11 @@ import (
 	"testing"
 )
 
+// TestRecordWorkerDefaultsAndExplicitIdentity проверяет значения по умолчанию и явный
+// идентификатор обработчика записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordWorkerDefaultsAndExplicitIdentity(t *testing.T) {
 	// Load only synthetic environment values, never an operator's local .env.
 	t.Chdir(t.TempDir())
@@ -32,8 +45,11 @@ func TestRecordWorkerDefaultsAndExplicitIdentity(t *testing.T) {
 	}
 }
 
-// TestRemovedRecorderSettingsAreIgnored allows existing environment files to be
-// reused without opening obsolete WebRTC listeners or requiring an unused key.
+// TestRemovedRecorderSettingsAreIgnored проверяет совместимость со старыми файлами окружения без
+// лишних портов WebRTC и ключей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRemovedRecorderSettingsAreIgnored(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("APP_ENV", "local")
@@ -48,8 +64,11 @@ func TestRemovedRecorderSettingsAreIgnored(t *testing.T) {
 	}
 }
 
-// TestProductionOperationsNeedOnlyMetricsSecret checks that removing the old
-// recording API does not weaken authentication for health administration.
+// TestProductionOperationsNeedOnlyMetricsSecret проверяет обязательность секрета метрик и
+// отсутствие зависимости служебных запросов от устаревшего ключа записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProductionOperationsNeedOnlyMetricsSecret(t *testing.T) {
 	t.Setenv("WORKER_INTERNAL_SECRET", "")
 	t.Setenv("METRICS_SECRET", strings.Repeat("m", 32))
@@ -62,8 +81,11 @@ func TestProductionOperationsNeedOnlyMetricsSecret(t *testing.T) {
 	}
 }
 
-// TestProductionIgnoresRetiredRecorderSecret preserves upgrade compatibility
-// while retaining distinct credentials for current production services.
+// TestProductionIgnoresRetiredRecorderSecret проверяет игнорирование устаревшего секрета записи и
+// разделение секретов действующих сервисов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProductionIgnoresRetiredRecorderSecret(t *testing.T) {
 	for i, key := range []string{"JWT_SECRET", "MEDIA_TICKET_SECRET", "MEDIA_INTERNAL_SECRET", "METRICS_SECRET", "TURN_SHARED_SECRET"} {
 		t.Setenv(key, strings.Repeat(string(rune('a'+i)), 32))
@@ -86,6 +108,10 @@ func TestProductionIgnoresRetiredRecorderSecret(t *testing.T) {
 	}
 }
 
+// TestRecordingDiskReserveBounds проверяет границы допустимого резерва диска для записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingDiskReserveBounds(t *testing.T) {
 	for _, raw := range []string{"-1", "102401", "18446744073709551616", "invalid"} {
 		t.Setenv("RECORDING_DISK_RESERVE_MIB", raw)

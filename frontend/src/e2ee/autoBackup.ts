@@ -47,6 +47,13 @@ type Settings = Status & {
   retired?: string[];
 };
 
+/**
+ * Последовательно выполняет операции копирования для одного аккаунта.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ * @param fn — Операция в пределах выбранного хранилища.
+ */
 function exclusive<T>(
   userId: string,
   signal: AbortSignal | undefined,
@@ -59,12 +66,22 @@ function exclusive<T>(
   );
 }
 
+/**
+ * Проверяет полномочия устройства на управление копиями.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 async function trusted(userId: string) {
   const keys = await authority(userId);
   if (!keys) throw new Error(trustedOnly);
   return keys;
 }
 
+/**
+ * Читает настройки копирования из локального хранилища.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 async function settings(userId: string): Promise<Settings> {
   return withVault(
     userId,
@@ -73,6 +90,13 @@ async function settings(userId: string): Promise<Settings> {
   );
 }
 
+/**
+ * Сохраняет параметры копирования для текущего устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param prefs — Локальные настройки резервного копирования.
+ */
 async function save(userId: string, keys: Authority, prefs: Settings) {
   return withVault(userId, async (vault) => {
     // Revocation and re-enrollment also remove consent. A delayed response
@@ -86,12 +110,22 @@ async function save(userId: string, keys: Authority, prefs: Settings) {
   });
 }
 
+/**
+ * Возвращает состояние и время последнего копирования.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export async function backupStatus(userId: string): Promise<Status> {
   if (!(await hasLocalDevice(userId))) return { enabled: false };
   const { enabled, lastBackup, error } = await settings(userId);
   return { enabled, lastBackup, error };
 }
 
+/**
+ * Вычисляет контрольную сумму архива.
+ *
+ * @param file — Зашифрованный архив истории.
+ */
 async function checksum(file: Blob) {
   return base64(
     new Uint8Array(
@@ -100,6 +134,14 @@ async function checksum(file: Blob) {
   );
 }
 
+/**
+ * Запрашивает нужную версию копии и проверяет её актуальность.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param info — Идентификатор и версия копии истории.
+ * @param signal — Сигнал отмены операции.
+ */
 async function selectedCopy(
   userId: string,
   keys: Authority,
@@ -112,6 +154,13 @@ async function selectedCopy(
   return readManifest(userId, keys, record);
 }
 
+/**
+ * Проверяет подпись и открывает описание частей архива.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param record — Сохранённая запись.
+ */
 async function readManifest(
   userId: string,
   keys: Authority,
@@ -140,6 +189,13 @@ async function readManifest(
   return manifest;
 }
 
+/**
+ * Находит текущую серверную копию устройства.
+ *
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param prefs — Локальные настройки резервного копирования.
+ * @param signal — Сигнал отмены операции.
+ */
 async function currentCopy(
   keys: Authority,
   prefs: Settings,
@@ -169,6 +225,14 @@ async function currentCopy(
 
 // Only retire IDs from our private upload journal or an authenticated
 // manifest that has been replaced/deleted. Never infer ownership from a list.
+/**
+ * Удаляет части архива, для которых завершена публикация замены.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param prefs — Локальные настройки резервного копирования.
+ * @param signal — Сигнал отмены операции.
+ */
 async function reclaim(
   userId: string,
   keys: Authority,
@@ -193,6 +257,14 @@ async function reclaim(
   await save(userId, keys, prefs);
 }
 
+/**
+ * Согласует незавершённую публикацию с состоянием на сервере.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param prefs — Локальные настройки резервного копирования.
+ * @param signal — Сигнал отмены операции.
+ */
 async function reconcile(
   userId: string,
   keys: Authority,
@@ -231,6 +303,11 @@ async function reconcile(
   return { current, previous };
 }
 
+/**
+ * Читает версию локальной истории для проверки изменений.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 function historyVersion(userId: string) {
   return withVault(
     userId,
@@ -238,6 +315,14 @@ function historyVersion(userId: string) {
   );
 }
 
+/**
+ * Публикует части архива и описание новой копии.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param keys — Полномочия текущего доверенного устройства.
+ * @param prefs — Локальные настройки резервного копирования.
+ * @param signal — Сигнал отмены операции.
+ */
 async function publish(
   userId: string,
   keys: Authority,
@@ -318,6 +403,13 @@ async function publish(
   if (previous.length) await reclaim(userId, keys, prefs, signal);
 }
 
+/**
+ * Обрабатывает согласие и при необходимости обновляет копию.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ * @param consent — Новое согласие на копирование или отсутствие изменения.
+ */
 async function run(userId: string, signal?: AbortSignal, consent?: boolean) {
   signal?.throwIfAborted();
   const prefs = await settings(userId);
@@ -363,6 +455,13 @@ async function run(userId: string, signal?: AbortSignal, consent?: boolean) {
   }
 }
 
+/**
+ * Сохраняет выбор пользователя для автоматического копирования.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param enabled — Разрешение пользователя на фоновое копирование.
+ * @param signal — Сигнал отмены операции.
+ */
 export function setAutoBackup(
   userId: string,
   enabled: boolean,
@@ -371,6 +470,12 @@ export function setAutoBackup(
   return exclusive(userId, signal, () => run(userId, signal, enabled));
 }
 
+/**
+ * Проверяет необходимость фоновой копии с учётом ранее данного согласия.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function runAutoBackup(
   userId: string,
   signal?: AbortSignal,
@@ -379,6 +484,13 @@ export async function runAutoBackup(
   return exclusive(userId, signal, () => run(userId, signal));
 }
 
+/**
+ * Проверяет и объединяет выбранную копию с локальной историей.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param info — Идентификатор и версия копии истории.
+ * @param signal — Сигнал отмены операции.
+ */
 export function restoreBackup(
   userId: string,
   info: SyncInfo,
@@ -410,6 +522,13 @@ export function restoreBackup(
   });
 }
 
+/**
+ * Удаляет выбранный архив и связанные с ним части.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param info — Идентификатор и версия копии истории.
+ * @param signal — Сигнал отмены операции.
+ */
 export function deleteBackup(
   userId: string,
   info: SyncInfo,

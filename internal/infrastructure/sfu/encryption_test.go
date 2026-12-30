@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package sfu
 
 import (
@@ -9,6 +17,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
+// TestEncryptedRoomCannotMixModesOrSubscribeEgress проверяет запрет смешивания режимов и серверной
+// подписки на поток зашифрованной комнаты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptedRoomCannotMixModesOrSubscribeEgress(t *testing.T) {
 	ctx := context.Background()
 	manager := newLifecycleManager(t)

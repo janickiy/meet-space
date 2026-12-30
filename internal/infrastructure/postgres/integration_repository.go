@@ -387,8 +387,13 @@ func (r *IntegrationRepository) SaveMapping(ctx context.Context, job jobs.Job, m
 	})
 }
 
-// WithCalendar выполняет все запросы синхронизации через соединение, владеющее
-// сессионной блокировкой конференции. Отдельные изменения фиксируются как обычно.
+// WithCalendar выполняет все запросы синхронизации через соединение, владеющее сессионной
+// блокировкой конференции. Отдельные изменения фиксируются как обычно.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - conferenceID: идентификатор конференции.
+//   - run: функция синхронизации на соединении с блокировкой конференции.
 func (r *IntegrationRepository) WithCalendar(ctx context.Context, conferenceID string, run func(u.Repository) error) error {
 	return r.db.WithContext(ctx).Connection(func(db *gorm.DB) error {
 		// GORM Connection закрепляет *sql.Conn на всё время обратного вызова.
@@ -602,6 +607,10 @@ func (r *IntegrationRepository) ScheduleReminders(ctx context.Context, offsets [
 }
 
 // DeliveryOutcome возвращает исход зафиксированной доставки только владельцу действующей аренды.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (r *IntegrationRepository) DeliveryOutcome(ctx context.Context, job jobs.Job) (string, string, error) {
 	// Одним запросом проверяем владельца и ранее зафиксированный исход.
 	var previous struct{ Status, ErrorCode string }

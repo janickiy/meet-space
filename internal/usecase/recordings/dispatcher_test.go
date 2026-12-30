@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package recordings
 
 import (
@@ -17,11 +25,23 @@ type commandQueueFixture struct {
 	settleErr error
 }
 
+// ClaimCommand подсчитывает попытки получения команды и возвращает
+// подготовленную команду с учётом отмены.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Разрешено ли получать команды запуска.
 func (q *commandQueueFixture) ClaimCommand(ctx context.Context, _ bool) (records.OutboxCommand, error) {
 	q.claims++
 	return q.command, ctx.Err()
 }
 
+// settle сверяет аренду и допускает только один итог обработки команды.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - cmd: Команда очереди записи.
+//   - result: Ожидаемый итог обработки.
 func (q *commandQueueFixture) settle(ctx context.Context, cmd records.OutboxCommand, result string) error {
 	if q.result != "" || q.command != cmd {
 		return errors.New("duplicate settlement or different lease")
@@ -30,19 +50,40 @@ func (q *commandQueueFixture) settle(ctx context.Context, cmd records.OutboxComm
 	return errors.Join(q.settleErr, ctx.Err())
 }
 
+// CompleteCommand фиксирует успешное завершение тестовой команды.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - cmd: Выполненная команда очереди записи.
 func (q *commandQueueFixture) CompleteCommand(ctx context.Context, cmd records.OutboxCommand) error {
 	return q.settle(ctx, cmd, "complete")
 }
 
+// RetryCommand сохраняет задержку и отмечает команду для повторной доставки.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - cmd: Команда для повторной доставки.
+//   - delay: Время до повторной попытки.
 func (q *commandQueueFixture) RetryCommand(ctx context.Context, cmd records.OutboxCommand, delay time.Duration) error {
 	q.delay = delay
 	return q.settle(ctx, cmd, "retry")
 }
 
+// FailCommand фиксирует окончательную ошибку команды очереди.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - cmd: Команда, завершившаяся ошибкой.
 func (q *commandQueueFixture) FailCommand(ctx context.Context, cmd records.OutboxCommand) error {
 	return q.settle(ctx, cmd, "failed")
 }
 
+// TestRecordingCommandDelivery проверяет варианты подтверждения, повтора и отказа
+// при доставке команд записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingCommandDelivery(t *testing.T) {
 	transient := errors.New("temporarily unavailable")
 	for _, tc := range []struct {
@@ -87,6 +128,11 @@ func TestRecordingCommandDelivery(t *testing.T) {
 	}
 }
 
+// TestRecordingCommandDoesNotOverwriteLostAcknowledgement проверяет отсутствие повторной фиксации
+// при потере подтверждения команды записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingCommandDoesNotOverwriteLostAcknowledgement(t *testing.T) {
 	q := &commandQueueFixture{settleErr: records.ErrRecordStateChanged}
 	d := NewCommandDispatcher(q, func(context.Context, records.Command) error { return nil }, func() bool { return true })

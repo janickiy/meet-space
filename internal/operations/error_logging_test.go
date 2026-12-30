@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package operations
 
 import (
@@ -18,12 +26,22 @@ type captureErrors struct {
 	events []errorlogs.Event
 }
 
+// Record сохраняет событие в тестовом журнале под блокировкой.
+//
+// @Parameters:
+//   - e: Событие ошибки для последующей проверки.
 func (c *captureErrors) Record(e errorlogs.Event) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.events = append(c.events, e)
 	return true
 }
+
+// TestErrorHandlerPrivacyLevelsAttributesAndStdout проверяет очистку атрибутов, отбор уровней
+// ошибок и вывод журнала в stdout.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestErrorHandlerPrivacyLevelsAttributesAndStdout(t *testing.T) {
 	capture := &captureErrors{}
 	reset := SetErrorRecorder(capture)
@@ -67,6 +85,11 @@ type controlledWriter struct {
 	entered chan struct{}
 }
 
+// WriteBatch запоминает отправленную партию событий и моделирует задержку или отказ хранилища.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - b: Партия событий журнала ошибок.
 func (w *controlledWriter) WriteBatch(ctx context.Context, b errorlogs.Batch) error {
 	w.mu.Lock()
 	w.calls = append(w.calls, b)
@@ -84,6 +107,12 @@ func (w *controlledWriter) WriteBatch(ctx context.Context, b errorlogs.Batch) er
 	}
 	return nil
 }
+
+// TestErrorRecorderBoundedNonBlockingAndShutdownFlush проверяет ограничение очереди, неблокирующую
+// запись ошибок и сброс остатка при остановке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestErrorRecorderBoundedNonBlockingAndShutdownFlush(t *testing.T) {
 	writer := &controlledWriter{}
 	r := NewErrorRecorder(writer)
@@ -110,6 +139,12 @@ func TestErrorRecorderBoundedNonBlockingAndShutdownFlush(t *testing.T) {
 		t.Fatal("closed recorder accepted an event")
 	}
 }
+
+// TestErrorRecorderRetriesSameBatchIdentity проверяет сохранение идентификатора партии
+// ошибок при повторной отправке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestErrorRecorderRetriesSameBatchIdentity(t *testing.T) {
 	writer := &controlledWriter{fail: true, entered: make(chan struct{}, 8)}
 	r := NewErrorRecorder(writer)
@@ -133,6 +168,12 @@ func TestErrorRecorderRetriesSameBatchIdentity(t *testing.T) {
 		t.Fatal("retry was not flushed")
 	}
 }
+
+// TestErrorRecorderConcurrentCloseAndRecord проверяет одновременную
+// регистрацию ошибок и закрытие журнала.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestErrorRecorderConcurrentCloseAndRecord(t *testing.T) {
 	r := NewErrorRecorder(&controlledWriter{})
 	var wg sync.WaitGroup

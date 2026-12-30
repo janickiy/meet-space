@@ -42,11 +42,17 @@ export function ConferenceDetails(props: ConferenceViewProps) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const encryption = useMutation({
+    /**
+     * Меняет режим шифрования конференции.
+     *
+     * @param enabled — Включено ли действие.
+     */
     mutationFn: (enabled: boolean) =>
       request(`/conferences/${encodeURIComponent(id)}/e2ee`, {
         method: "PUT",
         body: { enabled },
       }),
+    /** Обновляет сведения о конференции после смены режима. */
     onSuccess: () =>
       Promise.all(
         ["conference", "conferences", "prejoin-conference"].map((key) =>

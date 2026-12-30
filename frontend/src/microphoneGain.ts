@@ -12,6 +12,11 @@ export class MicrophoneGain {
   private volume: number;
   onEnded: (() => void) | null = null;
 
+  /**
+   * Задаёт начальное усиление микрофона.
+   *
+   * @param volume — Уровень громкости.
+   */
   constructor(volume: number = DEFAULT_AUDIO_VOLUMES.microphoneVolume) {
     this.volume = normalizeAudioVolume(
       volume,
@@ -26,19 +31,26 @@ export class MicrophoneGain {
     this.context.addEventListener("statechange", this.contextChanged);
   }
 
+  /** Возвращает исходную дорожку микрофона. */
   get inputTrack() {
     return this.input;
   }
 
+  /** Возвращает обработанную дорожку для передачи. */
   get outputTrack() {
     return this.output;
   }
 
+  /** Сообщает текущее состояние аудиоконтекста. */
   get contextState() {
     return this.context.state;
   }
 
-  /** Меняет уровень исходящего звука, сохраняя захват и опубликованную дорожку. */
+  /**
+   * Меняет уровень исходящего звука, сохраняя захват и опубликованную дорожку.
+   *
+   * @param volume — Уровень громкости.
+   */
   setVolume(volume: number) {
     this.volume = normalizeAudioVolume(
       volume,
@@ -47,6 +59,7 @@ export class MicrophoneGain {
     if (this.gain) this.gain.gain.value = this.volume;
   }
 
+  /** Возобновляет обработку звука. */
   private resume(): Promise<boolean> {
     try {
       return this.context.resume().then(
@@ -58,6 +71,11 @@ export class MicrophoneGain {
     }
   }
 
+  /**
+   * Подключает входную дорожку к регулятору усиления.
+   *
+   * @param input — Исходная дорожка микрофона.
+   */
   async attach(input: MediaStreamTrack): Promise<MediaStreamTrack> {
     if (this.disposed || this.input || input.kind !== "audio") {
       input.stop();
@@ -111,17 +129,20 @@ export class MicrophoneGain {
     }
   }
 
+  /** Реагирует на завершение входной дорожки. */
   private inputEnded = () => {
     const ended = this.onEnded;
     this.dispose();
     ended?.();
   };
 
+  /** Обрабатывает изменение состояния аудиоконтекста. */
   private contextChanged = () => {
     if (this.attached && !this.disposed && this.context.state !== "running")
       this.inputEnded();
   };
 
+  /** Освобождает аудиоузлы и связанные обработчики. */
   dispose() {
     if (this.disposed) return;
     this.disposed = true;

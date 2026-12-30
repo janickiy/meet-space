@@ -3,11 +3,24 @@ import { requireRecovery } from "./devices";
 import { base64, bytes, seal, unseal, utf8, withVault } from "./vault";
 
 const limit = 64 * 1024 * 1024;
+/**
+ * Привязывает архив к серверу и аккаунту.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 const context = (userId: string) =>
   "meetspace/history/v1\n" + serverOrigin() + "\n" + userId;
 const namePattern =
   /^history\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-zA-Z0-9+/]{43}=$/;
 
+/**
+ * Получает ключ архива из данных восстановления.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Резервный код восстановления доступа.
+ * @param salt — Случайная соль для выработки ключа.
+ */
 async function derive(
   userId: string,
   rootKey: string,
@@ -32,6 +45,13 @@ async function derive(
 }
 
 // Only confirmed history. Restoring an old sending ratchet could reuse a generation.
+/**
+ * Создаёт зашифрованный файл истории.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Резервный код восстановления доступа.
+ */
 export async function exportHistory(
   userId: string,
   rootKey: string,
@@ -40,6 +60,14 @@ export async function exportHistory(
   return (await historySnapshot(userId, rootKey, code)).file;
 }
 
+/**
+ * Формирует снимок подтверждённых сообщений и версию архива.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Резервный код восстановления доступа.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function historySnapshot(
   userId: string,
   rootKey: string,
@@ -65,6 +93,15 @@ export async function historySnapshot(
   return { file: blob, version };
 }
 
+/**
+ * Проверяет и импортирует файл истории в профиль.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Резервный код восстановления доступа.
+ * @param file — Зашифрованный архив истории.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function importHistory(
   userId: string,
   rootKey: string,
@@ -91,6 +128,12 @@ export async function importHistory(
   }
 }
 
+/**
+ * Отбирает подтверждённые записи истории для экспорта.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function confirmedHistory(userId: string, signal?: AbortSignal) {
   const records: Record<string, unknown> = {};
   const version = await withVault(userId, async (vault) => {
@@ -112,6 +155,13 @@ export async function confirmedHistory(userId: string, signal?: AbortSignal) {
   return { records, version };
 }
 
+/**
+ * Объединяет записи истории с содержимым локального хранилища.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param records — Записи переносимой истории.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function mergeHistory(
   userId: string,
   records: Record<string, unknown>,

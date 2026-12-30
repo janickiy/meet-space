@@ -4,6 +4,11 @@ import { execFileSync } from "node:child_process";
 // Validate only a locally built frontend image; no API or external site is used.
 const image = process.argv[2];
 assert.ok(image, "Provide the local frontend image tag as the first argument");
+/**
+ * Запускает команду Docker с ограничением времени и возвращает её вывод.
+ *
+ * @param args — аргументы командной строки Docker.
+ */
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 30_000 }).trim();
 const container = docker(
@@ -25,6 +30,11 @@ try {
   const address = docker("port", container, "8080/tcp");
   assert.match(address, /^127\.0\.0\.1:\d+$/);
   const origin = `http://${address}`;
+  /**
+   * Запрашивает ресурс запущенного образа без перехода по перенаправлениям.
+   *
+   * @param path — путь относительно адреса тестового сервера.
+   */
   const request = (path) =>
     fetch(`${origin}${path}`, {
       signal: AbortSignal.timeout(2_000),

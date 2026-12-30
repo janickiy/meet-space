@@ -11,6 +11,11 @@ const baseline = mode === "baseline";
   try {
     const offline = await browser.newPage();
     await fixture(offline, {
+      /**
+       * Имитирует сетевой сбой при выходе из аккаунта.
+       *
+       * @param request — перехваченный маршрут и путь API.
+       */
       intercept: async ({ route, endpoint }) => {
         if (endpoint !== "/auth/logout") return false;
         await route.abort("failed");
@@ -66,6 +71,11 @@ const baseline = mode === "baseline";
       releaseUser = resolve;
     });
     const backend = await fixture(accountSwitch, {
+      /**
+       * Задерживает загрузку пользователей для второго тестового администратора.
+       *
+       * @param route — путь API, номер администратора и функция отправки ответа.
+       */
       intercept: async ({ endpoint, identity, fulfill }) => {
         if (endpoint !== "/users" || identity !== 2) return false;
         await userGate;
@@ -125,6 +135,11 @@ const baseline = mode === "baseline";
       meWaiting = resolve;
     });
     await fixture(lateMe, {
+      /**
+       * Удерживает снимок старого сеанса до разрешения теста вернуть ответ.
+       *
+       * @param route — путь API, функция ответа и фабрика данных сеанса.
+       */
       intercept: async ({ endpoint, fulfill, session }) => {
         if (endpoint !== "/auth/me" || ++meCalls !== 2) return false;
         const captured = session();
@@ -210,6 +225,11 @@ const baseline = mode === "baseline";
     const failures = await browser.newPage();
     let listStatus = 503;
     await fixture(failures, {
+      /**
+       * Моделирует смену статуса ответа при загрузке списка пользователей.
+       *
+       * @param route — путь API и функция отправки ответа.
+       */
       intercept: async ({ endpoint, fulfill }) => {
         if (endpoint !== "/users") return false;
         await fulfill(
@@ -241,6 +261,11 @@ const baseline = mode === "baseline";
     const table = await browser.newPage();
     await table.clock.install();
     await fixture(table, {
+      /**
+       * Проверяет параметры фильтрации при запросах списка пользователей.
+       *
+       * @param route — путь API, запрос Playwright и функция отправки ответа.
+       */
       intercept: async ({ endpoint, request, fulfill }) => {
         if (endpoint !== "/users") return false;
         const { searchParams } = new URL(request.url());

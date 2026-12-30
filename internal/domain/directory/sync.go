@@ -44,10 +44,18 @@ type SyncStatus struct {
 type syncLeaseKey struct{}
 
 // WithSyncLease позволяет репозиторию проверить право воркера на фиксацию снимка.
+//
+// @Parameters:
+//   - ctx: контекст исполнителя синхронизации.
+//   - job: задание очереди с данными действующей аренды.
 func WithSyncLease(ctx context.Context, job jobs.Job) context.Context {
 	return context.WithValue(ctx, syncLeaseKey{}, job)
 }
 
+// SyncLeaseFromContext извлекает из контекста задание, дающее право применить снимок каталога.
+//
+// @Parameters:
+//   - ctx: контекст с данными об аренде задания.
 func SyncLeaseFromContext(ctx context.Context) (jobs.Job, bool) {
 	job, ok := ctx.Value(syncLeaseKey{}).(jobs.Job)
 	return job, ok

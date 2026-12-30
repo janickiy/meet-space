@@ -74,8 +74,11 @@ metadata="$(jq --argjson lowMemory "$low_memory" --arg telemetry "$telemetry" '
   .lowMemoryBuild=$lowMemory | .buildOptions={lowMemory:$lowMemory,clientTelemetryEnabled:$telemetry}
   | .imageIDs={} | .timingsSeconds={}' <<<"$metadata")"
 
-# write_build_metadata atomically saves generated progress outside the source checkout.
-# Arguments: destination basename within the caller-selected artifact directory.
+# write_build_metadata атомарно сохраняет состояние сборки в каталоге артефактов вне дерева
+#   исходников.
+#
+# @args
+#   - $1: имя файла в каталоге вывода.
 write_build_metadata() {
   local destination="$1" pending
   pending="$(mktemp "$output/.build-progress.XXXXXXXX")"
@@ -83,8 +86,13 @@ write_build_metadata() {
   mv -f -- "$pending" "$output/$destination"
 }
 
-# verify_built_image binds a checkpoint to the actual image, source and build platform.
-# Arguments: service name, exact release tag, and optional immutable checkpoint image ID.
+# verify_built_image сверяет собранный образ с исходниками, платформой и сохранённой точкой
+#   возобновления.
+#
+# @args
+#   - $1: название службы.
+#   - $2: точный тег образа релиза.
+#   - $3: ожидаемый идентификатор образа при возобновлении сборки.
 verify_built_image() {
   local service="$1" ref="$2" expected_id="${3:-}" inspected
   inspected="$(docker image inspect "$ref")" || fail "Saved image is missing for $service; restore it or start a new build directory"
@@ -131,8 +139,11 @@ if [[ -n "$checkpoint" ]]; then
 fi
 
 current_service=preparation
-# report_build_failure identifies the failed stage without logging environment secrets.
-# Arguments: process exit status and a short static failure reason.
+# report_build_failure сообщает об этапе сбоя и способе возобновления без вывода секретов окружения.
+#
+# @args
+#   - $1: код завершения процесса.
+#   - $2: краткое описание причины сбоя.
 report_build_failure() {
   local status="$1" reason="$2"
   printf '\nBuild stopped at %s after %s s (%s, exit %s). Completed images are saved in %s/build-progress.json.\nResume with the same arguments and --resume.\n' \

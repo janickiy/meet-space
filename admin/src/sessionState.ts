@@ -4,6 +4,11 @@ import type { QueryClient } from "@tanstack/react-query";
 // logout from silently restoring the HttpOnly-cookie session on reload/focus.
 const signedOutKey = "meetspace-admin-signed-out";
 
+/**
+ * Читает локальный признак выхода из панели.
+ *
+ * @param storage — Хранилище браузера для признака выхода.
+ */
 export function readSignedOut(storage?: Pick<Storage, "getItem">): boolean {
   try {
     return (storage ?? window.sessionStorage).getItem(signedOutKey) === "1";
@@ -12,6 +17,12 @@ export function readSignedOut(storage?: Pick<Storage, "getItem">): boolean {
   }
 }
 
+/**
+ * Сохраняет или снимает признак выхода.
+ *
+ * @param value — Признак завершённого сеанса.
+ * @param storage — Хранилище браузера для признака выхода.
+ */
 export function rememberSignedOut(
   value: boolean,
   storage?: Pick<Storage, "setItem" | "removeItem">,
@@ -25,6 +36,11 @@ export function rememberSignedOut(
   }
 }
 
+/**
+ * Очищает кэш данных административного сеанса.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ */
 export function clearAdministrativeCache(client: QueryClient) {
   void client.cancelQueries({ queryKey: ["admin"] });
   void client.cancelQueries({ queryKey: ["admin-session"] });

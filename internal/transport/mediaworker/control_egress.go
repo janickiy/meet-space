@@ -181,6 +181,10 @@ func (h *Handler) egress(w http.ResponseWriter, r *http.Request) {
 	control := http.NewResponseController(w)
 	encoder := json.NewEncoder(w)
 
+	// write отправляет кадр потока записи в формате JSON и сообщает об успехе передачи.
+	//
+	// @Parameters:
+	//   - frame: данные или служебное сообщение для обработчика записи.
 	write := func(frame media.EgressFrame) bool {
 		if err := control.SetWriteDeadline(time.Now().Add(h.cfg.OperationTimeout)); err != nil {
 			return false

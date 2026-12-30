@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -15,6 +23,10 @@ import (
 
 type diagnosticsTokens struct{}
 
+// Verify принимает тестовый пользовательский токен диагностики и отклоняет остальные.
+//
+// @Parameters:
+//   - v: Токен доступа.
 func (diagnosticsTokens) Verify(v string) (string, error) {
 	if v == "user-token" {
 		return "user-id", nil
@@ -24,22 +36,48 @@ func (diagnosticsTokens) Verify(v string) (string, error) {
 
 type diagnosticsAccess struct{ allowed bool }
 
+// IsAdmin возвращает заданное право пользователя на доступ к диагностике.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (a *diagnosticsAccess) IsAdmin(context.Context, string) (bool, error) { return a.allowed, nil }
 
 type diagnosticsService struct{}
 
+// Capabilities возвращает тестовые возможности платформы с записью только звука.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (diagnosticsService) Capabilities(context.Context) platform.Capabilities {
 	return platform.Capabilities{RecordingModes: []string{"audio_only"}}
 }
+
+// Summary имитирует готовность API в сводке состояния платформы.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (diagnosticsService) Summary(context.Context) (platform.Summary, error) {
 	return platform.Summary{APIReady: true, Dependencies: map[string]bool{}}, nil
 }
 
+// TestPlatformDiagnosticsPreservesUserCapability проверяет доступ к диагностике по правам
+// пользователя независимо от административной cookie.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPlatformDiagnosticsPreservesUserCapability(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := NewRouter()
 	access := &diagnosticsAccess{}
 	RegisterPlatformStatusRoutes(router, &platformapp.Handler{Service: diagnosticsService{}}, httpmiddleware.Authenticate(diagnosticsTokens{}), access)
+
+	// request запрашивает состояние платформы с cookie администратора и необязательным токеном
+	// пользователя.
+	//
+	// @Parameters:
+	//   - path: Путь запроса.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
 	request := func(path, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", path, nil)
 		if token != "" {
@@ -72,6 +110,12 @@ func TestPlatformDiagnosticsPreservesUserCapability(t *testing.T) {
 		t.Fatal("public capabilities regressed", got)
 	}
 }
+
+// TestPublicRouterAlwaysRejectsAdminNamespace проверяет безусловный запрет административных
+// маршрутов на публичном сервере.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPublicRouterAlwaysRejectsAdminNamespace(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := NewRouter()

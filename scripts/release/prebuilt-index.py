@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 
+# main сверяет обе архитектуры с коммитом релиза и публикует общий индекс.
 def main():
     """Validate both architectures against the release commit before publishing the index."""
     root, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package config
 
 import (
@@ -10,8 +18,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// TestDevelopmentPortsStayOnLoopback checks the committed template without
-// loading an operator's .env, contacting Docker, or starting any services.
+// TestDevelopmentPortsStayOnLoopback проверяет в шаблоне привязку портов разработки к локальному
+// интерфейсу без запуска Docker или чтения .env.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDevelopmentPortsStayOnLoopback(t *testing.T) {
 	_, source, _, _ := runtime.Caller(0)
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(source), "../../docker-compose.yml"))
@@ -51,8 +62,11 @@ func TestDevelopmentPortsStayOnLoopback(t *testing.T) {
 	}
 }
 
-// TestRecorderDoesNotExposeWebRTCPorts ensures only the SFU accepts media
-// connections; the recorder keeps its loopback administration and debug ports.
+// TestRecorderDoesNotExposeWebRTCPorts проверяет, что порты WebRTC публикует только SFU, а
+// служебные порты записи остаются локальными.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecorderDoesNotExposeWebRTCPorts(t *testing.T) {
 	_, source, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(source), "../..")

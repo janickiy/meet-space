@@ -10,11 +10,27 @@ export type SyncInfo = {
 };
 export type SyncRecord = SyncInfo & { data: string; signature: string };
 
+/**
+ * Строит адрес коллекции или конкретной записи синхронизации.
+ *
+ * @param kind — Вид синхронизируемого объекта.
+ * @param id — Идентификатор объекта синхронизации.
+ */
 function path(kind: SyncKind, id: string) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id))
     throw new Error("Некорректный идентификатор.");
   return `/e2ee/sync/${kind}/${id}`;
 }
+/**
+ * Формирует подписываемое представление версии записи.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param kind — Вид синхронизируемого объекта.
+ * @param id — Идентификатор объекта синхронизации.
+ * @param deviceId — Идентификатор устройства.
+ * @param revision — Версия сохранённых данных.
+ * @param data — Содержимое синхронизируемой записи.
+ */
 function transcript(
   userId: string,
   kind: SyncKind,
@@ -36,6 +52,12 @@ function transcript(
     "\n",
   );
 }
+/**
+ * Получает список доступных версий объектов.
+ *
+ * @param kind — Вид синхронизируемого объекта.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function listSync(
   kind: Exclude<SyncKind, "pair" | "transfer">,
   signal?: AbortSignal,
@@ -45,6 +67,13 @@ export async function listSync(
   });
   return items ?? [];
 }
+/**
+ * Загружает запись синхронизации по идентификатору.
+ *
+ * @param kind — Вид синхронизируемого объекта.
+ * @param id — Идентификатор объекта синхронизации.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function getSync(
   kind: SyncKind,
   id: string,
@@ -54,6 +83,14 @@ export async function getSync(
   if (item.id !== id) throw new Error("Подмена данных синхронизации.");
   return item;
 }
+/**
+ * Проверяет подпись и принадлежность полученной записи.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param kind — Вид синхронизируемого объекта.
+ * @param record — Сохранённая запись.
+ * @param publicKey — Открытый ключ для проверки.
+ */
 export async function verifySync(
   userId: string,
   kind: SyncKind,
@@ -73,6 +110,18 @@ export async function verifySync(
     record.signature,
   );
 }
+/**
+ * Подписывает и публикует версию объекта синхронизации.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param kind — Вид синхронизируемого объекта.
+ * @param id — Идентификатор объекта синхронизации.
+ * @param deviceId — Идентификатор устройства.
+ * @param signKey — Ключ подписи запроса.
+ * @param revision — Версия сохранённых данных.
+ * @param data — Содержимое синхронизируемой записи.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function putSync(
   userId: string,
   kind: SyncKind,
@@ -93,6 +142,16 @@ export async function putSync(
     signal,
   });
 }
+/**
+ * Подтверждает удаление выбранной версии записи подписью.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param kind — Вид синхронизируемого объекта.
+ * @param info — Сведения о выбранной записи.
+ * @param deviceId — Идентификатор устройства.
+ * @param signKey — Ключ подписи запроса.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function deleteSync(
   userId: string,
   kind: SyncKind,

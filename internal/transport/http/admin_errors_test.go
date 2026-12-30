@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -28,12 +36,23 @@ type errorResourceProbe struct {
 	err        error
 }
 
+// ListErrors сохраняет фильтры и признак авторизации, возвращая тестовую страницу ошибок.
+//
+// @Parameters:
+//   - ctx: Контекст с авторизацией администратора.
+//   - q: Условия отбора событий.
 func (p *errorResourceProbe) ListErrors(ctx context.Context, q errorlogs.Query) (errorlogs.Page, error) {
 	p.calls++
 	p.query = q
 	_, p.authorized = domain.AuthorizationFromContext(ctx)
 	return errorlogs.Page{Items: []errorlogs.Event{{ID: "00000000-0000-4000-8000-000000000002", Service: "api", Level: "ERROR", Code: "request.failed", Message: "Ошибка обработки запроса", Count: 2}}, RetentionDays: 14, MaxRecords: 20000}, p.err
 }
+
+// ErrorDetail запоминает идентификатор ошибки и наличие авторизации при запросе подробностей.
+//
+// @Parameters:
+//   - ctx: Контекст с авторизацией администратора.
+//   - id: Идентификатор события журнала.
 func (p *errorResourceProbe) ErrorDetail(ctx context.Context, id string) (errorlogs.Event, error) {
 	p.calls++
 	p.id = id
@@ -43,6 +62,11 @@ func (p *errorResourceProbe) ErrorDetail(ctx context.Context, id string) (errorl
 
 type errorRouteAuthRepo struct{ adminRouteRepo }
 
+// Authenticate отклоняет истёкшую сессию перед проверкой администратора.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - h: Хеш токена сессии.
 func (r *errorRouteAuthRepo) Authenticate(ctx context.Context, h string) (domain.Administrator, error) {
 	if !r.session.ExpiresAt.After(time.Now()) {
 		return domain.Administrator{}, apperrors.ErrUnauthorized
@@ -50,6 +74,11 @@ func (r *errorRouteAuthRepo) Authenticate(ctx context.Context, h string) (domain
 	return r.adminRouteRepo.Authenticate(ctx, h)
 }
 
+// errorTestRouter создаёт маршрутизатор журнала ошибок и тестовую сессию администратора.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - resources: Обработчик запросов к журналу.
 func errorTestRouter(t *testing.T, resources AdminResources) (*gin.Engine, *errorRouteAuthRepo, *http.Cookie) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -65,6 +94,13 @@ func errorTestRouter(t *testing.T, resources AdminResources) (*gin.Engine, *erro
 	}
 	return router, repo, &http.Cookie{Name: domain.CookieName, Value: token}
 }
+
+// errorRequest выполняет GET-запрос к журналу и возвращает записанный HTTP-ответ.
+//
+// @Parameters:
+//   - router: Маршрутизатор административной панели.
+//   - path: Путь с параметрами запроса.
+//   - cookie: Необязательная cookie сессии.
 func errorRequest(router *gin.Engine, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	if cookie != nil {
@@ -74,6 +110,12 @@ func errorRequest(router *gin.Engine, path string, cookie *http.Cookie) *httptes
 	router.ServeHTTP(out, req)
 	return out
 }
+
+// TestAdminErrorListAndDetailsContract проверяет ответы HTTP для списка ошибок и
+// подробностей отдельного события.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorListAndDetailsContract(t *testing.T) {
 	probe := &errorResourceProbe{}
 	router, _, cookie := errorTestRouter(t, probe)
@@ -112,6 +154,12 @@ func TestAdminErrorListAndDetailsContract(t *testing.T) {
 		t.Fatal("missing detail status", w.Code)
 	}
 }
+
+// TestAdminErrorsRejectAmbiguousOrUnboundedFilters проверяет отказ при неоднозначных фильтрах
+// журнала и превышении лимитов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorsRejectAmbiguousOrUnboundedFilters(t *testing.T) {
 	probe := &errorResourceProbe{}
 	router, _, cookie := errorTestRouter(t, probe)
@@ -136,6 +184,12 @@ func TestAdminErrorsRejectAmbiguousOrUnboundedFilters(t *testing.T) {
 		t.Fatal("warning alias or default page size mismatch", w.Code)
 	}
 }
+
+// TestAdminErrorsRequireLiveAdministrativeSession проверяет обязательное наличие действующей сессии
+// администратора для чтения журнала.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorsRequireLiveAdministrativeSession(t *testing.T) {
 	probe := &errorResourceProbe{}
 	router, repo, cookie := errorTestRouter(t, probe)
@@ -175,6 +229,11 @@ func TestAdminErrorsRequireLiveAdministrativeSession(t *testing.T) {
 	}
 }
 
+// TestAdminErrorClientReportsRequireSessionOriginAndCSRF проверяет сессию, источник и токен CSRF
+// при приёме отчётов об ошибках клиента.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminErrorClientReportsRequireSessionOriginAndCSRF(t *testing.T) {
 	router, _, cookie := errorTestRouter(t, &errorResourceProbe{})
 	payload := `{"version":"synthetic-admin-release","route":"/errors","code":"uncaught_error","browser":"chromium","stack":[]}`

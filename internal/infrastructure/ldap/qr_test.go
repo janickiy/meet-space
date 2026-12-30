@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package ldap
 
 import (
@@ -9,8 +17,19 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/directory"
 )
 
+// TestQRServiceBindChecksLiveMembershipAndAccount проверяет актуальность членства и состояния
+// аккаунта при входе по QR-коду через служебную привязку LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestQRServiceBindChecksLiveMembershipAndAccount(t *testing.T) {
 	cfg := directory.Config{Mode: directory.ModeAD, UserFilter: "(objectClass=user)", LoginAttribute: "uid", EmailAttribute: "mail", IDAttribute: "employeeNumber", NameAttribute: "cn", UsersDN: "ou=people,dc=example,dc=test", GroupMembershipAttribute: "memberOf", GroupDN: "cn=allowed,dc=example,dc=test", BindDN: "cn=service,dc=example,dc=test", NestedGroups: true}
+
+	// makeEntry создаёт запись LDAP с заданными флагами и сроком действия учётной записи.
+	//
+	// @Parameters:
+	//   - control: Значение атрибута userAccountControl.
+	//   - expires: Значение атрибута accountExpires.
 	makeEntry := func(control, expires string) *ldap.Entry {
 		return ldap.NewEntry("uid=employee,ou=people,dc=example,dc=test", map[string][]string{
 			"employeeNumber": {"stable-id"}, "uid": {"employee"}, "mail": {"employee@example.test"}, "cn": {"Employee"},

@@ -29,7 +29,11 @@ type Handler struct {
 	groupDownloads GroupDownloads
 }
 
-// The message body includes a base64-encoded MLS frame and a bounded set of UUIDs.
+// bindMessage разбирает сообщение с учётом места для кадра MLS в Base64 и списка UUID.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - request: указатель на структуру для декодирования тела запроса.
 func (h *Handler) bindMessage(c *gin.Context, request any) bool {
 	if h.namespace == "conversations" {
 		return httpresponse.BindJSONLimit(c, request, false, 4*chat.MaxCiphertextBytes/3+4096)
@@ -119,6 +123,31 @@ func (h *Handler) Send(c *gin.Context) {
 	c.JSON(status, gin.H{"status": "success", "item": item})
 }
 
+// Forward принимает запрос на пересылку сообщений в целевой чат.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+func (h *Handler) Forward(c *gin.Context) {
+	id, ok := parameter(c, "id")
+	if !ok {
+		return
+	}
+	var request chat.ForwardRequest
+	if !httpresponse.BindJSON(c, &request, false) {
+		return
+	}
+	items, created, err := h.service.Forward(c.Request.Context(), httpmiddleware.UserID(c), id, request)
+	if err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	c.JSON(status, gin.H{"status": "success", "items": items})
+}
+
 // При редактировании существующий текст сообщения автора изменяется после проверки видимости и возможности редактирования.
 //
 // @Parameters:
@@ -144,7 +173,10 @@ func (h *Handler) Edit(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
 }
 
-// SetReaction replaces the account's reaction to a message or clears it with explicit null.
+// SetReaction заменяет реакцию пользователя на сообщение или снимает её при явном null.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) SetReaction(c *gin.Context) {
 	id, ok := parameter(c, "id")
 	if !ok {

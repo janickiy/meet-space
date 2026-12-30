@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -13,8 +21,11 @@ type attachmentType struct {
 	aliases []string
 }
 
-// zipDocument declares a document container and MIME aliases reported by browsers.
-// The content validator still checks the uploaded container independently.
+// zipDocument описывает формат документа в ZIP-контейнере и допустимые MIME-типы браузера.
+// Содержимое контейнера проверяется отдельно.
+//
+// @Parameters:
+//   - mediaType: канонический MIME-тип документа или архива.
 func zipDocument(mediaType string) attachmentType {
 	return attachmentType{mime: mediaType, aliases: []string{"application/zip", "application/x-zip", "application/x-zip-compressed"}}
 }
@@ -146,15 +157,22 @@ var attachmentTypes = map[string]attachmentType{
 	".asciidoc": {mime: "text/plain"},
 }
 
-// AttachmentMIMEType returns the canonical MIME type for a supported filename.
-// The final extension also covers compound archive names such as backup.tar.gz.
+// AttachmentMIMEType определяет канонический MIME-тип вложения по последнему расширению имени
+// файла, в том числе для составных имён вроде backup.tar.gz.
+//
+// @Parameters:
+//   - filename: имя вложения с расширением.
 func AttachmentMIMEType(filename string) (string, bool) {
 	format, ok := attachmentTypes[strings.ToLower(filepath.Ext(filename))]
 	return format.mime, ok
 }
 
-// normalizeAttachmentMIME checks a browser MIME hint and returns the canonical type.
-// Empty or generic hints remain subject to independent upload-content validation.
+// normalizeAttachmentMIME проверяет заявленный браузером тип файла и возвращает канонический
+// MIME-тип. При пустом или общем типе проверка содержимого всё равно обязательна.
+//
+// @Parameters:
+//   - filename: имя вложения с расширением.
+//   - hint: MIME-тип, переданный браузером.
 func normalizeAttachmentMIME(filename, hint string) (string, error) {
 	format, ok := attachmentTypes[strings.ToLower(filepath.Ext(filename))]
 	if !ok {

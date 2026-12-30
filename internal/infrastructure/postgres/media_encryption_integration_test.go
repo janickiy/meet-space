@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -16,6 +24,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// mediaTestExec выполняет SQL подготовки медиаданных и завершает тест при ошибке.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - query: Текст SQL-запроса.
+//   - args: Аргументы подстановки.
 func mediaTestExec(t *testing.T, db *gorm.DB, query string, args ...any) {
 	t.Helper()
 	if err := db.Exec(query, args...).Error; err != nil {
@@ -23,6 +38,11 @@ func mediaTestExec(t *testing.T, db *gorm.DB, query string, args ...any) {
 	}
 }
 
+// protectedMeeting создаёт защищённую встречу с тестовыми устройствами организатора и участника.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func protectedMeeting(t *testing.T, db *gorm.DB) (string, testEncryptionDevice, testEncryptionDevice) {
 	t.Helper()
 	owner := newEncryptionDevice(t, db, reactionAccount(t, db), nil)
@@ -36,18 +56,33 @@ func protectedMeeting(t *testing.T, db *gorm.DB) (string, testEncryptionDevice, 
 	return id, owner, peer
 }
 
+// signedMediaPeer подписывает запрос регистрации медиаподключения для заданной комнаты.
+//
+// @Parameters:
+//   - room: Идентификатор комнаты.
 func (d testEncryptionDevice) signedMediaPeer(room string) media.PeerRegistration {
 	req := media.PeerRegistration{PeerID: uuid.NewString(), DeviceID: d.deviceID, Ephemeral: []byte(uuid.NewString())}
 	req.Signature = ed25519.Sign(d.signer, []byte(strings.Join([]string{"meetspace/media-peer/v1", room, d.account, d.deviceID, req.PeerID, base64.StdEncoding.EncodeToString(req.Ephemeral)}, "\n")))
 	return req
 }
 
+// signedMediaEnvelope формирует подписанный конверт для получателя ключа медиа.
+//
+// @Parameters:
+//   - room: Идентификатор комнаты.
+//   - peer: Идентификатор медиаподключения получателя.
+//   - version: Версия состава медиаподключений.
 func (d testEncryptionDevice) signedMediaEnvelope(room, peer, version string) media.Envelope {
 	data := []byte(uuid.NewString())
 	msg := strings.Join([]string{"meetspace/media-envelope/v1", room, d.account, d.deviceID, peer, version, base64.StdEncoding.EncodeToString(data)}, "\n")
 	return media.Envelope{PeerID: peer, Version: version, Data: data, Signature: ed25519.Sign(d.signer, []byte(msg))}
 }
 
+// TestAuditMediaDirectory проверяет права на чтение каталога медиаподключений
+// и выдачу ключей участникам.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaDirectory(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -131,13 +166,31 @@ func TestAuditMediaDirectory(t *testing.T) {
 
 type memoryCiphertext map[string][]byte
 
+// PutEncryptedPart сохраняет копию зашифрованной части записи в памяти.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - key: Ключ объекта.
+//   - data: Зашифрованные байты части.
 func (s memoryCiphertext) PutEncryptedPart(_ context.Context, key string, data []byte) error {
 	s[key] = bytes.Clone(data)
 	return nil
 }
+
+// ReadEncryptedPart возвращает независимую копию зашифрованной части записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - key: Ключ объекта.
 func (s memoryCiphertext) ReadEncryptedPart(_ context.Context, key string) ([]byte, error) {
 	return bytes.Clone(s[key]), nil
 }
+
+// RemovePrefix удаляет тестовые объекты записи по префиксу.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - prefix: Начало ключа удаляемых объектов.
 func (s memoryCiphertext) RemovePrefix(_ context.Context, prefix string) error {
 	for key := range s {
 		if strings.HasPrefix(key, prefix) {
@@ -147,6 +200,12 @@ func (s memoryCiphertext) RemovePrefix(_ context.Context, prefix string) error {
 	return nil
 }
 
+// signedRecording подписывает команду запуска или завершения записи по числу частей.
+//
+// @Parameters:
+//   - room: Идентификатор комнаты.
+//   - id: Идентификатор записи.
+//   - parts: Число частей, ноль при запуске.
 func (d testEncryptionDevice) signedRecording(room, id string, parts int) media.RecordingHeader {
 	action := "start"
 	if parts != 0 {
@@ -157,6 +216,10 @@ func (d testEncryptionDevice) signedRecording(room, id string, parts int) media.
 	return media.RecordingHeader{ID: id, DeviceID: d.deviceID, Parts: parts, Data: data, Signature: ed25519.Sign(d.signer, []byte(msg))}
 }
 
+// TestAuditMediaRecording проверяет права на зашифрованную запись и порядок загрузки её частей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaRecording(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -238,6 +301,11 @@ func TestAuditMediaRecording(t *testing.T) {
 	}
 }
 
+// TestAuditMediaDirectCall проверяет обязательное шифрование и привязку устройства при
+// подключении к личному звонку.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaDirectCall(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -303,6 +371,11 @@ func TestAuditMediaDirectCall(t *testing.T) {
 	}
 }
 
+// TestAuditMediaPolicyAndLDAP проверяет права на изменение шифрования медиа и ограничения
+// при авторизации через LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaPolicyAndLDAP(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -339,6 +412,11 @@ func TestAuditMediaPolicyAndLDAP(t *testing.T) {
 	}
 }
 
+// TestAuditMediaStorageIntegrityAndRetention проверяет отказ в выдаче повреждённых частей записи и
+// очистку данных по сроку хранения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaStorageIntegrityAndRetention(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -380,6 +458,11 @@ func TestAuditMediaStorageIntegrityAndRetention(t *testing.T) {
 	}
 }
 
+// TestAuditMediaLocalRecordingIndicator проверяет отображение локальной записи без
+// загрузки её содержимого на сервер.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMediaLocalRecordingIndicator(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -389,6 +472,8 @@ func TestAuditMediaLocalRecordingIndicator(t *testing.T) {
 	}
 	// No object-store operations are permitted for a local recording.
 	repo := NewMediaRecordingRepository(db, nil)
+
+	// marker создаёт и подписывает заголовок начала локальной записи конференции.
 	marker := func() media.RecordingHeader {
 		h := media.RecordingHeader{ID: uuid.NewString(), DeviceID: a.deviceID, Data: []byte("meetspace/local-recording/v1")}
 		msg := strings.Join([]string{"meetspace/media-recording/v1", room, h.ID, a.account, a.deviceID, "start", "0", base64.StdEncoding.EncodeToString(h.Data)}, "\n")

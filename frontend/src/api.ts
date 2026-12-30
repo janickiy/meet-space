@@ -72,13 +72,20 @@ type SessionRecovery = (
   usedToken: string,
   reason?: "blocked",
 ) => boolean | void | Promise<boolean | void>;
+/** Возвращает отказ до установки обработчика восстановления сеанса. */
 let invalidSession: SessionRecovery = () => false;
 
+/** Возвращает текущий токен доступа. */
 export function getAccessToken(): string | null {
   return accessToken;
 }
 
-/** Возвращает false, если учетная запись была изменена во время обработки старого запроса. */
+/**
+ * Возвращает false, если учетная запись была изменена во время обработки старого запроса.
+ *
+ * @param usedToken — Токен, с которым отправлялся запрос.
+ * @param version — Версия сеанса авторизации.
+ */
 async function recoverSession(
   usedToken: string,
   version: number,
@@ -93,8 +100,6 @@ async function recoverSession(
  * @args
  *   - token (string | null) — токен текущей авторизации; null отключает авторизованные запросы.
  *   - onInvalid ((usedToken: string) => void) — обработчик отказа авторизации с использованным токеном (необязательный параметр).
- *
- * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
  */
 export function configureAuth(
   token: string | null,
@@ -120,6 +125,7 @@ export class ApiError extends Error {
    * @args
    *   - status (number) — HTTP-статус либо состояние встречи.
    *   - message (string) — понятный текст ошибки или сообщение операции.
+   *   - reason — причина отказа.
    *
    * @returns инициализированный экземпляр текущего класса.
    */
@@ -130,6 +136,11 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+/**
+ * Распознаёт ошибку блокировки аккаунта.
+ *
+ * @param error — Ошибка операции.
+ */
 export function isAccountBlocked(error: unknown): error is ApiError {
   return (
     error instanceof ApiError &&
@@ -138,6 +149,11 @@ export function isAccountBlocked(error: unknown): error is ApiError {
   );
 }
 
+/**
+ * Извлекает сообщение об ошибке из тела ответа.
+ *
+ * @param data — Тело ответа сервера с описанием ошибки.
+ */
 function responseMessage(data: unknown): string {
   return data &&
     typeof data === "object" &&
@@ -147,6 +163,13 @@ function responseMessage(data: unknown): string {
     : "";
 }
 
+/**
+ * Отклоняет запрос заблокированной учётной записи с проверкой версии сеанса.
+ *
+ * @param usedToken — Токен, с которым отправлялся запрос.
+ * @param version — Версия сеанса авторизации.
+ * @param message — Текст уведомления о блокировке.
+ */
 async function rejectBlockedSession(
   usedToken: string | null,
   version: number,
@@ -225,7 +248,11 @@ export function errorMessage(error: unknown): string {
   return "Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.";
 }
 
-/** Отмена чтения тела остаётся отменой: она не запускает восстановление сессии. */
+/**
+ * Отмена чтения тела остаётся отменой: она не запускает восстановление сессии.
+ *
+ * @param response — Ответ сервера.
+ */
 async function responseJSON(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -240,6 +267,7 @@ async function responseJSON(response: Response): Promise<unknown> {
  * @args
  *   - path (string) — локальный путь API без базового префикса.
  *   - options ({ body?: unknown; method?: string; signal?: AbortSignal; public?: boolean; }) — метод, тело, отмена и признаки авторизации запроса (по умолчанию {}).
+ *   - retry — разрешить повтор запроса.
  *
  * @returns Promise<T> — Promise с результатом описанной асинхронной операции; отказ передаётся через отклонение Promise.
  */
@@ -311,7 +339,13 @@ export async function request<T>(
   return data as T;
 }
 
-/** Для приватных байтов используется тот же механизм обновления сеанса и защиты от смены учетной записи, что и для JSON. */
+/**
+ * Для приватных байтов используется тот же механизм обновления сеанса и защиты от смены учетной записи, что и для JSON.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ * @param options — Параметры запроса.
+ * @param retry — Разрешить повтор запроса.
+ */
 export async function binaryRequest(
   path: string,
   options: { method?: string; body?: File; signal?: AbortSignal } = {},
@@ -363,7 +397,13 @@ export async function binaryRequest(
   return response;
 }
 
-/** Ответ загрузки остаётся привязанным к аккаунту до полного чтения JSON. */
+/**
+ * Ответ загрузки остаётся привязанным к аккаунту до полного чтения JSON.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ * @param file — Исходный файл фотографии.
+ * @param signal — Сигнал отмены операции.
+ */
 async function uploadAvatar<T>(
   path: string,
   file: File,
@@ -389,6 +429,14 @@ async function uploadAvatar<T>(
   return data as T;
 }
 
+/**
+ * Скачивает закрытый файл с проверкой типа и размера.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ * @param signal — Сигнал отмены операции.
+ * @param maxBytes — Предельный размер в байтах.
+ * @param imageOnly — Принимать только изображения.
+ */
 async function privateBlob(
   path: string,
   signal: AbortSignal | undefined,
@@ -407,6 +455,15 @@ async function privateBlob(
   return readPrivateBlob(response, signal, maxBytes, version, mime);
 }
 
+/**
+ * Читает тело ответа в пределах лимита и проверяет актуальность сеанса.
+ *
+ * @param response — Ответ сервера.
+ * @param signal — Сигнал отмены операции.
+ * @param maxBytes — Предельный размер в байтах.
+ * @param version — Версия сеанса авторизации.
+ * @param mime — Ожидаемый тип содержимого файла.
+ */
 async function readPrivateBlob(
   response: Response,
   signal: AbortSignal | undefined,
@@ -440,40 +497,90 @@ async function readPrivateBlob(
   }
 }
 export const api = {
+  /**
+   * Загружает правила для вложений чата.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   attachmentPolicy: (signal?: AbortSignal) =>
     request<{ maxBytes: number }>("/attachments/policy", { signal }),
+  /**
+   * Запрашивает папки пользователя с отметками для выбранного объекта.
+   *
+   * @param target — Объект для проверки его принадлежности к папкам.
+   * @param signal — Сигнал отмены операции.
+   */
   folders: (target?: FolderTarget, signal?: AbortSignal) =>
     request<Items<PersonalFolder>>(
       `/folders${target ? `?${new URLSearchParams({ itemKind: target.type, itemId: target.id })}` : ""}`,
       { signal },
     ),
+  /**
+   * Запрашивает сведения о папке.
+   *
+   * @param id — Идентификатор папки.
+   * @param signal — Сигнал отмены операции.
+   */
   folder: (id: string, signal?: AbortSignal) =>
     request<Item<PersonalFolder>>(`/folders/${encodeURIComponent(id)}`, {
       signal,
     }),
+  /**
+   * Создаёт личную папку.
+   *
+   * @param name — Название папки.
+   * @param signal — Сигнал отмены операции.
+   */
   createFolder: (name: string, signal?: AbortSignal) =>
     request<Item<PersonalFolder>>("/folders", {
       method: "POST",
       body: { name },
       signal,
     }),
+  /**
+   * Изменяет название папки.
+   *
+   * @param id — Идентификатор папки.
+   * @param name — Название папки.
+   * @param signal — Сигнал отмены операции.
+   */
   renameFolder: (id: string, name: string, signal?: AbortSignal) =>
     request<Item<PersonalFolder>>(`/folders/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: { name },
       signal,
     }),
+  /**
+   * Удаляет папку из списка пользователя.
+   *
+   * @param id — Идентификатор папки.
+   * @param signal — Сигнал отмены операции.
+   */
   deleteFolder: (id: string, signal?: AbortSignal) =>
     request<{ status: string }>(`/folders/${encodeURIComponent(id)}`, {
       method: "DELETE",
       signal,
     }),
+  /**
+   * Сохраняет порядок папок.
+   *
+   * @param ids — Идентификаторы папок в новом порядке.
+   * @param signal — Сигнал отмены операции.
+   */
   orderFolders: (ids: string[], signal?: AbortSignal) =>
     request<Items<PersonalFolder>>("/folders/order", {
       method: "PUT",
       body: { ids },
       signal,
     }),
+  /**
+   * Запрашивает следующую страницу содержимого папки.
+   *
+   * @param id — Идентификатор папки.
+   * @param filters — Условия отбора элементов списка.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   folderItems: (
     id: string,
     filters: FolderItemFilters,
@@ -484,6 +591,14 @@ export const api = {
       `/folders/${encodeURIComponent(id)}/items?${new URLSearchParams({ limit: "50", type: filters.type, ...(filters.search ? { search: filters.search } : {}), ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Загружает объекты, доступные для добавления в папку.
+   *
+   * @param folderId — Идентификатор папки.
+   * @param filters — Условия отбора элементов списка.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   folderCandidates: (
     folderId: string,
     filters: FolderItemFilters,
@@ -494,6 +609,14 @@ export const api = {
       `/folder-items?${new URLSearchParams({ limit: "50", folderId, type: filters.type, ...(filters.search ? { search: filters.search } : {}), ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Добавляет объект в папку или исключает его из неё.
+   *
+   * @param id — Идентификатор папки.
+   * @param target — Объект, который связывают с папкой.
+   * @param present — Должен ли объект находиться в папке.
+   * @param signal — Сигнал отмены операции.
+   */
   setFolderItem: (
     id: string,
     target: FolderTarget,
@@ -504,10 +627,18 @@ export const api = {
       `/folders/${encodeURIComponent(id)}/items/${target.type}/${encodeURIComponent(target.id)}`,
       { method: present ? "PUT" : "DELETE", signal },
     ),
-  /** Читает эффективные серверные функции без адресов и секретов провайдеров. */
+  /**
+   * Читает эффективные серверные функции без адресов и секретов провайдеров.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   capabilities: (signal?: AbortSignal) =>
     request<CapabilitiesResponse>("/capabilities", { signal }),
-  /** Читает безопасную диагностическую сводку по отдельному праву пользовательской учётной записи. */
+  /**
+   * Читает безопасную диагностическую сводку по отдельному праву пользовательской учётной записи.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   adminSummary: (signal?: AbortSignal) =>
     request<Item<AdminSummary>>("/platform/summary", { signal }),
   /**
@@ -533,6 +664,14 @@ export const api = {
       signal,
     });
   },
+  /**
+   * Возвращает страницу встреч пользователя по фильтрам и смещению.
+   *
+   * @param filters — Условия отбора элементов списка.
+   * @param offset — Число пропускаемых элементов.
+   * @param limit — Максимальное число элементов страницы.
+   * @param signal — Сигнал отмены операции.
+   */
   myConferencesPage: (
     filters: ConferenceFilters & { q?: string },
     offset: number,
@@ -553,7 +692,7 @@ export const api = {
    * myMembership читает собственное членство и состояние допуска в конференции.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - signal (AbortSignal) — сигнал отмены запроса или потока (необязательный параметр).
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -563,13 +702,24 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/participants/me`,
       { signal },
     ),
-  /** Выполняет поиск зарегистрированных учетных записей в рамках процесса приглашения на санкционированное собрание. */
+  /**
+   * Выполняет поиск зарегистрированных учетных записей в рамках процесса приглашения на санкционированное собрание.
+   *
+   * @param id — Идентификатор конференции.
+   * @param query — Поисковая строка для подбора участников.
+   * @param signal — Сигнал отмены операции.
+   */
   invitationUsers: (id: string, query: string, signal?: AbortSignal) =>
     request<Items<InvitationUser>>(
       `/conferences/${encodeURIComponent(id)}/invitation-users?${new URLSearchParams({ query })}`,
       { signal },
     ),
-  /** Ставит в очередь электронные письма с приглашениями на собрание и уведомлениями для учетных записей получателей. */
+  /**
+   * Ставит в очередь электронные письма с приглашениями на собрание и уведомлениями для учетных записей получателей.
+   *
+   * @param id — Идентификатор конференции.
+   * @param recipients — Выбранные получатели приглашения.
+   */
   inviteParticipants: (
     id: string,
     recipients: { emails?: string[]; userIds?: string[] },
@@ -582,7 +732,7 @@ export const api = {
    * admit отправляет решение организатора о допуске или отклонении участника.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - participantId (string) — идентификатор членства целевого участника.
    *   - decision ("admit" | "reject") — решение admit или reject.
    *
@@ -597,7 +747,7 @@ export const api = {
    * schedule изменяет UTC-расписание ещё не начавшейся встречи.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - scheduledAt (string) — однозначная ISO-временная отметка встречи.
    *   - plannedDurationMin (number | null) — длительность в минутах либо null, если она не указана.
    *
@@ -616,7 +766,7 @@ export const api = {
    * history читает авторизованную сводку завершённой встречи и её записей.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - signal (AbortSignal) — сигнал отмены запроса или потока (необязательный параметр).
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -630,8 +780,9 @@ export const api = {
    * wsTicket запрашивает краткоживущий одноразовый билет подключения к комнате.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - signal (AbortSignal) — сигнал отмены запроса или потока (необязательный параметр).
+   *   - clientId — идентификатор экземпляра приложения.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
@@ -666,6 +817,12 @@ export const api = {
       body: { email, password, displayName: displayName.trim() || null },
       public: true,
     }),
+  /**
+   * Запрашивает письмо для сброса пароля.
+   *
+   * @param email — Почтовый адрес пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   recoverPassword: (email: string, signal?: AbortSignal) =>
     request<{ status: string }>("/auth/password-recovery", {
       method: "POST",
@@ -673,6 +830,13 @@ export const api = {
       public: true,
       signal,
     }),
+  /**
+   * Устанавливает новый пароль по одноразовой ссылке.
+   *
+   * @param token — Токен подтверждения из ссылки.
+   * @param password — Пароль из формы пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   resetPassword: (token: string, password: string, signal?: AbortSignal) =>
     request<{ status: string }>("/auth/reset-password", {
       method: "POST",
@@ -680,6 +844,12 @@ export const api = {
       public: true,
       signal,
     }),
+  /**
+   * Подтверждает адрес электронной почты.
+   *
+   * @param token — Токен подтверждения из ссылки.
+   * @param signal — Сигнал отмены операции.
+   */
   verifyEmail: (token: string, signal?: AbortSignal) =>
     request<{ status: string }>("/auth/verify-email", {
       method: "POST",
@@ -687,6 +857,12 @@ export const api = {
       public: true,
       signal,
     }),
+  /**
+   * Повторно запрашивает письмо для подтверждения адреса.
+   *
+   * @param email — Почтовый адрес пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   resendVerification: (email: string, signal?: AbortSignal) =>
     request<{ status: string }>("/auth/verify-email/resend", {
       method: "POST",
@@ -700,6 +876,7 @@ export const api = {
    * @args
    *   - email (string) — адрес электронной почты.
    *   - password (string) — пароль из формы; не предназначен для журналирования.
+   *   - signal — сигнал отмены операции.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
@@ -711,10 +888,22 @@ export const api = {
       sessionCookie: true,
       signal,
     }),
+  /**
+   * Запрашивает доступные способы входа.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   authProviders: (signal?: AbortSignal) =>
     request<AuthProviders>("/auth/providers", { public: true, signal }).then(
       validateAuthProviders,
     ),
+  /**
+   * Авторизует пользователя через LDAP.
+   *
+   * @param login — Имя пользователя в каталоге LDAP.
+   * @param password — Пароль из формы пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   ldapLogin: (login: string, password: string, signal?: AbortSignal) =>
     request<LoginResponse>("/auth/ldap/login", {
       method: "POST",
@@ -723,7 +912,12 @@ export const api = {
       sessionCookie: true,
       signal,
     }),
-  /** Восстанавливает учетную запись с помощью постоянного cookie-файла HttpOnly. */
+  /**
+   * Восстанавливает учетную запись с помощью постоянного cookie-файла HttpOnly.
+   *
+   * @param signal — Сигнал отмены операции.
+   * @param userId — Идентификатор пользователя.
+   */
   refreshSession: (signal?: AbortSignal, userId?: string) =>
     request<LoginResponse>("/auth/refresh", {
       method: "POST",
@@ -733,7 +927,11 @@ export const api = {
       recover: false,
       signal,
     }),
-  /** Преобразует ранее использовавшийся токен учетной записи в постоянный сеанс. */
+  /**
+   * Преобразует ранее использовавшийся токен учетной записи в постоянный сеанс.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   establishSession: (signal?: AbortSignal) =>
     request<LoginResponse>("/auth/session", {
       method: "POST",
@@ -751,7 +949,11 @@ export const api = {
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
   me: (signal?: AbortSignal) => request<{ user: User }>("/auth/me", { signal }),
-  /** Сохраняет переданные поля профиля текущего пользователя. */
+  /**
+   * Сохраняет переданные поля профиля текущего пользователя.
+   *
+   * @param profile — Изменения профиля пользователя.
+   */
   updateProfile: (profile: ProfileUpdate) =>
     request<{ status: string; user: User }>("/auth/me", {
       method: "PATCH",
@@ -760,6 +962,8 @@ export const api = {
   /**
    * logout отправляет запрос завершения авторизации.
    *
+   * @param token — Токен завершаемого сеанса.
+   * @param userId — Идентификатор пользователя.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
@@ -771,6 +975,11 @@ export const api = {
       sessionCookie: true,
       recover: false,
     }),
+  /**
+   * Запрашивает аккаунты, доступные в текущем браузере.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   accounts: (signal?: AbortSignal) =>
     request<Items<User>>("/auth/accounts/list", {
       method: "POST",
@@ -780,6 +989,12 @@ export const api = {
       recover: false,
       signal,
     }),
+  /**
+   * Переключает сеанс на выбранную учётную запись.
+   *
+   * @param userId — Идентификатор пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   switchAccount: (userId: string, signal?: AbortSignal) =>
     request<LoginResponse>("/auth/accounts/switch", {
       method: "POST",
@@ -789,6 +1004,11 @@ export const api = {
       recover: false,
       signal,
     }),
+  /**
+   * Подтверждает удаление текущего аккаунта.
+   *
+   * @param password — Пароль для подтверждения удаления.
+   */
   deleteAccount: (password: string) =>
     request("/auth/me", {
       method: "DELETE",
@@ -813,7 +1033,7 @@ export const api = {
    * conference читает разрешённые сведения одной конференции.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - signal (AbortSignal) — сигнал отмены запроса или потока (необязательный параметр).
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -826,7 +1046,7 @@ export const api = {
    * participants читает страницу участников, отфильтрованную сервером по полномочиям текущего пользователя.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - offset — смещение страницы списка (по умолчанию 0).
    *   - signal (AbortSignal) — сигнал отмены запроса или потока (необязательный параметр).
    *
@@ -837,6 +1057,13 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/participants?limit=100&offset=${offset}`,
       { signal },
     ),
+  /**
+   * Запрашивает участников чата конференции после указанной позиции.
+   *
+   * @param id — Идентификатор конференции.
+   * @param after — Курсор для продолжения списка участников.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatMembers: (id: string, after?: string, signal?: AbortSignal) =>
     request<CursorItems<ConferenceChatMember>>(
       `/conferences/${encodeURIComponent(id)}/chat/members?limit=50${after ? `&after=${encodeURIComponent(after)}` : ""}`,
@@ -846,7 +1073,7 @@ export const api = {
    * setMediaState сохраняет фактические признаки источников медиа конкретного физического подключения.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - state (ParticipantMediaState) — новое состояние источников медиа.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -860,7 +1087,7 @@ export const api = {
    * moderate отправляет действие модерации над участником конференции.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - participantId (string) — идентификатор членства целевого участника.
    *   - action (ModerationAction) — разрешённое действие управления либо асинхронная операция.
    *
@@ -893,6 +1120,15 @@ export const api = {
       { signal },
     );
   },
+  /**
+   * Возвращает страницу доступных записей для воспроизведения.
+   *
+   * @param id — Идентификатор конференции.
+   * @param filters — Условия отбора элементов списка.
+   * @param offset — Число пропускаемых элементов.
+   * @param limit — Максимальное число элементов страницы.
+   * @param signal — Сигнал отмены операции.
+   */
   playableRecordingsPage: (
     id: string,
     filters: { sort: "newest" | "oldest"; from?: string },
@@ -922,6 +1158,12 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/recordings/${encodeURIComponent(recordingId)}`,
       { signal },
     ),
+  /**
+   * Отправляет запрос удаления записи встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param recordingId — Идентификатор записи конференции.
+   */
   deleteRecording: (id: string, recordingId: string) =>
     request<{ status: string }>(
       `/conferences/${encodeURIComponent(id)}/recordings/${encodeURIComponent(recordingId)}`,
@@ -1034,7 +1276,8 @@ export const api = {
    * startRecording запрашивает начало общей записи конференции.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
+   *   - mode — режим записи конференции.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
@@ -1047,7 +1290,7 @@ export const api = {
    * stopRecording запрашивает остановку указанной записи и её последующую финализацию.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - recordingId (string) — идентификатор записи конференции.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -1074,7 +1317,7 @@ export const api = {
    * transition отправляет разрешённое действие запуска, завершения или отмены встречи.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - action ("start" | "finish" | "cancel") — разрешённое действие управления либо асинхронная операция.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -1088,7 +1331,7 @@ export const api = {
    * membership создаёт или восстанавливает членство текущего пользователя в конференции.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор конференции.
    *   - action ("join" | "leave") — разрешённое действие управления либо асинхронная операция.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
@@ -1112,6 +1355,13 @@ export const api = {
       signal,
       public: true,
     }),
+  /**
+   * Подключает гостя к конференции по коду приглашения.
+   *
+   * @param code — Код приглашения на встречу.
+   * @param displayName — Имя, видимое другим участникам.
+   * @param signal — Сигнал отмены операции.
+   */
   joinGuest: (code: string, displayName: string, signal?: AbortSignal) =>
     request<LoginResponse & Item<Participant>>(
       `/conference-invites/${encodeURIComponent(code)}/guest`,
@@ -1141,11 +1391,23 @@ export const api = {
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
   ...createChatAPI("conferences"),
+  /**
+   * Получает сведения о чате встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatInfo: (id: string, signal?: AbortSignal) =>
     request<Item<ConferenceChatInfo>>(
       `/conferences/${encodeURIComponent(id)}/chat/info`,
       { signal },
     ),
+  /**
+   * Обновляет сведения о чате встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param body — Изменения названия и описания чата.
+   */
   updateConferenceChatInfo: (
     id: string,
     body: { title?: string; description?: string },
@@ -1154,20 +1416,45 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/chat/info`,
       { method: "PATCH", body },
     ),
+  /**
+   * Загружает настройки участника для чата встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatPreferences: (id: string, signal?: AbortSignal) =>
     request<Item<ConferenceChatPreferences>>(
       `/conferences/${encodeURIComponent(id)}/chat/preferences`,
       { signal },
     ),
+  /**
+   * Меняет подписку на уведомления чата встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param notificationsEnabled — Включены ли уведомления о новых сообщениях.
+   */
   setConferenceChatNotifications: (id: string, notificationsEnabled: boolean) =>
     request<Item<ConferenceChatPreferences>>(
       `/conferences/${encodeURIComponent(id)}/chat/preferences`,
       { method: "PUT", body: { notificationsEnabled } },
     ),
+  /**
+   * Оформляет выход из чата конференции.
+   *
+   * @param id — Идентификатор конференции.
+   */
   leaveConferenceChat: (id: string) =>
     request(`/conferences/${encodeURIComponent(id)}/chat/membership`, {
       method: "DELETE",
     }),
+  /**
+   * Ищет сообщения в чате встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param q — Текст поискового запроса.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   searchConferenceChat: (
     id: string,
     q: string,
@@ -1178,6 +1465,14 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/chat/messages/search?${new URLSearchParams({ q, limit: "20", ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Загружает материалы выбранного вида из чата встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param kind — Тип материала.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatMaterials: (
     id: string,
     kind: "image" | "file" | "link",
@@ -1188,11 +1483,25 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/chat/materials?${new URLSearchParams({ kind, limit: "20", ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Возвращает страницу закреплённых сообщений встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatPins: (id: string, before?: string, signal?: AbortSignal) =>
     request<CursorItems<ChatMessage>>(
       `/conferences/${encodeURIComponent(id)}/chat/pins?${new URLSearchParams({ limit: "20", ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Ставит или снимает отметку важности сообщения встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param messageId — Идентификатор сообщения.
+   * @param important — Требуемая отметка важности.
+   */
   setConferenceChatImportant: (
     id: string,
     messageId: string,
@@ -1202,6 +1511,13 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/chat/pins/${encodeURIComponent(messageId)}`,
       { method: important ? "PUT" : "DELETE" },
     ),
+  /**
+   * Загружает фрагмент истории вокруг сообщения встречи.
+   *
+   * @param id — Идентификатор конференции.
+   * @param messageId — Идентификатор сообщения.
+   * @param signal — Сигнал отмены операции.
+   */
   conferenceChatMessageContext: (
     id: string,
     messageId: string,
@@ -1211,6 +1527,14 @@ export const api = {
       `/conferences/${encodeURIComponent(id)}/chat/messages/${encodeURIComponent(messageId)}/context`,
       { signal },
     ),
+  /**
+   * Загружает переписки пользователя с учётом фильтров.
+   *
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   * @param limit — Максимальное число элементов страницы.
+   * @param filters — Условия отбора элементов списка.
+   */
   personalConversations: (
     before?: string,
     signal?: AbortSignal,
@@ -1221,16 +1545,37 @@ export const api = {
       `/conversations?${new URLSearchParams({ limit: String(limit), ...(before ? { before } : {}), ...(filters.type ? { type: filters.type } : {}), ...(filters.unreadOnly ? { unreadOnly: "true" } : {}), ...(filters.search?.trim() ? { search: filters.search.trim() } : {}) })}`,
       { signal },
     ),
+  /**
+   * Запрашивает сведения о выбранной переписке.
+   *
+   * @param id — Идентификатор переписки.
+   * @param signal — Сигнал отмены операции.
+   */
   personalConversation: (id: string, signal?: AbortSignal) =>
     request<Item<PersonalConversation>>(
       `/conversations/${encodeURIComponent(id)}`,
       { signal },
     ),
+  /**
+   * Загружает профиль пользователя в контексте переписки.
+   *
+   * @param id — Идентификатор переписки.
+   * @param userId — Идентификатор пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   conversationUserProfile: (id: string, userId: string, signal?: AbortSignal) =>
     request<Item<ConversationUserProfile>>(
       `/conversations/${encodeURIComponent(id)}/profiles/${encodeURIComponent(userId)}`,
       { signal },
     ),
+  /**
+   * Запрашивает материалы переписки по категории.
+   *
+   * @param id — Идентификатор переписки.
+   * @param kind — Тип материала.
+   * @param before — Курсор для загрузки более ранних элементов.
+   * @param signal — Сигнал отмены операции.
+   */
   personalMaterials: (
     id: string,
     kind: "media" | "file" | "link",
@@ -1241,6 +1586,13 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/materials?${new URLSearchParams({ kind, limit: "30", ...(before ? { before } : {}) })}`,
       { signal },
     ),
+  /**
+   * Пересылает выбранные сообщения.
+   *
+   * @param id — Идентификатор переписки.
+   * @param body — Выбранные сообщения и получатель пересылки.
+   * @param signal — Сигнал отмены операции.
+   */
   forwardMessages: (
     id: string,
     body: {
@@ -1255,11 +1607,24 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/messages/forward`,
       { method: "POST", body, signal },
     ),
+  /**
+   * Возвращает закреплённые сообщения переписки.
+   *
+   * @param id — Идентификатор переписки.
+   * @param signal — Сигнал отмены операции.
+   */
   personalChatPins: (id: string, signal?: AbortSignal) =>
     request<CursorItems<ChatMessage>>(
       `/conversations/${encodeURIComponent(id)}/pins?limit=50`,
       { signal },
     ),
+  /**
+   * Закрепляет или открепляет сообщение.
+   *
+   * @param id — Идентификатор переписки.
+   * @param messageId — Идентификатор сообщения.
+   * @param pinned — Требуемое состояние закрепления сообщения.
+   */
   setPersonalChatPin: (id: string, messageId: string, pinned: boolean) =>
     request(
       `/conversations/${encodeURIComponent(id)}/pins/${encodeURIComponent(messageId)}`,
@@ -1274,6 +1639,25 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/peer-presence`,
       { signal },
     ),
+  /**
+   * Сообщает о начале или окончании набора текста.
+   *
+   * @param id — Идентификатор переписки.
+   * @param typing — Набирает ли пользователь текст.
+   */
+  setPersonalTyping: (id: string, typing: boolean) =>
+    request<void>(`/conversations/${encodeURIComponent(id)}/typing`, {
+      method: "POST",
+      body: { typing },
+      signal: AbortSignal.timeout(2500),
+      recover: false,
+    }),
+  /**
+   * Открывает или создаёт диалог с пользователем.
+   *
+   * @param userId — Идентификатор пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   createPersonalConversation: (userId: string, signal?: AbortSignal) =>
     request<Item<DirectConversation>>("/conversations/direct", {
       method: "POST",
@@ -1314,6 +1698,11 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/hide`,
       { method: "POST", body: {}, signal },
     ),
+  /**
+   * Создаёт групповой чат.
+   *
+   * @param body — Название и начальный состав группы.
+   */
   createGroup: (body: {
     clientRequestId: string;
     name: string;
@@ -1324,6 +1713,13 @@ export const api = {
       method: "POST",
       body,
     }),
+  /**
+   * Меняет подписку на уведомления группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param notificationsEnabled — Включены ли уведомления о новых сообщениях.
+   * @param signal — Сигнал отмены операции.
+   */
   setGroupNotifications: (
     id: string,
     notificationsEnabled: boolean,
@@ -1333,26 +1729,57 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/preferences`,
       { method: "PATCH", body: { notificationsEnabled }, signal },
     ),
+  /**
+   * Обновляет свойства группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param body — Изменения профиля группы.
+   */
   updateGroup: (id: string, body: { name?: string; description?: string }) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}`,
       { method: "PATCH", body },
     ),
+  /**
+   * Запрашивает список участников группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param signal — Сигнал отмены операции.
+   */
   groupMembers: (id: string, signal?: AbortSignal) =>
     request<Items<GroupMember>>(
       `/conversations/${encodeURIComponent(id)}/members`,
       { signal },
     ),
+  /**
+   * Добавляет пользователей в группу.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param userIds — Идентификаторы добавляемых пользователей.
+   */
   addGroupMembers: (id: string, userIds: string[]) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/members`,
       { method: "POST", body: { userIds } },
     ),
+  /**
+   * Исключает пользователя из группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param userId — Идентификатор пользователя.
+   */
   removeGroupMember: (id: string, userId: string) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
       { method: "DELETE" },
     ),
+  /**
+   * Изменяет роль участника группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param userId — Идентификатор пользователя.
+   * @param role — Роль участника.
+   */
   setGroupRole: (
     id: string,
     userId: string,
@@ -1362,20 +1789,42 @@ export const api = {
       `/conversations/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
       { method: "PATCH", body: { role } },
     ),
+  /**
+   * Передаёт права владельца группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param userId — Идентификатор пользователя.
+   */
   transferGroup: (id: string, userId: string) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/ownership`,
       { method: "POST", body: { userId } },
     ),
+  /**
+   * Оформляет выход из группы.
+   *
+   * @param id — Идентификатор группового чата.
+   */
   leaveGroup: (id: string) =>
     request<{ status: string }>(
       `/conversations/${encodeURIComponent(id)}/leave`,
       { method: "POST", body: {} },
     ),
+  /**
+   * Удаляет групповой чат.
+   *
+   * @param id — Идентификатор группового чата.
+   */
   deleteGroup: (id: string) =>
     request<{ status: string }>(`/conversations/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  /**
+   * Скачивает изображение группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param signal — Сигнал отмены операции.
+   */
   groupAvatar: (id: string, signal?: AbortSignal) =>
     privateBlob(
       `/conversations/${encodeURIComponent(id)}/avatar/content`,
@@ -1383,6 +1832,12 @@ export const api = {
       2 * 1024 * 1024,
       true,
     ),
+  /**
+   * Загружает аватар пользователя.
+   *
+   * @param id — Идентификатор пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   userAvatar: (id: string, signal?: AbortSignal) =>
     privateBlob(
       `/users/${encodeURIComponent(id)}/avatar/content`,
@@ -1390,39 +1845,81 @@ export const api = {
       256 * 1024,
       true,
     ),
+  /**
+   * Заменяет фото текущего профиля.
+   *
+   * @param file — Исходный файл фотографии.
+   * @param signal — Сигнал отмены операции.
+   */
   putProfileAvatar: (file: File, signal?: AbortSignal) =>
     uploadAvatar<{ status: string; user: User }>(
       "/auth/me/avatar",
       file,
       signal,
     ),
+  /**
+   * Удаляет фото текущего профиля.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   deleteProfileAvatar: (signal?: AbortSignal) =>
     request<{ status: string; user: User }>("/auth/me/avatar", {
       method: "DELETE",
       signal,
     }),
+  /**
+   * Заменяет аватар группы.
+   *
+   * @param id — Идентификатор группового чата.
+   * @param file — Исходный файл фотографии.
+   * @param signal — Сигнал отмены операции.
+   */
   putGroupAvatar: (id: string, file: File, signal?: AbortSignal) =>
     uploadAvatar<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/avatar`,
       file,
       signal,
     ),
+  /**
+   * Удаляет аватар группы.
+   *
+   * @param id — Идентификатор группового чата.
+   */
   deleteGroupAvatar: (id: string) =>
     request<Item<GroupConversation>>(
       `/conversations/${encodeURIComponent(id)}/avatar`,
       { method: "DELETE" },
     ),
+  /**
+   * Ищет пользователей для начала переписки.
+   *
+   * @param search — Строка поиска пользователя.
+   * @param signal — Сигнал отмены операции.
+   */
   searchPersonalUsers: (search: string, signal?: AbortSignal) =>
     request<{ items: PersonalPeer[] }>(
       `/users?search=${encodeURIComponent(search)}`,
       { signal },
     ),
+  /**
+   * Получает одноразовый билет для событий пользователя.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   userWSTicket: (signal?: AbortSignal) =>
     request<{ ticket: string; expiresAt: string }>("/ws-ticket", {
       method: "POST",
       body: {},
       signal,
     }),
+  /**
+   * Начинает личный звонок с защитой от повторной отправки.
+   *
+   * @param targetUserId — Идентификатор вызываемого пользователя.
+   * @param clientRequestId — Уникальный идентификатор попытки звонка для повторных запросов.
+   * @param clientId — Идентификатор экземпляра приложения.
+   * @param signal — Сигнал отмены операции.
+   */
   startDirectCall: (
     targetUserId: string,
     clientRequestId: string,
@@ -1434,10 +1931,29 @@ export const api = {
       body: { targetUserId, clientRequestId, clientId },
       signal,
     }),
+  /**
+   * Запрашивает текущий личный звонок.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   activeDirectCall: (signal?: AbortSignal) =>
     request<{ item: DirectCall | null }>("/calls/active", { signal }),
+  /**
+   * Загружает состояние личного звонка.
+   *
+   * @param id — Идентификатор личного звонка.
+   * @param signal — Сигнал отмены операции.
+   */
   directCall: (id: string, signal?: AbortSignal) =>
     request<Item<DirectCall>>(`/calls/${encodeURIComponent(id)}`, { signal }),
+  /**
+   * Передаёт действие клиента в личном звонке.
+   *
+   * @param id — Идентификатор личного звонка.
+   * @param action — Команда управления звонком.
+   * @param clientId — Идентификатор экземпляра приложения.
+   * @param signal — Сигнал отмены операции.
+   */
   directCallAction: (
     id: string,
     action: "accept" | "decline" | "cancel" | "end" | "heartbeat",
@@ -1464,6 +1980,13 @@ export const api = {
       `/notifications?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
       { signal },
     ),
+  /**
+   * Загружает страницу уведомлений со смещением.
+   *
+   * @param offset — Число пропускаемых элементов.
+   * @param limit — Максимальное число элементов страницы.
+   * @param signal — Сигнал отмены операции.
+   */
   notificationsPage: (offset: number, limit: number, signal?: AbortSignal) =>
     request<Items<Notification> & { total: number; unreadCount: number }>(
       `/notifications?limit=${limit}&offset=${offset}`,
@@ -1473,7 +1996,7 @@ export const api = {
    * readNotification идемпотентно отмечает личное уведомление прочитанным.
    *
    * @args
-   *   - id (string) — идентификатор ресурса или конференции данного запроса.
+   *   - id (string) — идентификатор уведомления.
    *
    * @returns Promise с проверенным ответом API; сетевые ошибки и отказ сервера отклоняют Promise.
    */
@@ -1488,16 +2011,18 @@ export const api = {
    * @args
    *   - signal (AbortSignal) — сигнал отмены запроса или потока.
    *
-   * @returns Promise, который после завершения операции возвращает: вычисленное значение: response.
+   * @returns Ответ сервера с потоком событий уведомлений.
    */
   notificationEvents: async (signal: AbortSignal) => {
     const usedToken = accessToken;
     const version = identityVersion;
+    /** Отклоняет события от устаревшего сеанса. */
     const assertCurrent = () => {
       signal.throwIfAborted();
       if (version !== identityVersion)
         throw new DOMException("Account changed", "AbortError");
     };
+    /** Открывает поток уведомлений с текущим токеном. */
     const open = async () => {
       assertCurrent();
       const response = await fetch("/api/v1/notifications/events", {
@@ -1546,8 +2071,9 @@ export const api = {
  * @args
  *   - url (string) — адрес запроса или ресурса.
  *   - file (File) — выбранный пользователем файл для проверки или передачи.
- *   - onProgress ((percent: number) => void) — обработчик числа переданных байтов или процента передачи.
+ *   - onProgress ((percent: number) => void) — обработчик процента отправленных данных.
  *   - signal (AbortSignal) — сигнал отмены запроса или потока.
+ *   - retry — разрешить повтор запроса.
  *
  * @returns Promise<void> — Promise с результатом описанной асинхронной операции; отказ передаётся через отклонение Promise.
  */
@@ -1555,12 +2081,9 @@ export function uploadAttachment(
   url: string,
   file: File,
   onProgress: /**
-   * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
+   * Показывает ход загрузки вложения.
    *
-   * @args
-   *   - percent (number) — доля завершённой загрузки от 0 до 100.
-   *
-   * @returns void — значение не возвращается; функция выполняет описанные действия.
+   * @param percent — Доля отправленного файла в процентах.
    */ (percent: number) => void,
   signal: AbortSignal,
   retry = true,
@@ -1577,23 +2100,15 @@ export function uploadAttachment(
     return Promise.reject(new ApiError(502, "Некорректный адрес загрузки."));
   return new Promise(
     /**
-     * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
+     * Организует передачу файла через XMLHttpRequest.
      *
-     * @args
-     *   - resolve — завершает ожидающий Promise успешным результатом.
-     *   - reject — завершает ожидающий Promise ошибкой.
-     *
-     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+     * @param resolve — Обработчик успешного ответа.
+     * @param reject — Обработчик отказа загрузки.
      */ (resolve, reject) => {
       const usedToken = accessToken;
       const version = identityVersion;
       const xhr = new XMLHttpRequest();
-      /**
-       * abort отменяет передачу или ожидание текущей операции.
-       *
-       *
-       * @returns вычисленное значение: xhr.abort().
-       */
+      /** Отменяет загрузку вложения через XMLHttpRequest. */
       const abort = () => xhr.abort();
       xhr.open("PUT", target.pathname);
       xhr.timeout = 120000;
@@ -1603,68 +2118,47 @@ export function uploadAttachment(
         "Content-Type",
         file.type || "application/octet-stream",
       );
-      xhr.upload.onprogress =
-        /**
-         * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
-         *
-         * @args
-         *   - event — проверенный конверт события комнаты.
-         *
-         * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-         */ (event) => {
-          if (event.lengthComputable)
-            onProgress(Math.round((event.loaded / event.total) * 100));
-        };
-      xhr.onload =
-        /**
-         * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
-         *
-         *
-         * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-         */ async () => {
-          if (xhr.status === 401 && usedToken && retry) {
-            try {
-              if (await recoverSession(usedToken, version)) {
-                signal.throwIfAborted();
-                await uploadAttachment(url, file, onProgress, signal, false);
-                resolve();
-                return;
-              }
-            } catch (error) {
-              reject(error);
+      /**
+       * Передаёт вычисленный процент загрузки файла.
+       *
+       * @param event — Объём отправленных данных и полный размер файла.
+       */
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable)
+          onProgress(Math.round((event.loaded / event.total) * 100));
+      };
+      /** Проверяет ответ сервера после загрузки вложения. */
+      xhr.onload = async () => {
+        if (xhr.status === 401 && usedToken && retry) {
+          try {
+            if (await recoverSession(usedToken, version)) {
+              signal.throwIfAborted();
+              await uploadAttachment(url, file, onProgress, signal, false);
+              resolve();
               return;
             }
+          } catch (error) {
+            reject(error);
+            return;
           }
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else
-            reject(
-              new ApiError(
-                xhr.status,
-                statuses[xhr.status] || "Не удалось загрузить файл.",
-              ),
-            );
-        };
-      xhr.onerror = xhr.ontimeout =
-        /**
-         * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
-         *
-         *
-         * @returns вычисленное значение: reject(new Error("upload_unavailable")).
-         */ () => reject(new Error("upload_unavailable"));
-      xhr.onabort =
-        /**
-         * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
-         *
-         *
-         * @returns вычисленное значение: reject(new DOMException("Upload aborted", "AbortError")).
-         */ () => reject(new DOMException("Upload aborted", "AbortError"));
-      xhr.onloadend =
-        /**
-         * Вложенный обработчик выполняет шаг «Вложенный обработчик» в типизированных HTTP-запросах.
-         *
-         *
-         * @returns вычисленное значение: signal.removeEventListener("abort", abort).
-         */ () => signal.removeEventListener("abort", abort);
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else
+          reject(
+            new ApiError(
+              xhr.status,
+              statuses[xhr.status] || "Не удалось загрузить файл.",
+            ),
+          );
+      };
+      /** Сообщает о сетевой ошибке или истечении времени загрузки. */
+      xhr.onerror = xhr.ontimeout = () =>
+        reject(new Error("upload_unavailable"));
+      /** Завершает запрос с ошибкой отмены. */
+      xhr.onabort = () =>
+        reject(new DOMException("Upload aborted", "AbortError"));
+      /** Снимает обработчик отмены после завершения запроса. */
+      xhr.onloadend = () => signal.removeEventListener("abort", abort);
       signal.addEventListener("abort", abort, { once: true });
       if (signal.aborted) {
         signal.removeEventListener("abort", abort);
@@ -1690,6 +2184,11 @@ type AttachmentPreview = Pick<
   "id" | "mimeType" | "size" | "status" | "encryptedFile"
 >;
 
+/**
+ * Проверяет возможность предварительного просмотра вложения.
+ *
+ * @param file — Метаданные вложения.
+ */
 export function canPreviewChatAttachment(
   file: Pick<AttachmentPreview, "mimeType" | "size" | "status">,
 ) {
@@ -1701,12 +2200,40 @@ export function canPreviewChatAttachment(
   );
 }
 
+/**
+ * Создаёт клиент для истории и вложений выбранного типа чата.
+ *
+ * @param namespace — Раздел API для чатов встреч или личных переписок.
+ */
 export function createChatAPI(namespace: "conferences" | "conversations") {
+  /**
+   * Строит базовый путь API для переписки.
+   *
+   * @param id — Идентификатор переписки.
+   */
   const base = (id: string) => `/${namespace}/${encodeURIComponent(id)}`;
+  /**
+   * Возвращает путь к истории сообщений.
+   *
+   * @param id — Идентификатор переписки.
+   */
   const history = (id: string) =>
     namespace === "conversations" ? base(id) : `${base(id)}/chat`;
+  /**
+   * Строит путь к ресурсу вложения.
+   *
+   * @param id — Идентификатор переписки.
+   * @param attachmentId — Идентификатор файла в чате.
+   */
   const attachmentPath = (id: string, attachmentId: string) =>
     `${base(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+  /**
+   * Получает данные для скачивания вложения.
+   *
+   * @param id — Идентификатор переписки.
+   * @param attachmentId — Идентификатор файла в чате.
+   * @param signal — Сигнал отмены операции.
+   */
   const attachmentDownload = (
     id: string,
     attachmentId: string,
@@ -1716,6 +2243,14 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
       `${attachmentPath(id, attachmentId)}/download`,
       { signal },
     );
+  /**
+   * Загружает файл с учётом способа авторизации.
+   *
+   * @param id — Идентификатор переписки.
+   * @param file — Метаданные вложения.
+   * @param authenticated — Требуется ли авторизация при скачивании.
+   * @param signal — Сигнал отмены операции.
+   */
   const attachmentBlob = async (
     id: string,
     file: Pick<AttachmentPreview, "id" | "size" | "mimeType">,
@@ -1755,6 +2290,13 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
     }
     return readPrivateBlob(response, signal, file.size, version, file.mimeType);
   };
+  /**
+   * Скачивает зашифрованные байты вложения.
+   *
+   * @param id — Идентификатор переписки.
+   * @param file — Метаданные вложения.
+   * @param signal — Сигнал отмены операции.
+   */
   const encryptedAttachment = async (
     id: string,
     file: AttachmentPreview,
@@ -1784,6 +2326,14 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
     return result;
   };
   return {
+    /**
+     * Ищет сообщения по тексту до указанной позиции.
+     *
+     * @param id — Идентификатор переписки.
+     * @param q — Текст поискового запроса.
+     * @param before — Курсор для загрузки более ранних элементов.
+     * @param signal — Сигнал отмены операции.
+     */
     searchMessages: (
       id: string,
       q: string,
@@ -1794,16 +2344,36 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         `${history(id)}/messages/search?${new URLSearchParams({ q, limit: "20", ...(before ? { before } : {}) })}`,
         { signal },
       ),
+    /**
+     * Загружает соседние сообщения для перехода к результату поиска.
+     *
+     * @param id — Идентификатор переписки.
+     * @param messageId — Идентификатор сообщения.
+     * @param signal — Сигнал отмены операции.
+     */
     messageContext: (id: string, messageId: string, signal?: AbortSignal) =>
       request<ChatPage>(
         `${history(id)}/messages/${encodeURIComponent(messageId)}/context`,
         { signal },
       ),
+    /**
+     * Запрашивает страницу истории чата.
+     *
+     * @param id — Идентификатор переписки.
+     * @param before — Курсор для загрузки более ранних элементов.
+     * @param signal — Сигнал отмены операции.
+     */
     messages: (id: string, before?: string, signal?: AbortSignal) =>
       request<ChatPage>(
         `${base(id)}/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`,
         { signal },
       ),
+    /**
+     * Публикует сообщение в чате.
+     *
+     * @param id — Идентификатор переписки.
+     * @param body — Текст, вложения и параметры отправки сообщения.
+     */
     sendMessage: (
       id: string,
       body: {
@@ -1817,16 +2387,37 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         method: "POST",
         body,
       }),
+    /**
+     * Отправляет новую редакцию сообщения.
+     *
+     * @param id — Идентификатор переписки.
+     * @param messageId — Идентификатор сообщения.
+     * @param text — Исходный текст.
+     */
     editMessage: (id: string, messageId: string, text: string) =>
       request<Item<ChatMessage>>(
         `${base(id)}/messages/${encodeURIComponent(messageId)}`,
         { method: "PATCH", body: { text } },
       ),
+    /**
+     * Удаляет сообщение из переписки.
+     *
+     * @param id — Идентификатор переписки.
+     * @param messageId — Идентификатор сообщения.
+     * @param signal — Сигнал отмены операции.
+     */
     deleteMessage: (id: string, messageId: string, signal?: AbortSignal) =>
       request<Item<ChatMessage>>(
         `${base(id)}/messages/${encodeURIComponent(messageId)}`,
         { method: "DELETE", signal },
       ),
+    /**
+     * Передаёт реакцию на сообщение.
+     *
+     * @param id — Идентификатор переписки.
+     * @param messageId — Идентификатор сообщения.
+     * @param emoji — Выбранный эмодзи.
+     */
     reactToMessage: (
       id: string,
       messageId: string,
@@ -1836,8 +2427,20 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         `${base(id)}/messages/${encodeURIComponent(messageId)}/reaction`,
         { method: "PUT", body: { emoji } },
       ),
+    /**
+     * Получает текущую отметку прочтения.
+     *
+     * @param id — Идентификатор переписки.
+     * @param signal — Сигнал отмены операции.
+     */
     chatRead: (id: string, signal?: AbortSignal) =>
       request<Item<ChatReadState>>(`${base(id)}/chat/read`, { signal }),
+    /**
+     * Подтверждает чтение до выбранного сообщения.
+     *
+     * @param id — Идентификатор переписки.
+     * @param messageId — Идентификатор сообщения.
+     */
     markChatRead: (id: string, messageId: string) =>
       request<Item<ChatReadState>>(
         namespace === "conversations"
@@ -1848,6 +2451,12 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
           body: { messageId },
         },
       ),
+    /**
+     * Запрашивает параметры загрузки нового вложения.
+     *
+     * @param id — Идентификатор переписки.
+     * @param body — Описание файла перед загрузкой.
+     */
     initAttachment: (
       id: string,
       body: {
@@ -1861,6 +2470,12 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         `${base(id)}/attachments/init`,
         { method: "POST", body },
       ),
+    /**
+     * Подтверждает завершение загрузки файла.
+     *
+     * @param id — Идентификатор переписки.
+     * @param attachmentId — Идентификатор файла в чате.
+     */
     finalizeAttachment: (id: string, attachmentId: string) =>
       request<Item<ChatAttachment>>(
         `${base(id)}/attachments/${encodeURIComponent(attachmentId)}/finalize`,
@@ -1868,6 +2483,14 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
       ),
     attachmentDownload,
     encryptedAttachment,
+    /**
+     * Получает предварительный просмотр вложения.
+     *
+     * @param id — Идентификатор переписки.
+     * @param file — Метаданные вложения.
+     * @param authenticated — Требуется ли авторизация при скачивании.
+     * @param signal — Сигнал отмены операции.
+     */
     attachmentPreview: async (
       id: string,
       file: AttachmentPreview,
@@ -1880,6 +2503,13 @@ export function createChatAPI(namespace: "conferences" | "conversations") {
         ? encryptedAttachment(id, file, signal)
         : attachmentBlob(id, file, authenticated, signal);
     },
+    /**
+     * Запрашивает содержимое файла с авторизацией.
+     *
+     * @param id — Идентификатор переписки.
+     * @param attachmentId — Идентификатор файла в чате.
+     * @param signal — Сигнал отмены операции.
+     */
     attachmentContent: (
       id: string,
       attachmentId: string,
@@ -1897,6 +2527,12 @@ export const personalChatAPI = createChatAPI("conversations");
 
 // Never fall back to plaintext after seeing a protected conversation on this device.
 const encryptedChats = new Set<string>();
+/**
+ * Запоминает или проверяет включение шифрования в переписке.
+ *
+ * @param id — Идентификатор переписки.
+ * @param enabled — Отметить переписку как защищённую.
+ */
 export function chatIsProtected(id: string, enabled = false) {
   const key = "meetspace:e2ee:v1:" + id;
   if (enabled && !encryptedChats.has(id)) {
@@ -1916,6 +2552,12 @@ export function chatIsProtected(id: string, enabled = false) {
 }
 
 // A second browser may have enabled E2EE since the composer opened.
+/**
+ * Запрещает передачу открытого текста в защищённый чат.
+ *
+ * @param id — Идентификатор переписки.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function assertPlainChat(id: string, signal?: AbortSignal) {
   if (
     chatIsProtected(id) ||

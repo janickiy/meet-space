@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -17,8 +25,24 @@ import (
 
 type adminTestPasswords struct{}
 
-func (adminTestPasswords) Hash(v string) (string, error)    { return "hash:" + v, nil }
+// Hash добавляет к паролю префикс тестового хеша.
+//
+// @Parameters:
+//   - v: Пароль для хеширования.
+func (adminTestPasswords) Hash(v string) (string, error) { return "hash:" + v, nil }
+
+// Verify сравнивает пароль с тестовым хешем.
+//
+// @Parameters:
+//   - v: Пароль для проверки.
+//   - h: Хеш для сравнения.
 func (adminTestPasswords) Verify(v, h string) (bool, error) { return h == "hash:"+v, nil }
+
+// TestAuditAdminSessionsAndAudit проверяет жизненный цикл административных сессий
+// и запись действий в журнал.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminSessionsAndAudit(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -124,6 +148,12 @@ func TestAuditAdminSessionsAndAudit(t *testing.T) {
 		t.Fatal("self deletion allowed", err)
 	}
 }
+
+// TestAuditAdminConcurrentLastActive проверяет защиту последнего активного администратора
+// при параллельных изменениях.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminConcurrentLastActive(t *testing.T) {
 	for _, scenario := range []struct {
 		name    string
@@ -182,6 +212,12 @@ func TestAuditAdminConcurrentLastActive(t *testing.T) {
 		})
 	}
 }
+
+// TestAuditAdminUserBlockingAndRateLimit проверяет сохранение блокировки пользователя, отзыв сессии
+// и ограничение частоты попыток входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminUserBlockingAndRateLimit(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

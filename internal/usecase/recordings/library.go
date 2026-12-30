@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package recordings
 
 import (
@@ -8,11 +16,21 @@ import (
 )
 
 type libraryRepository interface {
+	// Library выбирает страницу библиотеки записей по правам пользователя.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: размер страницы библиотеки и курсор.
 	Library(context.Context, string, records.LibraryQuery) ([]records.LibraryRecord, error)
 }
 
-// Library reads one authorized page directly from recordings, including records
-// whose meetings are still active or absent from the meeting/chat timeline.
+// Library читает страницу доступных записей, включая ещё активные встречи и конференции вне ленты.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - query: размер страницы библиотеки и курсор.
 func (s *Service) Library(ctx context.Context, userID string, query records.LibraryQuery) (records.LibraryPage, error) {
 	page := records.LibraryPage{Items: []records.LibraryItem{}}
 	if err := query.Validate(); err != nil {

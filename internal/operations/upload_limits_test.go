@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package operations
 
 import (
@@ -10,8 +18,11 @@ import (
 	"github.com/janickiy/meet-space/internal/config"
 )
 
-// TestBinaryUploadLimits keeps the JSON cap everywhere except exact PUT upload
-// routes. Their own handlers remain responsible for bounded binary decoding.
+// TestBinaryUploadLimits проверяет, что лимит JSON снимается только для точных маршрутов PUT, где
+// объём двоичных данных ограничивает обработчик.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBinaryUploadLimits(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

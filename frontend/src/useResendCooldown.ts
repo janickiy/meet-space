@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 
 const COOLDOWN_MS = 2 * 60 * 1000;
 
+/**
+ * Читает срок запрета повторной отправки.
+ *
+ * @param storageKey — Имя записи в хранилище вкладки.
+ */
 function readDeadline(storageKey: string) {
   try {
     const deadline = Number(sessionStorage.getItem(storageKey));
@@ -19,6 +24,12 @@ function readDeadline(storageKey: string) {
   return 0;
 }
 
+/**
+ * Сохраняет время следующей разрешённой отправки.
+ *
+ * @param storageKey — Имя записи в хранилище вкладки.
+ * @param deadline — Момент окончания ожидания перед повторной отправкой.
+ */
 function saveDeadline(storageKey: string, deadline: number) {
   try {
     if (deadline) sessionStorage.setItem(storageKey, String(deadline));
@@ -28,7 +39,11 @@ function saveDeadline(storageKey: string, deadline: number) {
   }
 }
 
-/** A two-minute resend pause that survives reloads in the current browser tab. */
+/**
+ * Ведёт двухминутный отсчёт повторной отправки с сохранением при перезагрузке вкладки.
+ *
+ * @param storageKey — Имя записи в хранилище вкладки.
+ */
 export function useResendCooldown(storageKey: string) {
   const [deadline, setDeadline] = useState(() => readDeadline(storageKey));
   const [now, setNow] = useState(Date.now);
@@ -39,6 +54,7 @@ export function useResendCooldown(storageKey: string) {
 
   useEffect(() => {
     if (!deadline) return;
+    /** Пересчитывает оставшееся время ожидания. */
     const update = () => {
       const current = Date.now();
       setNow(current);
@@ -58,6 +74,7 @@ export function useResendCooldown(storageKey: string) {
     };
   }, [deadline, storageKey]);
 
+  /** Запускает новый период ожидания. */
   function start() {
     const current = Date.now();
     const next = current + COOLDOWN_MS;
@@ -70,6 +87,7 @@ export function useResendCooldown(storageKey: string) {
     remainingSeconds,
     time,
     start,
+    /** Проверяет действие ограничения на текущий момент. */
     isActive: () => Date.now() < deadline,
   };
 }

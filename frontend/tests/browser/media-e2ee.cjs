@@ -50,10 +50,17 @@ test(
       };
       const devices = new Map();
       const original = window.fetch;
+      /** Обновляет версию состава комнаты и очищает ранее переданные конверты. */
       const change = () => {
         relay.version = crypto.randomUUID();
         relay.envelopes = [];
       };
+      /**
+       * Перехватывает обмен ключами конференции и передаёт остальные запросы браузеру.
+       *
+       * @param url — адрес перехваченного запроса.
+       * @param options — параметры запроса fetch.
+       */
       window.fetch = async (url, options) => {
         if (!url.startsWith("/api/v1/conferences/"))
           return original(url, options);
@@ -77,6 +84,11 @@ test(
         return new Response(null, { status: 204 });
       };
       const failures = [];
+      /**
+       * Ожидает готовности участников с проверкой накопленных ошибок.
+       *
+       * @param fn — асинхронная проверка готовности.
+       */
       async function waitFor(fn) {
         for (let i = 0; i < 140; i++) {
           if (failures.length) throw Error(failures.join(" / "));
@@ -86,6 +98,7 @@ test(
         throw Error("Timed out: " + fn);
       }
       const clients = [];
+      /** Регистрирует локальное устройство и подключает его к обмену ключами комнаты. */
       async function join() {
         const userId = crypto.randomUUID(),
           deviceId = crypto.randomUUID();
@@ -108,7 +121,12 @@ test(
         let generation = "";
         const connection = await connectMediaKeys(
           conferenceId,
-          { userId, required: true, admitted: () => true },
+          {
+            userId,
+            required: true,
+            /** Имитирует допуск участника в комнату. */
+            admitted: () => true,
+          },
           abort.signal,
           (ready) => {
             generation = ready ? relay.version : "";
@@ -118,6 +136,7 @@ test(
         const client = {
           ...connection,
           abort,
+          /** Проверяет получение актуальной версии ключей комнаты. */
           ready: () => generation === relay.version,
         };
         clients.push(client);
@@ -135,7 +154,18 @@ test(
       const audio = document.createElement("audio"),
         video = document.createElement("video");
       document.body.append(audio, video);
+      /**
+       * Настраивает передачу ICE-кандидатов между тестовыми соединениями.
+       *
+       * @param source — отправитель кандидатов.
+       * @param destination — получатель кандидатов.
+       */
       const ice = (source, destination) => {
+        /**
+         * Добавляет ICE-кандидата после применения удалённого описания сеанса.
+         *
+         * @param event — событие с очередным кандидатом.
+         */
         source.onicecandidate = async ({ candidate }) => {
           if (!candidate) return;
           await waitFor(() => destination.remoteDescription);
@@ -156,6 +186,11 @@ test(
         );
         a.transform.send(tx.sender, kind === "audio" ? "microphone" : "camera");
       }
+      /**
+       * Подключает расшифровку и направляет принятую дорожку в аудио- или видеоэлемент.
+       *
+       * @param event — событие с приёмником RTP и медиадорожкой.
+       */
       receiver.ontrack = ({ receiver: rx, track }) => {
         b.transform.receive(rx);
         const element = track.kind === "audio" ? audio : video;
@@ -166,6 +201,7 @@ test(
       await receiver.setRemoteDescription(sender.localDescription);
       await receiver.setLocalDescription(await receiver.createAnswer());
       await sender.setRemoteDescription(receiver.localDescription);
+      /** Собирает энергию входящего звука и число декодированных кадров WebRTC. */
       const stats = async () => {
         const values = Array.from((await receiver.getStats()).values()).filter(
           (s) => s.type === "inbound-rtp",
@@ -175,6 +211,7 @@ test(
           values.find((s) => s.kind === "video")?.framesDecoded || 0,
         ];
       };
+      /** Проверяет поступление новых аудиоданных и видеокадров между замерами. */
       const verifyDelivery = async () => {
         const [sound, frames] = await stats();
         await waitFor(async () => {

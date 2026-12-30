@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package personal
 
 import (
@@ -56,13 +64,24 @@ type OwnDeviceDirectory struct {
 	LoginChallenge string      `json:"loginChallenge,omitempty"`
 }
 
-// A proof is scoped to one authenticated sign-in. Never include a bearer
-// token, refresh credential or raw session ID in the directory.
+// DeviceLoginChallenge формирует проверочное значение для одного входа. В каталог не передаются
+// токены доступа, обновления или сам идентификатор сеанса.
+//
+// @Parameters:
+//   - sessionID: идентификатор авторизованного сеанса входа.
 func DeviceLoginChallenge(sessionID string) string {
 	digest := sha256.Sum256([]byte("meetspace/device-login-challenge/v1\n" + sessionID))
 	return base64.StdEncoding.EncodeToString(digest[:])
 }
 
+// VerifyDeviceLogin проверяет, что устройство подписало подтверждение привязки к данному сеансу.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - sessionID: идентификатор авторизованного сеанса входа.
+//   - publicKey: открытый ключ подписи устройства.
+//   - signature: подпись устройства для подтверждения входа.
 func VerifyDeviceLogin(userID, deviceID, sessionID string, publicKey, signature []byte) error {
 	transcript := "meetspace/device-login/v1\n" + userID + "\n" + deviceID + "\n" + DeviceLoginChallenge(sessionID)
 	if sessionID == "" || len(publicKey) != ed25519.PublicKeySize || !ed25519.Verify(publicKey, []byte(transcript), signature) {
@@ -114,11 +133,19 @@ type Session struct {
 	Members []SessionMember `json:"members"`
 }
 
+// validEncryptionID проверяет, что идентификатор записан как ненулевой UUID в каноническом формате.
+//
+// @Parameters:
+//   - s: строка с проверяемым UUID.
 func validEncryptionID(s string) bool {
 	id, err := uuid.Parse(s)
 	return err == nil && id != uuid.Nil && id.String() == s
 }
 
+// validPackages проверяет количество, размеры и уникальность пакетов ключей MLS.
+//
+// @Parameters:
+//   - packages: одноразовые пакеты ключей MLS.
 func validPackages(packages []KeyPackage) bool {
 	if len(packages) < 1 || len(packages) > MaxE2EEBatch {
 		return false
@@ -133,8 +160,11 @@ func validPackages(packages []KeyPackage) bool {
 	return true
 }
 
-// The signed transcripts use canonical IDs, padded base64 and LF separators.
-// Labels are local UI hints and are never used as cryptographic identities.
+// Verify проверяет сертификат и подпись устройства. Для подписи используются канонические
+// идентификаторы, Base64 с дополнением и разделители LF. Метка устройства нужна только интерфейсу.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
 func (r DeviceRegistration) Verify(userID string) error {
 	if !validEncryptionID(r.DeviceID) || len(r.RootKey) != ed25519.PublicKeySize || len(r.PublicKey) != ed25519.PublicKeySize ||
 		r.Label == "" || strings.TrimSpace(r.Label) != r.Label || utf8.RuneCountInString(r.Label) > 64 ||
@@ -144,6 +174,14 @@ func (r DeviceRegistration) Verify(userID string) error {
 	return VerifyDeviceCertificate(userID, r.DeviceID, r.PublicKey, r.RootKey, r.Certificate)
 }
 
+// VerifyDeviceCertificate проверяет подпись корневым ключом аккаунта под сертификатом устройства.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - publicKey: открытый ключ подписи устройства.
+//   - rootKey: открытый корневой ключ аккаунта.
+//   - certificate: подпись корневым ключом аккаунта под открытым ключом устройства.
 func VerifyDeviceCertificate(userID, deviceID string, publicKey, rootKey, certificate []byte) error {
 	transcript := "meetspace/device/v1\n" + userID + "\n" + deviceID + "\n" + base64.StdEncoding.EncodeToString(publicKey)
 	if len(rootKey) != ed25519.PublicKeySize || len(publicKey) != ed25519.PublicKeySize || !ed25519.Verify(rootKey, []byte(transcript), certificate) {
@@ -152,6 +190,12 @@ func VerifyDeviceCertificate(userID, deviceID string, publicKey, rootKey, certif
 	return nil
 }
 
+// Verify проверяет состав и подпись новой партии пакетов ключей MLS.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - publicKey: открытый ключ подписи устройства.
 func (b PackageBatch) Verify(userID, deviceID string, publicKey []byte) error {
 	if !validPackages(b.Packages) {
 		return apperrors.ErrInvalidInput
@@ -167,6 +211,13 @@ func (b PackageBatch) Verify(userID, deviceID string, publicKey []byte) error {
 	return nil
 }
 
+// VerifyDeviceRevocation проверяет подпись аккаунта под запросом на отзыв устройства.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - rootKey: открытый корневой ключ аккаунта.
+//   - signature: подпись владельца аккаунта под отзывом устройства.
 func VerifyDeviceRevocation(userID, deviceID string, rootKey, signature []byte) error {
 	transcript := "meetspace/revoke/v1\n" + userID + "\n" + deviceID
 	if len(rootKey) != ed25519.PublicKeySize || !ed25519.Verify(rootKey, []byte(transcript), signature) {
@@ -175,6 +226,11 @@ func VerifyDeviceRevocation(userID, deviceID string, rootKey, signature []byte) 
 	return nil
 }
 
+// Verify проверяет структуру запроса на сеанс MLS и подпись устройства-инициатора.
+//
+// @Parameters:
+//   - conversationID: идентификатор переписки.
+//   - publicKey: открытый ключ подписи устройства.
 func (s SessionRequest) Verify(conversationID string, publicKey []byte) error {
 	if !validEncryptionID(s.SessionID) || !validEncryptionID(s.DeviceID) || len(s.Welcome) == 0 ||
 		len(s.Welcome) > 640<<10 || len(s.Recipients) >= MaxGroupMembers*MaxE2EEDevices {

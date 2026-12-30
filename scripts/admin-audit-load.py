@@ -18,6 +18,7 @@ import urllib.parse
 from pathlib import Path
 
 
+# main запускает нагрузочную проверку панели администратора и собирает статистику запросов.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='https://localhost:18081')
@@ -35,6 +36,7 @@ def main():
         parser.error('bounds: requests 1..5000, concurrency 1..16, rate 1..50/s')
     credentials = json.load(sys.stdin)
     tls = ssl._create_unverified_context()  # Only synthetic, loopback test TLS.
+    # connect открывает HTTPS-соединение с адресом тестового стенда.
     def connect():
         return http.client.HTTPSConnection(target.hostname, target.port, context=tls, timeout=10)
     login = connect()
@@ -61,6 +63,10 @@ def main():
     connections = []
     lock = threading.Lock()
     started = time.monotonic()
+    # request отправляет запрос по расписанию и измеряет задержку.
+    #
+    # @args
+    #   - index: порядковый номер запроса для расчёта времени отправки.
     def request(index):
         due = started + index / args.rate
         delay = due - time.monotonic()
@@ -94,6 +100,10 @@ def main():
     for name in routes:
         subset = [(ms, status) for route, ms, status in results if route == name]
         times = sorted(ms for ms, _ in subset)
+        # percentile выбирает процентиль из отсортированных измерений времени.
+        #
+        # @args
+        #   - p: доля выборки в диапазоне от 0 до 1.
         def percentile(p):
             return round(times[max(0, math.ceil(len(times) * p) - 1)], 3) if times else None
         report['routes'][name] = {'count': len(subset), 'p50_ms': percentile(.5),

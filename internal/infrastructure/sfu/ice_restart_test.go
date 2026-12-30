@@ -26,6 +26,11 @@ type iceRestartFixture struct {
 	client *pion.PeerConnection
 }
 
+// newICERestartFixture создаёт пару локальных подключений для проверки перезапуска ICE.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - timeout: Тайм-аут согласования.
 func newICERestartFixture(t *testing.T, timeout time.Duration) *iceRestartFixture {
 	t.Helper()
 	m := newLifecycleManager(t)
@@ -56,7 +61,13 @@ func newICERestartFixture(t *testing.T, timeout time.Duration) *iceRestartFixtur
 	return &iceRestartFixture{m, p, client}
 }
 
-// В режиме trickle задерживаем доставку собранных кандидатов до явного вызова.
+// negotiate согласует параметры соединения с возможностью повторного запуска ICE и
+// отложенной передачи кандидатов.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - restart: Запрос перезапуска ICE.
+//   - trickle: Передавать кандидатов отдельным вызовом.
 func (f *iceRestartFixture) negotiate(t *testing.T, restart, trickle bool) func() {
 	t.Helper()
 	offer, err := f.client.CreateOffer(&pion.OfferOptions{ICERestart: restart})
@@ -115,6 +126,10 @@ func (f *iceRestartFixture) negotiate(t *testing.T, restart, trickle bool) func(
 	}
 }
 
+// splitTrickleSDP отделяет ICE-кандидатов от описания сессии для раздельной передачи.
+//
+// @Parameters:
+//   - sdp: Исходное описание сессии.
 func splitTrickleSDP(sdp string) (string, []pion.ICECandidateInit) {
 	var keep []string
 	var candidates []pion.ICECandidateInit
@@ -135,6 +150,10 @@ func splitTrickleSDP(sdp string) (string, []pion.ICECandidateInit) {
 	return strings.Join(keep, "\r\n"), candidates
 }
 
+// waitConnected ожидает установки соединения между клиентом и SFU.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func (f *iceRestartFixture) waitConnected(t *testing.T) {
 	t.Helper()
 	until := time.Now().Add(4 * time.Second)
@@ -146,6 +165,11 @@ func (f *iceRestartFixture) waitConnected(t *testing.T) {
 	}
 }
 
+// TestICERestartGetsConnectivityTimeout проверяет ограничение времени установки
+// связи после перезапуска ICE.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestICERestartGetsConnectivityTimeout(t *testing.T) {
 	const timeout = 600 * time.Millisecond
 	f := newICERestartFixture(t, timeout)
@@ -163,6 +187,11 @@ func TestICERestartGetsConnectivityTimeout(t *testing.T) {
 	f.waitConnected(t)
 }
 
+// TestICEBudgetFollowsGeneration проверяет раздельный учёт лимита
+// ICE-кандидатов для каждого поколения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestICEBudgetFollowsGeneration(t *testing.T) {
 	f := newICERestartFixture(t, 5*time.Second)
 	f.negotiate(t, false, false)
@@ -211,7 +240,11 @@ func TestICEBudgetFollowsGeneration(t *testing.T) {
 
 }
 
-// Сверяем фильтр trickle с фактически применёнными Pion параметрами транспорта.
+// TestCandidateGenerationUsesNegotiatedICETransport проверяет выбор поколения кандидатов trickle
+// ICE по фактически согласованному транспорту Pion.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCandidateGenerationUsesNegotiatedICETransport(t *testing.T) {
 	for _, tc := range []struct {
 		name, group string

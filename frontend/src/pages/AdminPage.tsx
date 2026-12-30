@@ -4,7 +4,7 @@ import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import type { AdminSummary } from "../types";
-import { useCapabilities } from "../useCapabilities";
+import { useCapabilities } from "../queries";
 import { formatDate } from "../utils";
 import "./admin-page.css";
 
@@ -20,6 +20,11 @@ export function AdminPage() {
   const localAdmin = user?.isAdmin === true;
   const summary = useQuery({
     queryKey: ["admin-summary", user?.id],
+    /**
+     * Загружает сводку администратора.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.adminSummary(signal),
     enabled: localAdmin,
     retry: false,
@@ -77,6 +82,12 @@ export function AdminPage() {
   );
 }
 
+/**
+ * Показывает сведения о версии и состоянии служб.
+ *
+ * @param item — Сводка о состоянии сервера.
+ * @param buildVersion — Отображаемая версия сборки.
+ */
 function AdminSummaryView({
   item,
   buildVersion,
@@ -167,6 +178,12 @@ function AdminSummaryView({
   );
 }
 
+/**
+ * Выводит готовность одной службы.
+ *
+ * @param label — Подпись элемента.
+ * @param ready — Признак готовности службы.
+ */
 function HealthRow({ label, ready }: { label: string; ready: boolean }) {
   return (
     <li>

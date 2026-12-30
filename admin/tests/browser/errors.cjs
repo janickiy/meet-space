@@ -27,6 +27,7 @@ const second = {
   browser: "chromium",
   stack: [{ file: "index-AbCd1234.js", line: 12, column: 34 }],
 };
+/** Даёт обработчикам интерфейса время на завершение асинхронных действий. */
 const settle = () => new Promise((r) => setTimeout(r, 30));
 (async () => {
   const server = await serve(process.argv[2] || "dist");
@@ -37,6 +38,11 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
   let releaseDetail, heldDetail;
   const detailHeld = new Promise((r) => (heldDetail = r));
   const detailReleased = new Promise((r) => (releaseDetail = r));
+  /**
+   * Имитирует загрузку журнала ошибок и собирает клиентские отчёты.
+   *
+   * @param route — путь API, запрос Playwright и функция отправки ответа.
+   */
   const intercept = async ({ endpoint, request, fulfill }) => {
     const params = new URL(request.url()).searchParams;
     if (endpoint === "/errors/client") {

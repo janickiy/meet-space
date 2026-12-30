@@ -29,8 +29,17 @@ import (
 
 type streamRecorder struct{ *httptest.ResponseRecorder }
 
+// SetWriteDeadline имитирует успешную установку срока записи для потока уведомлений.
+//
+// @Parameters:
+//   - arg1: Крайний срок записи ответа.
 func (streamRecorder) SetWriteDeadline(time.Time) error { return nil }
 
+// TestNotificationStreamSkipsLargeChatEvents проверяет пропуск крупных
+// событий чата в потоке уведомлений.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNotificationStreamSkipsLargeChatEvents(t *testing.T) {
 	large, err := json.Marshal(realtime.Event("message.created", "", map[string]any{
 		"message": chat.Message{Text: strings.Repeat("я", chat.MaxTextRunes)},
@@ -61,12 +70,27 @@ type legacyStreamVerifier struct {
 	revoked bool
 }
 
+// Verify возвращает тестовый аккаунт для проверки прежнего формата токенов.
+//
+// @Parameters:
+//   - arg1: Токен доступа.
 func (*legacyStreamVerifier) Verify(string) (string, error) { return "account", nil }
 
+// VerifyAuthorization моделирует авторизацию на одну минуту без идентификатора сессии.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Токен доступа.
 func (*legacyStreamVerifier) VerifyAuthorization(context.Context, string) (string, string, string, time.Time, error) {
 	return "account", "", "", time.Now().Add(time.Minute), nil
 }
 
+// AuthorizeLegacyToken проверяет аккаунт, хеш токена и флаг отзыва тестовой авторизации.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - userID: Идентификатор пользователя.
+//   - digest: Контрольная сумма старого токена.
 func (v *legacyStreamVerifier) AuthorizeLegacyToken(_ context.Context, userID, digest string) error {
 	if userID != "account" || digest != fmt.Sprintf("%x", sha256.Sum256([]byte("test-credential"))) || v.revoked {
 		return apperrors.ErrUnauthorized
@@ -74,6 +98,11 @@ func (v *legacyStreamVerifier) AuthorizeLegacyToken(_ context.Context, userID, d
 	return nil
 }
 
+// TestNotificationStreamRechecksIssuingLegacyToken проверяет повторную авторизацию потока
+// уведомлений по исходному токену старого формата.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNotificationStreamRechecksIssuingLegacyToken(t *testing.T) {
 	verifier := &legacyStreamVerifier{}
 	stream := eventStreams{tokens: verifier}

@@ -22,6 +22,11 @@ import {
 } from "./protocol";
 import type { LocalDevice, Member, Prekey } from "./devices";
 import type { Job } from "./background";
+/**
+ * Подготавливает пакеты ключей устройства в рабочем потоке.
+ *
+ * @param device — Данные устройства.
+ */
 async function makeBatch(device: LocalDevice) {
   const packages: Prekey[] = [];
   const secrets: Record<string, unknown> = {};
@@ -45,6 +50,15 @@ async function makeBatch(device: LocalDevice) {
   return { packages, secrets };
 }
 
+/**
+ * Формирует состояние новой группы для заданных участников.
+ *
+ * @param local — Данные локального устройства.
+ * @param conversation — Идентификатор переписки.
+ * @param id — Идентификатор сеанса MLS.
+ * @param keys — Пакеты ключей участников группы.
+ * @param members — Проверенный состав участников.
+ */
 async function newGroup({
   local,
   conversation,
@@ -113,6 +127,11 @@ async function newGroup({
 }
 
 // A dedicated Web Worker in the browser or the app's local JS context.
+/**
+ * Выбирает обработчик фоновой задачи MLS.
+ *
+ * @param data — Задание рабочего потока и его параметры.
+ */
 export async function executeJob(data: Job) {
   return data.kind === "packages" ? makeBatch(data.local) : newGroup(data);
 }

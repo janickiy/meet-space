@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -22,8 +30,11 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// This test owns only a fresh schema in an explicitly supplied, empty loopback
-// database. Keep it self-contained so the feature can be tested on older servers.
+// recordingLibraryDatabase создаёт отдельную схему в явно указанной пустой локальной базе для
+// автономной проверки библиотеки на старых серверах.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func recordingLibraryDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 	raw := os.Getenv("MEETSPACE_AUDIT_POSTGRES_DSN")
@@ -82,6 +93,11 @@ func recordingLibraryDatabase(t *testing.T) *gorm.DB {
 	return db
 }
 
+// TestRecordingLibraryAuthorizationLifecycleAndPagination проверяет права доступа, жизненный цикл и
+// постраничную выдачу библиотеки записей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingLibraryAuthorizationLifecycleAndPagination(t *testing.T) {
 	db := recordingLibraryDatabase(t)
 	ctx := context.Background()
@@ -134,6 +150,14 @@ func TestRecordingLibraryAuthorizationLifecycleAndPagination(t *testing.T) {
 	if err := db.Exec("INSERT INTO conference_chat_preferences(conference_id,user_id,left_at) VALUES(?,?,?)", meetingIDs[0], left, now).Error; err != nil {
 		t.Fatal(err)
 	}
+
+	// createRecord сохраняет готовую запись конференции с учётом особенностей устаревшего режима.
+	//
+	// @Parameters:
+	//   - meeting: Идентификатор конференции.
+	//   - mode: Режим записи.
+	//   - at: Время создания записи.
+	//   - ended: Время окончания записи.
 	createRecord := func(meeting string, mode string, at, ended time.Time) records.Record {
 		t.Helper()
 		platform := meeting
@@ -206,6 +230,11 @@ func TestRecordingLibraryAuthorizationLifecycleAndPagination(t *testing.T) {
 	}
 }
 
+// TestPlayableConferenceRecordingsCountAndFilterBeforePagination проверяет подсчёт и фильтрацию
+// воспроизводимых записей конференций до разбиения на страницы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T) {
 	db := recordingLibraryDatabase(t)
 	ctx := context.Background()
@@ -233,6 +262,14 @@ func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T
 	if err := db.Create(&member).Error; err != nil {
 		t.Fatal(err)
 	}
+
+	// createRecord сохраняет составную запись конференции для проверки выборки записей.
+	//
+	// @Parameters:
+	//   - conferenceID: Идентификатор конференции.
+	//   - status: Состояние записи.
+	//   - createdAt: Время создания записи.
+	//   - startedAt: Время начала записи или nil, если оно неизвестно.
 	createRecord := func(conferenceID, status string, createdAt time.Time, startedAt *time.Time) records.Record {
 		t.Helper()
 		record := records.Record{
@@ -245,6 +282,13 @@ func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T
 		}
 		return record
 	}
+
+	// addFile добавляет к записи сведения о файле MP4 в закрытом хранилище.
+	//
+	// @Parameters:
+	//   - record: Запись конференции.
+	//   - fileType: Назначение файла в записи.
+	//   - key: Ключ объекта в хранилище.
 	addFile := func(record records.Record, fileType, key string) {
 		t.Helper()
 		file := records.RecordFile{RecordID: record.ID, FileType: fileType, Bucket: "private", ObjectKey: key, MimeType: "video/mp4"}
@@ -282,6 +326,14 @@ func TestPlayableConferenceRecordingsCountAndFilterBeforePagination(t *testing.T
 	inProgress := createRecord(meetings[0], records.StatusRecording, now, nil)
 
 	repo := NewConferenceRecordingRepository(db)
+
+	// assertPage сверяет общее число доступных для воспроизведения записей и их порядок на
+	// странице.
+	//
+	// @Parameters:
+	//   - query: Параметры выборки страницы.
+	//   - wantTotal: Ожидаемое общее число записей.
+	//   - wantIDs: Идентификаторы записей в ожидаемом порядке.
 	assertPage := func(query records.PlayablePageQuery, wantTotal int64, wantIDs ...int64) {
 		t.Helper()
 		items, total, err := repo.ListPlayable(ctx, ownerID, meetings[0], query)

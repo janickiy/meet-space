@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package users
 
 import (
@@ -9,6 +17,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestQRStartAndProof проверяет каноническую форму запроса входа по QR-коду, привязку к источнику и
+// защиту от повторного подтверждения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestQRStartAndProof(t *testing.T) {
 	const origin = "https://chat.example.invalid"
 	pub, priv, err := ed25519.GenerateKey(nil)

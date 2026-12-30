@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -12,6 +20,11 @@ import (
 	"testing"
 )
 
+// TestHistoricalSchemaRecognizesOnlyReviewedDumpRestoreVariant проверяет распознавание только
+// согласованного варианта восстановления исторической схемы из дампа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestHistoricalSchemaRecognizesOnlyReviewedDumpRestoreVariant(t *testing.T) {
 	var fixture struct {
 		Definitions []string `json:"definitions"`
@@ -23,6 +36,11 @@ func TestHistoricalSchemaRecognizesOnlyReviewedDumpRestoreVariant(t *testing.T) 
 	if err = json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
+
+	// checksum вычисляет SHA-256 отсортированных определений объектов схемы.
+	//
+	// @Parameters:
+	//   - definitions: Строки определений из снимка схемы базы данных.
 	checksum := func(definitions []string) string {
 		t.Helper()
 		ordered := append([]string(nil), definitions...)

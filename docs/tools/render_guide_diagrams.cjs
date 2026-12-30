@@ -6,6 +6,9 @@ const path = require('node:path');
 const { instance } = require('@viz-js/viz');
 const sharp = require('sharp');
 
+/**
+ * Преобразует исходные диаграммы технического руководства в изображения для публикации.
+ */
 async function main() {
   const root = path.resolve(__dirname, '../assets/technical-guide');
   const viz = await instance();

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -28,6 +36,10 @@ type delayedAdminBody struct {
 	waiting bool
 }
 
+// Read приостанавливает первое чтение тела запроса до разрешающего сигнала.
+//
+// @Parameters:
+//   - p: Буфер для данных запроса.
 func (b *delayedAdminBody) Read(p []byte) (int, error) {
 	if !b.waiting {
 		b.waiting = true
@@ -36,14 +48,27 @@ func (b *delayedAdminBody) Read(p []byte) (int, error) {
 	}
 	return b.reader.Read(p)
 }
+
+// Close имитирует успешное закрытие тела запроса.
 func (*delayedAdminBody) Close() error { return nil }
 
+// TestAuditAdminRevokeDuringBodyCannotCreateAccount проверяет запрет создания аккаунта, если права
+// администратора отозваны во время чтения запроса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminRevokeDuringBodyCannotCreateAccount(t *testing.T) {
 	for _, event := range []string{"logout", "block", "block-unblock", "password-reset", "delete", "expire"} {
 		t.Run(event, func(t *testing.T) { testAdminRevocationDuringBody(t, event) })
 	}
 }
 
+// testAdminRevocationDuringBody воспроизводит отзыв доступа администратора
+// во время чтения тела запроса.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - event: Способ отзыва доступа в этом сценарии.
 func testAdminRevocationDuringBody(t *testing.T, event string) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -119,6 +144,11 @@ func testAdminRevocationDuringBody(t *testing.T, event string) {
 	}
 }
 
+// TestAuditAdminCanonicalSelfMutationGuards проверяет защиту от изменения собственного аккаунта
+// через альтернативную запись идентификатора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminCanonicalSelfMutationGuards(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -144,6 +174,11 @@ func TestAuditAdminCanonicalSelfMutationGuards(t *testing.T) {
 	}
 }
 
+// TestAuditAdminLoginPreservesDatabaseTimeout проверяет передачу ошибки тайм-аута
+// базы при входе администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminLoginPreservesDatabaseTimeout(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewAdminRepository(db)
@@ -168,6 +203,11 @@ func TestAuditAdminLoginPreservesDatabaseTimeout(t *testing.T) {
 	}
 }
 
+// TestAuditAdminLoginCleanupSkipsLockedExpiredSessions проверяет пропуск заблокированных
+// просроченных сессий при очистке во время входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminLoginCleanupSkipsLockedExpiredSessions(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -206,12 +246,28 @@ type delayedAdminPasswords struct {
 	release chan struct{}
 }
 
+// Hash формирует тестовый хеш пароля с фиксированным префиксом.
+//
+// @Parameters:
+//   - v: Пароль для хеширования.
 func (p delayedAdminPasswords) Hash(v string) (string, error) { return "hash:" + v, nil }
+
+// Verify приостанавливает проверку пароля до сигнала из параллельной операции.
+//
+// @Parameters:
+//   - v: Пароль для проверки.
+//   - h: Хеш для сравнения.
 func (p delayedAdminPasswords) Verify(v, h string) (bool, error) {
 	close(p.entered)
 	<-p.release
 	return h == "hash:"+v, nil
 }
+
+// TestAuditAdminLoginCannotSurviveSecurityChange проверяет аннулирование входа при одновременном
+// изменении параметров безопасности администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminLoginCannotSurviveSecurityChange(t *testing.T) {
 	for _, event := range []string{"password-reset", "block", "delete"} {
 		t.Run(event, func(t *testing.T) {
@@ -271,6 +327,11 @@ func TestAuditAdminLoginCannotSurviveSecurityChange(t *testing.T) {
 	}
 }
 
+// TestAuditAdminConcurrentLogoutDoesNotDeadlock проверяет отсутствие взаимной блокировки при
+// одновременном завершении административных сессий.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminConcurrentLogoutDoesNotDeadlock(t *testing.T) {
 	db := auditDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -322,6 +383,11 @@ func TestAuditAdminConcurrentLogoutDoesNotDeadlock(t *testing.T) {
 	}
 }
 
+// TestAuditAdminCancelledMutationReleasesLocks проверяет снятие блокировок при
+// отмене административной операции.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminCancelledMutationReleasesLocks(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -355,6 +421,11 @@ func TestAuditAdminCancelledMutationReleasesLocks(t *testing.T) {
 	}
 }
 
+// TestAuditAdminLoginLimitRotationBounded проверяет ограничение роста числа счётчиков входа при
+// смене IP-адресов и имён пользователей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminLoginLimitRotationBounded(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -375,6 +446,11 @@ func TestAuditAdminLoginLimitRotationBounded(t *testing.T) {
 	t.Log("100 rotating usernames from one IP retained exactly 31 rate buckets (1 IP + 30 usernames)")
 }
 
+// TestAuditAdminLoginLimitCleanupSkipsLockedRows проверяет пропуск заблокированных строк при
+// очистке счётчиков попыток входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminLoginLimitCleanupSkipsLockedRows(t *testing.T) {
 	db := auditDatabase(t)
 	repo := NewAdminRepository(db)
@@ -397,6 +473,10 @@ func TestAuditAdminLoginLimitCleanupSkipsLockedRows(t *testing.T) {
 	}
 }
 
+// TestAuditAdminSessionCountIsBounded проверяет ограничение числа сессий администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminSessionCountIsBounded(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -423,10 +503,22 @@ type auditFailureResources struct {
 	repo *AdminRepository
 }
 
+// DeleteRecording имитирует сбой хранилища при удалении записи администратором.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - id: Идентификатор записи.
+//   - audit: Сведения о действии администратора.
 func (r auditFailureResources) DeleteRecording(ctx context.Context, id string, audit domain.AuditInput) error {
 	_, err := r.repo.DeleteAdminRecording(ctx, id, audit, func(context.Context, records.Record) error { return errors.New("private-storage-error-never-log") })
 	return err
 }
+
+// TestAuditAdminFailedMutationsAreRecordedWithoutSecrets проверяет регистрацию неудачных действий
+// администратора без сохранения секретов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminFailedMutationsAreRecordedWithoutSecrets(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

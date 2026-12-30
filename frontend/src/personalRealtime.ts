@@ -10,6 +10,7 @@ import { api } from "./api";
 import { receiveDirectCallEvent } from "./components/DirectCalls";
 import { invalidateFolders, purgeFolder, purgeFolderTarget } from "./folders";
 import { observeConversationNotifications } from "./conversationNotifications";
+import { setPeerTyping } from "./personalTyping";
 import {
   directConversationHistoryCutoff,
   purgePersonalConversationSearch,
@@ -19,7 +20,13 @@ import {
 } from "./directConversations";
 import type { ChatMessage, PersonalConversation, PersonalPage } from "./types";
 
-/** При отзыве предварительные просмотры удаляются немедленно, даже если восстановление REST происходит в автономном режиме. */
+/**
+ * При отзыве предварительные просмотры удаляются немедленно, даже если восстановление REST происходит в автономном режиме.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param id — Идентификатор переписки.
+ * @param userId — Идентификатор пользователя.
+ */
 export function revokePersonalConversation(
   client: QueryClient,
   id: string,
@@ -84,6 +91,11 @@ export function revokePersonalConversation(
   purgeFolderTarget(client, userId, { type: "conversation", id });
 }
 
+/**
+ * Проверяет структуру события об изменении папок.
+ *
+ * @param raw — Исходные данные до проверки формата.
+ */
 export function acceptFolderEvent(
   raw: string,
 ): { type: string; data: { folderId?: string } } | null {
@@ -124,6 +136,7 @@ export interface PersonalEvent {
     type?: string;
     message?: ChatMessage;
     userId?: string;
+    typing?: boolean;
     role?: string;
     notificationsEnabled?: boolean;
     historyClearedThrough?: number;
@@ -133,6 +146,12 @@ export interface PersonalEvent {
 }
 // Ограниченное окно идентификации/версии подавляет дублирующиеся уведомления, в том числе
 // повторные попытки отправки.
+/**
+ * Проверяет событие переписки и исключает повторную обработку.
+ *
+ * @param raw — Исходные данные до проверки формата.
+ * @param seen — Набор уже обработанных событий.
+ */
 export function acceptPersonalEvent(
   raw: string,
   seen: Map<string, number>,
@@ -143,6 +162,15 @@ export function acceptPersonalEvent(
   } catch {
     return null;
   }
+  if (event?.type === "conversation.typing")
+    return event.data?.type === "direct" &&
+      typeof event.data.conversationId === "string" &&
+      !!event.data.conversationId &&
+      typeof event.data.userId === "string" &&
+      !!event.data.userId &&
+      typeof event.data.typing === "boolean"
+      ? event
+      : null;
   if (event?.type === "chat.message.reactions.updated")
     return typeof event.data?.conversationId === "string" &&
       !!event.data.conversationId &&
@@ -233,11 +261,27 @@ export function acceptPersonalEvent(
   }
   return event;
 }
+/**
+ * Подключает поток событий пользователя и обновляет кэш переписок.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function usePersonalRealtime(userId?: string) {
   const client = useQueryClient();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  /**
+   * Проверяет, остался ли пользователь на исходной странице.
+   *
+   * @param path — Ожидаемый путь страницы.
+   */
   const isCurrentPath = useEffectEvent((path: string) => pathname === path);
+  /**
+   * Переходит по новому адресу, если исходная страница ещё открыта.
+   *
+   * @param path — Исходный путь.
+   * @param target — Адрес перехода.
+   */
   const redirectIfCurrent = useEffectEvent((path: string, target: string) => {
     if (pathname === path) void navigate(target, { replace: true });
   });
@@ -248,6 +292,11 @@ export function usePersonalRealtime(userId?: string) {
   } | null>(null);
   const summary = useQuery({
     queryKey: ["personal-summary", userId],
+    /**
+     * Запрашивает сводку непрочитанных переписок.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.personalConversations(undefined, signal, 1),
     enabled: !!userId,
     refetchInterval: 30000,
@@ -261,11 +310,15 @@ export function usePersonalRealtime(userId?: string) {
     if (!userId) return;
     const controller = new AbortController();
     const connectionKey = ["personal-connection", userId];
+    /** Сбрасывает состояние набора текста. */
+    const clearTyping = () =>
+      client.setQueriesData({ queryKey: ["personal-typing", userId] }, 0);
     client.setQueryData(connectionKey, "connecting");
     const seen = new Map<string, number>();
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
+    /** Обновляет данные после изменения состояния переписок. */
     const refresh = () => {
       void client.invalidateQueries({ queryKey: ["notifications", userId] });
       void client.invalidateQueries({ queryKey: ["personal-list"] });
@@ -273,8 +326,10 @@ export function usePersonalRealtime(userId?: string) {
       void client.invalidateQueries({ queryKey: ["personal-detail"] });
       void invalidateFolders(client, userId);
     };
+    /** Планирует повторное подключение к событиям. */
     const retry = () => {
       if (controller.signal.aborted) return;
+      clearTyping();
       client.setQueryData(connectionKey, "reconnecting");
       timer = setTimeout(
         () => void connect(),
@@ -282,6 +337,7 @@ export function usePersonalRealtime(userId?: string) {
           Math.random() * 250,
       );
     };
+    /** Открывает соединение для получения личных событий. */
     const connect = async () => {
       try {
         const ticket = await api.userWSTicket(controller.signal);
@@ -290,6 +346,7 @@ export function usePersonalRealtime(userId?: string) {
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         url.searchParams.set("ticket", ticket.ticket);
         socket = new WebSocket(url);
+        /** Обновляет данные переписок при подключении к потоку личных событий. */
         socket.onopen = () => {
           if (controller.signal.aborted) return;
           client.setQueryData(connectionKey, "connected");
@@ -304,15 +361,30 @@ export function usePersonalRealtime(userId?: string) {
           for (const prefix of ["personal-materials", "personal-profile"])
             void client.resetQueries({
               queryKey: [prefix],
+              /**
+               * Ограничивает обновление запросами текущего пользователя.
+               *
+               * @param query — Состояние запроса в кэше.
+               */
               predicate: (query) => query.queryKey[2] === userId,
             });
           // Повторное подключение может быть выполнено после пропущенных событий удаления или
           // выхода из группы; сначала удалите устаревшие фрагменты.
           void client.resetQueries({
             queryKey: ["personal-chat-search"],
+            /**
+             * Отбирает запросы текущего аккаунта.
+             *
+             * @param query — Состояние запроса в кэше.
+             */
             predicate: (query) => query.queryKey[2] === userId,
           });
         };
+        /**
+         * Проверяет сообщение сокета и обновляет затронутые переписки.
+         *
+         * @param data — Содержимое входящего сообщения WebSocket.
+         */
         socket.onmessage = ({ data }) => {
           if (controller.signal.aborted) return;
           if (typeof data !== "string") return;
@@ -330,6 +402,29 @@ export function usePersonalRealtime(userId?: string) {
           const event = acceptPersonalEvent(data, seen);
           if (!event) return;
           const id = event.data.conversationId!;
+          if (event.type === "conversation.typing") {
+            if (event.data.userId !== userId)
+              setPeerTyping(
+                client,
+                userId,
+                id,
+                event.data.userId!,
+                event.data.typing!,
+              );
+            return;
+          }
+          if (
+            event.type === "message.created" &&
+            event.data.type === "direct" &&
+            event.data.message?.senderId
+          )
+            setPeerTyping(
+              client,
+              userId,
+              id,
+              event.data.message.senderId,
+              false,
+            );
           if (event.type === "chat.message.reactions.updated") {
             void client.invalidateQueries({
               queryKey: ["personal-chat", id, userId],
@@ -493,7 +588,13 @@ export function usePersonalRealtime(userId?: string) {
                 : m.text.slice(0, 120) || "Вложение",
             });
         };
+        /** Закрывает неисправный сокет для запуска переподключения. */
         socket.onerror = () => socket?.close();
+        /**
+         * Обрабатывает закрытие сокета с учётом плана повторного подключения.
+         *
+         * @param event — Код и причина закрытия соединения.
+         */
         socket.onclose = (event) => {
           if (controller.signal.aborted) return;
           if (
@@ -511,6 +612,7 @@ export function usePersonalRealtime(userId?: string) {
     void connect();
     return () => {
       controller.abort();
+      clearTyping();
       if (timer) clearTimeout(timer);
       if (socket) {
         socket.onclose = null;
@@ -523,6 +625,7 @@ export function usePersonalRealtime(userId?: string) {
   return {
     unread: summary.data?.unreadCount ?? 0,
     notice,
+    /** Закрывает уведомление. */
     dismiss: () => setNotice(null),
   };
 }

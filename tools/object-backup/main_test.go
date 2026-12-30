@@ -18,6 +18,11 @@ import (
 	"testing"
 )
 
+// TestBackupManifestAcceptsOnlyRegularBoundedFile проверяет, что манифест резервной копии читается
+// только из обычного файла допустимого размера.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBackupManifestAcceptsOnlyRegularBoundedFile(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
@@ -53,6 +58,11 @@ func TestBackupManifestAcceptsOnlyRegularBoundedFile(t *testing.T) {
 	}
 }
 
+// TestBackupObjectVerifiedOnEveryOpen проверяет контроль целостности и перемотку файла
+// резервной копии при каждом открытии.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBackupObjectVerifiedOnEveryOpen(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {

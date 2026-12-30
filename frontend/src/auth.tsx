@@ -57,7 +57,11 @@ const Context = createContext<Auth | null>(null);
 const RENEW_BEFORE_MS = 60_000;
 const RETRY_MS = 30_000;
 
-/** Учетная запись сохраняется на сервере; истекающий срок действия JWT ограничивает срок действия только одного токена доступа. */
+/**
+ * Учетная запись сохраняется на сервере; истекающий срок действия JWT ограничивает срок действия только одного токена доступа.
+ *
+ * @param children — Вложенное содержимое компонента.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [session, setSession] = useState<Session | null>(readSession);
@@ -87,6 +91,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async () => false,
   );
 
+  /**
+   * Очищает локальный сеанс и отмечает истечение авторизации.
+   *
+   * @param isExpired — Истёк ли срок действия сеанса.
+   */
   const clear = useCallback(
     (isExpired = false) => {
       sessionRef.current = null;
@@ -106,6 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [client],
   );
 
+  /**
+   * Завершает заблокированный сеанс, если токен ещё актуален.
+   *
+   * @param usedToken — Токен, с которым отправлялся запрос.
+   */
   const rejectBlocked = useCallback(
     (usedToken?: string) => {
       if (usedToken && sessionRef.current?.token !== usedToken) return;
@@ -123,7 +137,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [clear],
   );
 
-  /** При обновлении не сбрасываются запросы, загрузка или подключенная конференция. */
+  /**
+   * При обновлении не сбрасываются запросы, загрузка или подключенная конференция.
+   *
+   * @param result — Данные авторизации из ответа сервера.
+   * @param expected — Версия сеанса на момент отправки запроса.
+   */
   const applySession = useCallback(
     (result: LoginResponse, expected: number) => {
       if (generation.current !== expected || loggedOut.current) return false;
@@ -157,6 +176,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  /**
+   * Обновляет истекающий сеанс с учётом параллельных запросов.
+   *
+   * @param usedToken — Токен, с которым отправлялся запрос.
+   */
   const renew = useCallback(
     (usedToken?: string): Promise<boolean> => {
       if (loggedOut.current) return Promise.resolve(false);
@@ -227,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return renewRef.current(usedToken);
     });
+    /** Восстанавливает учётную запись при запуске приложения. */
     const start = async () => {
       if (!userRef.current) setLoading(true);
       setStartupError(false);
@@ -289,6 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [attempt, applySession, clear, rejectBlocked]);
 
   useEffect(() => {
+    /** Проверяет действительность активного сеанса. */
     const check = async () => {
       const current = sessionRef.current;
       if (
@@ -318,9 +344,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           validationController.current = null;
       }
     };
+    /** Запускает проверку при возвращении на вкладку. */
     const onVisibility = () => {
       if (document.visibilityState === "visible") void check();
     };
+    /** Запрашивает внеплановую проверку сеанса. */
     const onCheck = () => {
       void check();
     };
@@ -339,6 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id, rejectBlocked]);
 
   useEffect(() => {
+    /** Сверяет локальный сеанс с состоянием других вкладок. */
     const check = () => {
       if (!startupComplete.current) return;
       if (loggedOut.current) {
@@ -359,9 +388,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
         void renewRef.current();
     };
+    /** Сверяет выбранный аккаунт при возврате на вкладку. */
     const onVisibility = () => {
       if (document.visibilityState === "visible") check();
     };
+    /**
+     * Реагирует на выход или смену аккаунта в другой вкладке.
+     *
+     * @param event — Событие изменения хранилища в другой вкладке.
+     */
     const onStorage = (event: StorageEvent) => {
       if (event.key === ACCOUNT_CHANGE_KEY && event.newValue !== null) {
         generation.current++;
@@ -453,10 +488,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return true;
   }
 
+  /**
+   * Авторизует пользователя по паролю.
+   *
+   * @param email — Почтовый адрес пользователя.
+   * @param password — Пароль из формы пользователя.
+   */
   function login(email: string, password: string) {
     return loginQR((signal) => api.login(email, password, signal));
   }
 
+  /**
+   * Принимает сеанс после обмена данными по QR-коду.
+   *
+   * @param exchange — Операция обмена подтверждения на сеанс.
+   */
   async function loginQR(
     exchange: (signal: AbortSignal) => Promise<LoginResponse>,
   ) {
@@ -477,6 +523,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /**
+   * Переключает рабочее пространство на другой аккаунт.
+   *
+   * @param id — Идентификатор пользователя.
+   */
   async function switchAccount(id: string) {
     const expected = ++generation.current;
     identityController.current?.abort();
@@ -494,6 +545,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /**
+   * Удаляет текущий аккаунт с подтверждением паролем.
+   *
+   * @param password — Пароль из формы пользователя.
+   */
   async function deleteAccount(password: string) {
     const removed = sessionRef.current?.user?.id;
     await api.deleteAccount(password);
@@ -520,6 +576,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     announceAccount(null);
   }
 
+  /**
+   * Открывает гостевой сеанс по приглашению.
+   *
+   * @param code — Код приглашения на встречу.
+   * @param displayName — Имя, видимое другим участникам.
+   */
   async function enterGuest(code: string, displayName: string) {
     const expected = ++generation.current;
     identityController.current?.abort();
@@ -542,6 +604,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /**
+   * Сохраняет новые данные профиля.
+   *
+   * @param profile — Изменения профиля пользователя.
+   */
   async function updateProfile(profile: ProfileUpdate): Promise<User> {
     const expected = generation.current;
     if (!sessionRef.current?.token)
@@ -558,7 +625,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   }
 
-  /** Replace the current profile photo while rejecting account-switch races. */
+  /**
+   * Заменяет или удаляет аватар, отклоняя ответ после смены аккаунта.
+   *
+   * @param file — Новая фотография или отсутствие файла для удаления.
+   * @param signal — Сигнал отмены операции.
+   */
   async function updateAvatar(
     file: File | null,
     signal: AbortSignal,
@@ -586,6 +658,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   }
 
+  /** Завершает текущий сеанс. */
   async function logout() {
     const token = sessionRef.current?.token ?? null;
     const id = sessionRef.current?.user?.id;
@@ -640,6 +713,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         deleteAccount,
         enterGuest,
         logout,
+        /** Повторяет начальную загрузку авторизации. */
         retry: () => setAttempt((value) => value + 1),
       }}
     >
@@ -648,6 +722,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Возвращает состояние авторизации и команды сеанса. */
 export function useAuth() {
   const value = useContext(Context);
   if (!value) throw new Error("AuthProvider is missing");

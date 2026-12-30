@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package recordings
 
 import (
@@ -20,6 +28,12 @@ type libraryTestRepository struct {
 	err   error
 }
 
+// Library запоминает инициатора и фильтры, возвращая подготовленные строки библиотеки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - actor: Идентификатор пользователя.
+//   - query: Фильтры и параметры страницы записей.
 func (r *libraryTestRepository) Library(_ context.Context, actor string, query records.LibraryQuery) ([]records.LibraryRecord, error) {
 	r.actor, r.query = actor, query
 	r.calls++
@@ -31,14 +45,30 @@ type libraryTestReader struct {
 	ids   []string
 }
 
+// ReadComposite прерывает тест при одиночном чтении вместо пакетного.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
 func (r *libraryTestReader) ReadComposite(context.Context, string) (records.RecordCard, error) {
 	panic("batch expected")
 }
+
+// ReadComposites запоминает запрошенные идентификаторы и возвращает тестовые карточки записей.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - ids: Идентификаторы записей для пакетного чтения.
 func (r *libraryTestReader) ReadComposites(_ context.Context, ids []string) ([]records.RecordCard, error) {
 	r.ids = ids
 	return r.cards, nil
 }
 
+// TestLibraryUsesAuthorizedBatchAndKeepsRecordOrder проверяет пакетное чтение только доступных
+// записей с сохранением порядка выдачи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLibraryUsesAuthorizedBatchAndKeepsRecordOrder(t *testing.T) {
 	at := time.Now().UTC()
 	r := &libraryTestRepository{}
@@ -80,6 +110,11 @@ func TestLibraryUsesAuthorizedBatchAndKeepsRecordOrder(t *testing.T) {
 	}
 }
 
+// TestLibraryEmptyAndRejectedRequests проверяет выдачу пустой страницы библиотеки и отказ при
+// ошибке курсора до обращения к базе.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLibraryEmptyAndRejectedRequests(t *testing.T) {
 	r := &libraryTestRepository{}
 	s := NewConferenceService(r, &libraryTestReader{}, nil, nil)

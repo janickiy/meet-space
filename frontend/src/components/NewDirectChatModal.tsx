@@ -37,12 +37,28 @@ export function NewDirectChatModal({ onClose }: { onClose: () => void }) {
     Array.from(query).length >= 2 && Array.from(query).length <= 100;
   const users = useQuery({
     queryKey: ["personal-user-search", user?.id, query],
+    /**
+     * Ищет собеседников для нового диалога.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.searchPersonalUsers(query, signal),
     enabled: valid,
   });
   const create = useMutation({
+    /**
+     * Создаёт или открывает диалог с выбранным пользователем.
+     *
+     * @param peerId — Идентификатор собеседника.
+     */
     mutationFn: ({ peerId }: { peerId: string; actorId?: string }) =>
       api.createPersonalConversation(peerId),
+    /**
+     * Переходит к диалогу, если аккаунт остался прежним.
+     *
+     * @param item — Полученный личный диалог.
+     * @param actorId — Идентификатор инициатора операции.
+     */
     onSuccess: ({ item }, { actorId }) => {
       if (!mounted.current || actorId !== activeActor.current) return;
       void client.invalidateQueries({ queryKey: ["personal-list", actorId] });

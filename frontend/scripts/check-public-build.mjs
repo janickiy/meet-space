@@ -40,6 +40,11 @@ const routes = [
   "/docs/self-hosted",
   ...documentationSlugs.map((slug) => `/docs/${slug}`),
 ];
+/**
+ * Возвращает канонический адрес публичной страницы с учётом прежних маршрутов.
+ *
+ * @param route — проверяемый маршрут.
+ */
 const canonicalPath = (route) =>
   route === "/welcome"
     ? "/"

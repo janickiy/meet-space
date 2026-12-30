@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package settings
 
 import (
@@ -21,7 +29,18 @@ type testRepository struct {
 	fields []string
 }
 
+// Load возвращает тестовое состояние настроек и заданную ошибку.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (r *testRepository) Load(context.Context) (domain.State, error) { return r.state, r.err }
+
+// Save проверяет версию, учитывает сохранение и обновляет тестовый снимок настроек.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - in: Данные изменения настроек.
+//   - arg3: Событие аудита.
 func (r *testRepository) Save(_ context.Context, in domain.SaveInput, _ admin.AuditInput) (domain.State, error) {
 	if r.state.Revision != in.ExpectedRevision {
 		return domain.State{}, apperrors.ErrConflict
@@ -31,9 +50,16 @@ func (r *testRepository) Save(_ context.Context, in domain.SaveInput, _ admin.Au
 	r.state = domain.State{Revision: r.state.Revision + 1, Overrides: in.Overrides, SMTPPasswordCiphertext: in.SMTPPasswordCiphertext, LDAPBindPasswordCiphertext: in.LDAPBindPasswordCiphertext}
 	return r.state, nil
 }
+
+// testDefaults формирует исходные настройки платформы для тестов.
 func testDefaults() domain.Values {
 	return domain.Values{AttachmentMaxBytes: 10 << 20, MediaMaxPeers: 10, MediaMaxRooms: 100, RecordingRetentionDays: 7, SMTPPort: 465, SMTPTLSMode: "tls"}
 }
+
+// testCipher создаёт шифратор секретов интеграций с тестовым ключом.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func testCipher(t *testing.T) *security.ProviderTokens {
 	t.Helper()
 	cipher, err := security.NewProviderTokens(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32))))
@@ -42,6 +68,12 @@ func testCipher(t *testing.T) *security.ProviderTokens {
 	}
 	return cipher
 }
+
+// testPatch разбирает JSON изменения настроек и завершает тест при ошибке.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - raw: Исходный JSON изменений.
 func testPatch(t *testing.T, raw string) domain.Patch {
 	t.Helper()
 	p, err := DecodePatch(json.RawMessage(raw))
@@ -50,6 +82,12 @@ func testPatch(t *testing.T, raw string) domain.Patch {
 	}
 	return p
 }
+
+// TestSMTPEncryptedWriteOnlyAndBlankPreserves проверяет шифрование и сокрытие пароля SMTP, а также
+// сохранение пароля при пустом вводе.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSMTPEncryptedWriteOnlyAndBlankPreserves(t *testing.T) {
 	repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
 	svc := NewService(repo, testDefaults(), "", testCipher(t), "https://meet.example.invalid")
@@ -103,6 +141,12 @@ func TestSMTPEncryptedWriteOnlyAndBlankPreserves(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSettingsRejectUnknownUnsafeAndConflictingInput проверяет отклонение неизвестных,
+// небезопасных и противоречивых настроек.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsRejectUnknownUnsafeAndConflictingInput(t *testing.T) {
 	for _, raw := range []string{`{}`, `{"changes":{"mediaMaxPeers":20}}`, `{"revision":null,"changes":{"mediaMaxPeers":20}}`, `{"revision":0.5,"changes":{"mediaMaxPeers":20}}`, `{"revision":0,"changes":{}}`, `{"revision":0,"changes":{"mediaMaxPeers":20},"unexpected":true}`, `null`} {
 		if _, err := DecodePatch(json.RawMessage(raw)); !errors.Is(err, apperrors.ErrInvalidInput) {
@@ -126,6 +170,12 @@ func TestSettingsRejectUnknownUnsafeAndConflictingInput(t *testing.T) {
 		t.Fatal("missing key has no actionable error")
 	}
 }
+
+// TestSettingsRuntimeReadsDoNotDecryptOrMaskDBFailure проверяет чтение рабочих настроек без
+// расшифровки секретов и без сокрытия сбоя базы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsRuntimeReadsDoNotDecryptOrMaskDBFailure(t *testing.T) {
 	ctx := context.Background()
 	repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{"emailVerificationRequired":true,"attachmentMaxBytes":2048}`), SMTPPasswordCiphertext: "opaque-ciphertext"}}
@@ -142,6 +192,12 @@ func TestSettingsRuntimeReadsDoNotDecryptOrMaskDBFailure(t *testing.T) {
 		t.Fatal("DB failure silently replaced by defaults", err)
 	}
 }
+
+// TestSettingsPreserveExistingEnvironmentSMTPForLimits проверяет сохранение параметров SMTP из
+// окружения при изменении лимитов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsPreserveExistingEnvironmentSMTPForLimits(t *testing.T) {
 	d := testDefaults()
 	d.SMTPEnabled = true
@@ -159,6 +215,11 @@ func TestSettingsPreserveExistingEnvironmentSMTPForLimits(t *testing.T) {
 	}
 }
 
+// TestSMTPWrongEncryptionKeyFailsClosedAndReplacementRecovers проверяет отказ при неверном ключе
+// шифрования пароля SMTP и восстановление после замены.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSMTPWrongEncryptionKeyFailsClosedAndReplacementRecovers(t *testing.T) {
 	repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
 	svc := NewService(repo, testDefaults(), "", testCipher(t), "https://meet.example.invalid")
@@ -188,6 +249,11 @@ func TestSMTPWrongEncryptionKeyFailsClosedAndReplacementRecovers(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationNeedsEncryptionKeyWithEnvironmentSMTP проверяет обязательность ключа
+// шифрования для подтверждения почты при настройке SMTP через окружение.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationNeedsEncryptionKeyWithEnvironmentSMTP(t *testing.T) {
 	d := testDefaults()
 	d.SMTPEnabled = true
@@ -202,6 +268,11 @@ func TestEmailVerificationNeedsEncryptionKeyWithEnvironmentSMTP(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationPolicyRequiresPreviouslySavedSMTP проверяет требование заранее сохранённых
+// настроек SMTP для включения подтверждения почты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationPolicyRequiresPreviouslySavedSMTP(t *testing.T) {
 	ctx := context.Background()
 	repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
@@ -251,6 +322,11 @@ func TestEmailVerificationPolicyRequiresPreviouslySavedSMTP(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationPolicyRejectsUnusableSavedSMTPPassword проверяет отказ от подтверждения
+// почты при непригодном сохранённом пароле SMTP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEmailVerificationPolicyRejectsUnusableSavedSMTPPassword(t *testing.T) {
 	d := testDefaults()
 	d.SMTPEnabled = true
@@ -266,6 +342,11 @@ func TestEmailVerificationPolicyRejectsUnusableSavedSMTPPassword(t *testing.T) {
 	}
 }
 
+// TestSMTPActivationRequiresUsablePublicOrigin проверяет требование корректного
+// публичного адреса при активации SMTP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSMTPActivationRequiresUsablePublicOrigin(t *testing.T) {
 	for _, origin := range []string{"", "https://", "https://user:password@example.invalid", "https://example.invalid/app", "https://example.invalid?token=private"} {
 		repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
@@ -277,6 +358,11 @@ func TestSMTPActivationRequiresUsablePublicOrigin(t *testing.T) {
 	}
 }
 
+// TestIntegrationCredentialsStayWithConfiguredServer проверяет запрос новых учётных данных
+// при смене сервера интеграции.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestIntegrationCredentialsStayWithConfiguredServer(t *testing.T) {
 	for _, tc := range []struct {
 		name, passwordKey, configure, move string
@@ -289,6 +375,12 @@ func TestIntegrationCredentialsStayWithConfiguredServer(t *testing.T) {
 			ctx := context.Background()
 			repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
 			svc := NewService(repo, testDefaults(), "", testCipher(t))
+
+			// errUpdate пытается обновить настройки и возвращает ошибку сервиса.
+			//
+			// @Parameters:
+			//   - revision: Версия настроек, на которой основаны изменения.
+			//   - changes: Изменяемые поля и их значения в формате JSON.
 			errUpdate := func(revision int64, changes map[string]json.RawMessage) error {
 				_, err := svc.Update(ctx, domain.Patch{Revision: revision, Changes: changes}, admin.AuditInput{})
 				return err

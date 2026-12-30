@@ -47,12 +47,23 @@ const recordingMaterials = [
 
 const participantPlural = new Intl.PluralRules("ru-RU");
 
+/**
+ * Согласует подпись числа участников записи.
+ *
+ * @param count — Количество отображаемых элементов.
+ */
 function participantLabel(count: number) {
   const form = participantPlural.select(count);
   return `${count} ${form === "one" ? "участник" : form === "few" ? "участника" : "участников"}`;
 }
 
-/** Большая кнопка запуска использует тот же элемент, что и нативные контролы. */
+/**
+ * Большая кнопка запуска использует тот же элемент, что и нативные контролы.
+ *
+ * @param src — Адрес источника.
+ * @param poster — Обложка записи.
+ * @param onError — Обработчик ошибки записи.
+ */
 function VideoRecordingPlayer({
   src,
   poster,
@@ -66,6 +77,7 @@ function VideoRecordingPlayer({
   const startButton = useRef<HTMLButtonElement>(null);
   const [started, setStarted] = useState(false);
 
+  /** Запускает воспроизведение выбранной записи. */
   function startPlayback() {
     // При отказе браузера кнопка и нативные контролы остаются доступны.
     void player.current?.play().catch(() => {});
@@ -149,9 +161,12 @@ export function RecordingDetailPage() {
   );
 }
 
-/** RecordingDetailContent загружает запись и показывает только реальные файлы, разрешённые сервером.
+/**
+ * RecordingDetailContent загружает запись и показывает только реальные файлы, разрешённые сервером.
  * Кеш разделён по пользователю, встрече и записи; ссылки обновляются исключительно по команде пользователя.
  * @args userId — текущая учётная запись; conferenceId — контекст встречи; recordingId — UUID записи.
+ *   - userDisplayName — имя пользователя для отображения.
+ *
  * @return видеоплеер либо аудиоплеер, доступные материалы и необязательная сводка завершённой встречи.
  */
 function RecordingDetailContent({
@@ -177,6 +192,11 @@ function RecordingDetailContent({
   }, []);
   const conference = useQuery({
     queryKey: ["recording-detail-conference", userId, conferenceId],
+    /**
+     * Загружает сведения о встрече для страницы записи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.conference(conferenceId, signal),
     retry: false,
     refetchOnWindowFocus: false,
@@ -185,6 +205,11 @@ function RecordingDetailContent({
   const conferenceMatches = conference.data?.item.id === conferenceId;
   const recording = useQuery({
     queryKey: ["recording-detail", userId, conferenceId, recordingId],
+    /**
+     * Запрашивает данные выбранной записи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.recording(conferenceId, recordingId, signal),
     enabled: conference.isSuccess && conferenceMatches,
     retry: false,
@@ -196,6 +221,11 @@ function RecordingDetailContent({
     recording.data?.item.conferenceId === conferenceId;
   const history = useQuery({
     queryKey: ["recording-detail-history", userId, conferenceId],
+    /**
+     * Загружает историю встречи для страницы записи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.history(conferenceId, signal),
     enabled:
       conference.isSuccess &&

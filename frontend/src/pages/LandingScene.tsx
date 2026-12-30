@@ -24,9 +24,16 @@ const tabs = [
 ] as const;
 type PreviewTab = (typeof tabs)[number]["id"];
 
+/** Переключает демонстрационные сцены продукта. */
 export function LandingScene() {
   const [active, setActive] = useState<PreviewTab>("meetings");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  /**
+   * Перемещает фокус между демонстрационными вкладками.
+   *
+   * @param event — Событие нажатия клавиши.
+   * @param index — Позиция элемента.
+   */
   function onTabKey(event: KeyboardEvent, index: number) {
     let next = index;
     if (event.key === "ArrowRight") next = (index + 1) % tabs.length;

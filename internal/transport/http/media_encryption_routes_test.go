@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -19,6 +27,12 @@ type routeDirectory struct {
 	actor string
 }
 
+// MediaEncryption сохраняет инициатора запроса и возвращает пустое состояние шифрования медиа.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - user: Идентификатор пользователя.
+//   - room: Идентификатор комнаты.
 func (d *routeDirectory) MediaEncryption(_ context.Context, user, room string) (media.EncryptionState, error) {
 	d.actor = user
 	return media.EncryptionState{Roster: []media.EncryptedPeer{}, Envelopes: []media.Envelope{}}, nil
@@ -29,20 +43,52 @@ type routeParts struct {
 	body []byte
 }
 
+// PutPart сохраняет двоичное содержимое части зашифрованной записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - user: Идентификатор отправителя.
+//   - room: Идентификатор комнаты.
+//   - id: Идентификатор записи.
+//   - part: Номер части.
+//   - data: Зашифрованные данные.
 func (p *routeParts) PutPart(_ context.Context, user, room, id string, part int, data []byte) error {
 	p.body = data
 	return nil
 }
+
+// GetPart возвращает ранее сохранённую часть записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - user: Идентификатор пользователя.
+//   - room: Идентификатор комнаты.
+//   - id: Идентификатор записи.
+//   - part: Номер части.
 func (p *routeParts) GetPart(_ context.Context, user, room, id string, part int) ([]byte, error) {
 	return p.body, nil
 }
 
+// TestMediaEncryptionHTTP проверяет доступ к настройкам шифрования медиа и двоичный
+// формат передачи частей записей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMediaEncryptionHTTP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	directory, storage := &routeDirectory{}, &routeParts{}
 	auth := middleware.Authenticate(recordingLibraryTokens{})
 	RegisterMediaEncryptionRoutes(router, &mediacrypto.Handler{Directory: directory, Recordings: storage}, auth, nil)
+
+	// request отправляет запрос к API шифрования медиапотоков с указанным типом содержимого.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - path: Путь после префикса /api/v1.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
+	//   - content: Значение заголовка Content-Type.
+	//   - body: Байты тела запроса.
 	request := func(method, path, token, content string, body []byte) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(body))
 		if token != "" {

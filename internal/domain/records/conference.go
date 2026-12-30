@@ -61,9 +61,11 @@ func IsComposite(record Record) bool {
 	return ValidConferenceMode(record.Mode) || record.SourceType == "conference" || record.PlatformConferenceID != nil
 }
 
-// IsSFURecording reports whether record belongs to the supported SFU pipeline.
-// It validates the persisted source and conference identity before a worker
-// claims or mutates the record; historical artifact reading uses IsComposite.
+// IsSFURecording проверяет источник и конференцию записи SFU перед обработкой. Для чтения старых
+// результатов используется IsComposite.
+//
+// @Parameters:
+//   - record: сведения о записи конференции.
 func IsSFURecording(record Record) bool {
 	return ValidConferenceMode(record.Mode) && record.SourceType == "conference" &&
 		record.TransportType == "sfu" && record.PlatformConferenceID != nil &&

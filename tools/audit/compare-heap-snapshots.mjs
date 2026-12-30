@@ -6,6 +6,11 @@ const [beforePath, afterPath] = process.argv.slice(2);
 if (!beforePath || !afterPath)
   throw new Error("Pass before and after Chromium .heapsnapshot files");
 
+/**
+ * Группирует объекты снимка кучи по типу и имени и суммирует их число и размер.
+ *
+ * @param filename — путь к снимку кучи в формате JSON.
+ */
 async function groups(filename) {
   const snapshot = JSON.parse(await readFile(filename, "utf8"));
   const fields = snapshot.snapshot.meta.node_fields;

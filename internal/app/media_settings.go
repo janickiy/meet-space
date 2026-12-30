@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -7,9 +15,15 @@ import (
 	"time"
 )
 
-// Bounded polling avoids a database query on each peer admission. Any failed
-// refresh closes new admissions until the next successful read; existing calls survive.
+// startMediaSettings периодически обновляет ограничения SFU без чтения БД при каждом подключении.
+// При сбое приостанавливает только новые подключения до успешного чтения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - reader: источник ограничений медиасервера.
+//   - engine: диспетчер SFU, применяющий новые ограничения.
 func startMediaSettings(ctx context.Context, reader settings.Reader, engine *sfu.Manager) <-chan struct{} {
+	// refresh обновляет лимиты SFU и при ошибке чтения приостанавливает приём новых подключений.
 	refresh := func() {
 		check, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()

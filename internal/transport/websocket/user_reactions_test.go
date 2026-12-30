@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package websocket
 
 import (
@@ -16,6 +24,15 @@ type reactionDeliveryGuard struct {
 	allowed bool
 }
 
+// WithConversationMessageDelivery запоминает адресата и вызывает доставку
+// только для разрешённых сообщений.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор переписки.
+//   - user: Идентификатор получателя.
+//   - messageID: Идентификатор сообщения.
+//   - deliver: Функция доставки события.
 func (g *reactionDeliveryGuard) WithConversationMessageDelivery(_ context.Context, id, user, messageID string, deliver func(bool, int64) error) (bool, error) {
 	g.args = [3]string{id, user, messageID}
 	if !g.allowed {
@@ -24,6 +41,11 @@ func (g *reactionDeliveryGuard) WithConversationMessageDelivery(_ context.Contex
 	return true, deliver(true, 10)
 }
 
+// TestUserReactionInvalidationUsesMessageVisibility проверяет учёт видимости сообщения при
+// оповещении об изменении реакций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserReactionInvalidationUsesMessageVisibility(t *testing.T) {
 	conversationID, user, messageID := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	payload := map[string]any{"conversationId": conversationID, "messageId": messageID, "selected": true}
@@ -34,6 +56,11 @@ func TestUserReactionInvalidationUsesMessageVisibility(t *testing.T) {
 	guard := &reactionDeliveryGuard{}
 	h := &UserHandler{accounts: guard}
 	var delivered []byte
+
+	// write сохраняет отправленное клиенту событие для проверки доставки реакции.
+	//
+	// @Parameters:
+	//   - raw: Сериализованное событие WebSocket.
 	write := func(raw []byte) error { delivered = raw; return nil }
 	if err := h.deliver(context.Background(), user, event, write); err != nil || delivered != nil || guard.args != ([3]string{conversationID, user, messageID}) {
 		t.Fatalf("invalidation bypassed message scope or used wrong scope: %s %v %v", delivered, guard.args, err)

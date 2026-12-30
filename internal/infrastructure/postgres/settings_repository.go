@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -23,18 +31,38 @@ type platformSettingsRow struct {
 	LDAPBindPasswordCiphertext string
 }
 
+// TableName возвращает имя таблицы platform_settings для сопоставления модели в GORM.
 func (platformSettingsRow) TableName() string { return "platform_settings" }
+
+// state восстанавливает состояние настроек из строки PostgreSQL.
 func (r platformSettingsRow) state() settings.State {
 	return settings.State{Revision: r.Revision, Overrides: r.Values, SMTPPasswordCiphertext: r.SMTPPasswordCiphertext, LDAPBindPasswordCiphertext: r.LDAPBindPasswordCiphertext}
 }
+
+// NewSettingsRepository создаёт репозиторий настроек платформы.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewSettingsRepository(db *gorm.DB) *SettingsRepository {
 	return &SettingsRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
+
+// Load читает сохранённое состояние настроек из БД.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *SettingsRepository) Load(ctx context.Context) (settings.State, error) {
 	var row platformSettingsRow
 	err := r.db.WithContext(ctx).Where("singleton=TRUE").Take(&row).Error
 	return row.state(), err
 }
+
+// Save сохраняет новую версию настроек вместе с событием аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - input: новая конфигурация и ожидаемая версия настроек.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *SettingsRepository) Save(ctx context.Context, input settings.SaveInput, audit admin.AuditInput) (settings.State, error) {
 	var row platformSettingsRow
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -88,6 +116,10 @@ func (r *SettingsRepository) Save(ctx context.Context, input settings.SaveInput,
 	return row.state(), err
 }
 
+// ldapSecurityChanged определяет, затрагивает ли изменение настроек правила доступа через LDAP.
+//
+// @Parameters:
+//   - fields: перечень изменённых настроек.
 func ldapSecurityChanged(fields []string) bool {
 	for _, field := range fields {
 		if strings.HasPrefix(field, "ldap") && field != "ldapSyncIntervalMinutes" && field != "ldapTimeoutSeconds" {

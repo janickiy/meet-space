@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -35,7 +43,21 @@ type forwardAuditStorage struct {
 	afterCopy func()
 }
 
+// CheckAttachmentPrivacy имитирует успешную проверку приватности хранилища вложений.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (s *forwardAuditStorage) CheckAttachmentPrivacy(context.Context) error { return nil }
+
+// PutAttachment сохраняет содержимое вложения и его MIME-тип в памяти.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - key: Ключ объекта.
+//   - r: Поток данных вложения.
+//   - arg4: Заявленный размер в байтах.
+//   - mime: Тип содержимого.
+//   - arg6: Контрольная сумма объекта.
 func (s *forwardAuditStorage) PutAttachment(_ context.Context, key string, r io.Reader, _ int64, mime, _ string) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -46,6 +68,13 @@ func (s *forwardAuditStorage) PutAttachment(_ context.Context, key string, r io.
 	s.objects[key] = forwardAuditObject{data, mime}
 	return nil
 }
+
+// CopyAttachment копирует вложение между ключами тестового хранилища.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - from: Ключ исходного объекта.
+//   - to: Ключ копии.
 func (s *forwardAuditStorage) CopyAttachment(_ context.Context, from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,6 +91,12 @@ func (s *forwardAuditStorage) CopyAttachment(_ context.Context, from, to string)
 	}
 	return nil
 }
+
+// StatAttachment возвращает метаданные вложения из памяти.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - key: Ключ проверяемого объекта.
 func (s *forwardAuditStorage) StatAttachment(_ context.Context, key string) (int64, string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,6 +107,13 @@ func (s *forwardAuditStorage) StatAttachment(_ context.Context, key string) (int
 	sum := sha256.Sum256(o.data)
 	return int64(len(o.data)), o.mime, hex.EncodeToString(sum[:]), nil
 }
+
+// CleanAttachmentObjects удаляет объекты с заданным префиксом, кроме сохранённого вложения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - prefix: Общий префикс удаляемых ключей.
+//   - keep: Ключ объекта, который нужно оставить.
 func (s *forwardAuditStorage) CleanAttachmentObjects(_ context.Context, prefix, keep string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,6 +125,11 @@ func (s *forwardAuditStorage) CleanAttachmentObjects(_ context.Context, prefix, 
 	return nil
 }
 
+// TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle проверяет права на пересылку, повтор
+// запроса и жизненный цикл копии вложения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -109,6 +156,14 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// send отправляет сообщение для проверки пересылки и возвращает сохранённые данные.
+	//
+	// @Parameters:
+	//   - user: Идентификатор отправителя.
+	//   - scope: Идентификатор чата.
+	//   - text: Текст сообщения.
+	//   - attachments: Идентификаторы вложений.
 	send := func(user, scope, text string, attachments ...string) chat.Message {
 		t.Helper()
 		req, fp, e := chat.NormalizeSend(chat.SendRequest{ClientRequestID: uuid.NewString(), Text: text, AttachmentIDs: attachments})
@@ -331,6 +386,11 @@ func TestAuditForwardPermissionsIdempotencyAndAttachmentLifecycle(t *testing.T) 
 	}
 }
 
+// TestAuditForwardFinishedConferenceAndHistoryBoundary проверяет ограничения пересылки для
+// завершённой конференции и недоступной части истории.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditForwardFinishedConferenceAndHistoryBoundary(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

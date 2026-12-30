@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -9,10 +17,24 @@ import (
 )
 
 type emailVerificationService interface {
+	// VerifyEmail подтверждает адрес электронной почты одноразовым токеном.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: одноразовый токен подтверждения адреса.
 	VerifyEmail(context.Context, string) error
+	// ResendVerification запрашивает повторную отправку письма подтверждения.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес электронной почты пользователя.
 	ResendVerification(context.Context, string) error
 }
 
+// VerifyEmail принимает токен подтверждения адреса электронной почты.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) VerifyEmail(c *gin.Context) {
 	if !h.sameOrigin(c) {
 		return
@@ -35,6 +57,11 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success"})
 }
+
+// ResendVerification обрабатывает запрос на повторную отправку письма подтверждения.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) ResendVerification(c *gin.Context) {
 	if !h.sameOrigin(c) {
 		return

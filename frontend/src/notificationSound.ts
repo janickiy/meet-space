@@ -4,7 +4,11 @@ import {
   subscribeDevicePreferences,
 } from "./prejoinDevices";
 
-/** Один многократно используемый проигрыватель для каждого потока учётной записи; микрофон и push-уведомления браузера не запрашиваются. */
+/**
+ * Один многократно используемый проигрыватель для каждого потока учётной записи; микрофон и push-уведомления браузера не запрашиваются.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function createNotificationSound(userId: string) {
   const audio = new Audio(toneURL);
   audio.preload = "auto";
@@ -19,6 +23,7 @@ export function createNotificationSound(userId: string) {
   // При воспроизведении по инициативе пользователя без звука этот же элемент разблокируется,
   // когда браузеру требуется взаимодействие.  Старые уведомления никогда не помещаются в
   // очередь для последующего нажатия.
+  /** Подготавливает звук после пользовательского жеста. */
   const prime = () => {
     if (
       disposed ||
@@ -49,6 +54,11 @@ export function createNotificationSound(userId: string) {
     if (!preferences.notificationSounds) audio.pause();
   });
 
+  /**
+   * Регистрирует идентификатор для защиты от повторного сигнала.
+   *
+   * @param id — Идентификатор уведомления.
+   */
   const claim = (id: string) => {
     if (seen.has(id)) return false;
     seen.add(id);
@@ -73,6 +83,11 @@ export function createNotificationSound(userId: string) {
     }
     return true;
   };
+  /**
+   * Воспроизводит сигнал выбранного уведомления.
+   *
+   * @param id — Идентификатор уведомления.
+   */
   const play = async (id: string) => {
     let preferences = readDevicePreferences(userId);
     if (disposed || !preferences.notificationSounds || !claim(id)) return;
@@ -99,6 +114,11 @@ export function createNotificationSound(userId: string) {
     await audio.play().catch(() => {});
   };
   return {
+    /**
+     * Обрабатывает поступившее уведомление без дублирования сигнала.
+     *
+     * @param id — Идентификатор уведомления.
+     */
     notify(id: string) {
       if (!id || id.length > 128 || disposed) return;
       // Сериализация утверждений предотвращает одновременное срабатывание одного и того же
@@ -108,6 +128,7 @@ export function createNotificationSound(userId: string) {
         : play(id);
       void pending.catch(() => {});
     },
+    /** Освобождает ресурсы звуковых уведомлений. */
     dispose() {
       disposed = true;
       window.removeEventListener("pointerdown", prime);

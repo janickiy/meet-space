@@ -60,6 +60,13 @@ const group = {
   avatarVersion: null,
   lastSender: peer,
 };
+/**
+ * Создаёт метаданные тестового вложения.
+ *
+ * @param id — идентификатор вложения.
+ * @param filename — имя файла.
+ * @param mimeType — MIME-тип содержимого.
+ */
 const file = (id, filename, mimeType) => ({
   id,
   filename,
@@ -87,6 +94,14 @@ const video = file(
   "Демонстрация.mp4",
   "video/mp4",
 );
+/**
+ * Формирует тестовое сообщение с вложениями.
+ *
+ * @param scope — идентификатор переписки.
+ * @param suffix — суффикс UUID и смещение порядкового номера.
+ * @param text — текст сообщения.
+ * @param attachments — прикреплённые файлы.
+ */
 const message = (scope, suffix, text, attachments = []) => ({
   id: `00000000-0000-4000-8000-0000000002${suffix}`,
   sequence: String(200 + Number(suffix)),
@@ -101,6 +116,7 @@ const message = (scope, suffix, text, attachments = []) => ({
   attachments,
 });
 // A deterministic test image verifies real browser decoding without personal photos.
+/** Формирует PNG с заданным рисунком для проверки предпросмотра. */
 function fixturePNG() {
   const width = 240,
     height = 160;
@@ -113,6 +129,12 @@ function fixturePNG() {
       scanlines[at + 2] = 200;
       scanlines[at + 3] = 255;
     }
+  /**
+   * Собирает блок PNG с длиной и контрольной суммой CRC.
+   *
+   * @param type — тип блока.
+   * @param body — байты содержимого.
+   */
   function chunk(type, body) {
     const bytes = Buffer.concat([Buffer.from(type), body]);
     let crc = 0xffffffff;
@@ -151,6 +173,11 @@ document.size = pdf.length;
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const errors = [];
   const completed = [];
+  /**
+   * Открывает тестовую переписку с управляемыми ответами профиля и материалов.
+   *
+   * @param options — роль, возвращаемые данные и имитируемые ошибки.
+   */
   async function fixture(options = {}) {
     const state = {
       profileError: 0,
@@ -183,6 +210,12 @@ document.size = pdf.length;
         method: request.method(),
         query: url.search,
       });
+      /**
+       * Отправляет ответ API профиля или материалов.
+       *
+       * @param body — данные ответа.
+       * @param status — код HTTP.
+       */
       const send = (body, status = 200) =>
         route.fulfill({
           status,
@@ -361,6 +394,11 @@ document.size = pdf.length;
     });
     return { page, state };
   }
+  /**
+   * Проверяет отсутствие горизонтальной прокрутки страницы.
+   *
+   * @param page — страница Playwright с тестовым клиентом.
+   */
   async function noOverflow(page) {
     assert(
       await page.evaluate(

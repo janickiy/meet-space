@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package records
 
 import (
@@ -7,6 +15,11 @@ import (
 	"time"
 )
 
+// TestLibraryCursorRoundTripAndValidation проверяет обратимость кодирования курсора библиотеки
+// записей и отклонение неверных курсоров.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLibraryCursorRoundTripAndValidation(t *testing.T) {
 	at := time.Date(2026, 10, 27, 0, 27, 1, 123456000, time.UTC)
 	encoded := EncodeLibraryCursor(Record{ID: 42, CreatedAt: at})
@@ -17,6 +30,11 @@ func TestLibraryCursorRoundTripAndValidation(t *testing.T) {
 	if cursor, err := DecodeLibraryCursor(""); cursor != nil || err != nil {
 		t.Fatalf("empty cursor: %+v %v", cursor, err)
 	}
+
+	// encode кодирует строку курсора в URL-безопасном формате Base64 без символов заполнения.
+	//
+	// @Parameters:
+	//   - raw: Исходная строка для проверки декодера.
 	encode := func(raw string) string { return base64.RawURLEncoding.EncodeToString([]byte(raw)) }
 	for name, raw := range map[string]string{
 		"malformed": "bad!", "oversized": strings.Repeat("a", 257), "padding": encoded + "=",

@@ -27,11 +27,24 @@ type Pan = {
   yPerPixel: number;
 };
 
+/**
+ * Переводит координату обрезки в проценты.
+ *
+ * @param value — Относительная координата кадрирования.
+ */
 function positionPercent(value: number) {
   return Math.round(Math.min(100, Math.max(-100, value)));
 }
 
-/** Edits a draft locally and passes only the final square photo to its owner. */
+/**
+ * Редактирует фотографию локально и передаёт в форму только готовый квадратный снимок.
+ *
+ * @param title — Заголовок элемента.
+ * @param loadPhoto — Загрузчик исходной фотографии.
+ * @param onSave — Сохранение выбранного фрагмента фотографии.
+ * @param onSaved — Обработчик успешного сохранения.
+ * @param onClose — Обработчик закрытия.
+ */
 export function AvatarCropDialog({
   title = "Фото профиля",
   loadPhoto,
@@ -60,6 +73,11 @@ export function AvatarCropDialog({
   const [error, setError] = useState<unknown>();
   const [imageError, setImageError] = useState("");
 
+  /**
+   * Читает фотографию и подготавливает её к кадрированию.
+   *
+   * @param read — Функция чтения исходной фотографии.
+   */
   const load = useCallback(
     async (read: (signal: AbortSignal) => Blob | Promise<Blob>) => {
       pending.current?.abort();
@@ -126,6 +144,11 @@ export function AvatarCropDialog({
     context.drawImage(image, x, y, size, size, 0, 0, previewSize, previewSize);
   }, [crop, image]);
 
+  /**
+   * Запоминает точку начала перемещения фотографии.
+   *
+   * @param event — Событие указателя с координатами и целевым элементом.
+   */
   function startPan(event: PointerEvent<HTMLDivElement>) {
     if (!canPan || !bounds || !event.isPrimary || event.button !== 0) return;
     const width = event.currentTarget.getBoundingClientRect().width;
@@ -142,6 +165,11 @@ export function AvatarCropDialog({
     };
   }
 
+  /**
+   * Смещает фотографию в пределах рамки.
+   *
+   * @param event — Событие указателя с координатами и целевым элементом.
+   */
   function movePan(event: PointerEvent<HTMLDivElement>) {
     const start = pan.current;
     if (!canPan || !start || start.pointerId !== event.pointerId) return;
@@ -156,6 +184,7 @@ export function AvatarCropDialog({
     });
   }
 
+  /** Кодирует и сохраняет выбранную область фотографии. */
   async function save() {
     if (!image || pending.current) return;
     const controller = new AbortController();

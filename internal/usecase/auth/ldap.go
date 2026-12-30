@@ -21,20 +21,37 @@ import (
 
 // LDAPAuthenticator проверяет реквизиты в каталоге и возвращает привязанный локальный профиль.
 type LDAPAuthenticator interface {
+	// Authenticate проверяет логин и пароль через LDAP и возвращает связанный аккаунт.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: значение для поиска пользователя в каталоге.
+	//   - arg3: пароль пользователя.
 	Authenticate(context.Context, string, string) (users.User, error)
 }
 
+// WithLDAP подключает поставщика корпоративной аутентификации LDAP.
+//
+// @Parameters:
+//   - provider: служба проверки корпоративных учётных данных.
 func (s *Service) WithLDAP(provider LDAPAuthenticator) *Service {
 	s.ldap = provider
 	return s
 }
 
 // WithAuthenticationPolicy подключает единый серверный выбор локального или LDAP входа.
+//
+// @Parameters:
+//   - reader: источник действующих настроек приложения.
 func (s *Service) WithAuthenticationPolicy(reader platformsettings.Reader) *Service {
 	s.authPolicy = reader
 	return s
 }
 
+// ldapOnly сообщает, ограничен ли доступ корпоративным входом через LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) ldapOnly(ctx context.Context) (bool, error) {
 	if s.authPolicy != nil {
 		values, err := s.authPolicy.Snapshot(ctx)
@@ -48,6 +65,11 @@ func (s *Service) ldapOnly(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
+// requireLocalAuthentication отклоняет операции с локальным паролем при обязательном входе через
+// LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) requireLocalAuthentication(ctx context.Context) error {
 	enabled, err := s.ldapOnly(ctx)
 	if err != nil {
@@ -59,6 +81,11 @@ func (s *Service) requireLocalAuthentication(ctx context.Context) error {
 	return nil
 }
 
+// requireAccountMode сверяет способ входа зарегистрированного пользователя с действующей политикой.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: данные проверяемого аккаунта.
 func (s *Service) requireAccountMode(ctx context.Context, user users.User) error {
 	if user.GuestConferenceID != nil {
 		return nil
@@ -73,6 +100,11 @@ func (s *Service) requireAccountMode(ctx context.Context, user users.User) error
 	return nil
 }
 
+// ldapEmailLogin выполняет вход в LDAP по почтовому адресу из формы авторизации.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - request: адрес электронной почты и пароль для входа.
 func (s *Service) ldapEmailLogin(ctx context.Context, request users.LoginRequest) (users.LoginResponse, error) {
 	if users.ValidateEmail(request.Email) != nil || !validLDAPPassword(request.Password) {
 		return users.LoginResponse{}, invalidCredentials()
@@ -99,11 +131,19 @@ func (s *Service) ldapEmailLogin(ctx context.Context, request users.LoginRequest
 	return s.signIn(ctx, user)
 }
 
+// validLDAPPassword проверяет допустимость пароля перед передачей в LDAP.
+//
+// @Parameters:
+//   - password: пароль пользователя.
 func validLDAPPassword(password string) bool {
 	return password != "" && len(password) <= 4096 && utf8.ValidString(password) && !strings.ContainsRune(password, 0)
 }
 
 // LDAPLogin использует существующие SID и cookie после успешной корпоративной аутентификации.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - request: логин и пароль корпоративного пользователя.
 func (s *Service) LDAPLogin(ctx context.Context, request users.LDAPLoginRequest) (users.LoginResponse, error) {
 	enabled, err := s.ldapOnly(ctx)
 	if err != nil {
@@ -132,6 +172,7 @@ func (s *Service) LDAPLogin(ctx context.Context, request users.LDAPLoginRequest)
 	return s.signIn(ctx, user)
 }
 
+// managedDirectoryAccount формирует отказ в локальном управлении корпоративным аккаунтом.
 func managedDirectoryAccount() error {
 	return apperrors.New(apperrors.ErrForbidden, "Корпоративная учётная запись управляется в LDAP / Active Directory. Обратитесь к администратору.")
 }

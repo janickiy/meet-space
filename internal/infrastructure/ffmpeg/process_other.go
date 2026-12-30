@@ -12,5 +12,9 @@ package ffmpeg
 
 import "os/exec"
 
-// CommandContext использует штатный механизм отмены для остальных платформ.
+// configureProcessGroup сохраняет стандартную отмену через CommandContext на платформах без
+// поддержки групп процессов Unix.
+//
+// @Parameters:
+//   - arg1: запускаемая команда.
 func configureProcessGroup(*exec.Cmd) func() { return func() {} }

@@ -19,13 +19,20 @@ import (
 )
 
 // CheckQueue проверяет схему и права воркера без резервирования команды.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *ConferenceRecordingRepository) CheckQueue(ctx context.Context) error {
 	return r.db.WithContext(ctx).Exec(`SELECT attempts, failed_at, published_at, claim_token, claimed_until
 		FROM recording_outbox WHERE false FOR UPDATE`).Error
 }
 
-// ClaimCommand атомарно арендует команду. Пока start не подтверждён, его
-// нельзя обойти даже при отложенной попытке или блокировке другой репликой.
+// ClaimCommand атомарно арендует команду. Пока start не подтверждён, его нельзя обойти даже при
+// отложенной попытке или блокировке другой репликой.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - allowStart: можно ли резервировать команды запуска записи.
 func (r *ConferenceRecordingRepository) ClaimCommand(ctx context.Context, allowStart bool) (RecordingOutbox, error) {
 	var out RecordingOutbox
 	result := r.db.WithContext(ctx).Raw(`WITH next_command AS (
@@ -54,7 +61,12 @@ func (r *ConferenceRecordingRepository) ClaimCommand(ctx context.Context, allowS
 	return out, nil
 }
 
-// Только владелец действующей аренды может изменить результат обработки.
+// settleCommand обновляет результат обработки команды только от имени владельца действующей аренды.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - command: арендованная команда очереди записи.
+//   - updates: поля команды, изменяемые по результату обработки.
 func (r *ConferenceRecordingRepository) settleCommand(ctx context.Context, command RecordingOutbox, updates map[string]any) error {
 	updates["claim_token"] = nil
 	result := r.db.WithContext(ctx).Model(&RecordingOutbox{}).
@@ -70,11 +82,20 @@ func (r *ConferenceRecordingRepository) settleCommand(ctx context.Context, comma
 }
 
 // CompleteCommand подтверждает принятие команды, а не окончание обработки видео.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - command: арендованная команда очереди записи.
 func (r *ConferenceRecordingRepository) CompleteCommand(ctx context.Context, command RecordingOutbox) error {
 	return r.settleCommand(ctx, command, map[string]any{"published_at": gorm.Expr("clock_timestamp()"), "claimed_until": nil})
 }
 
 // RetryCommand освобождает команду с задержкой, отсчитываемой по часам PostgreSQL.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - command: арендованная команда очереди записи.
+//   - delay: интервал до следующей попытки обработки команды.
 func (r *ConferenceRecordingRepository) RetryCommand(ctx context.Context, command RecordingOutbox, delay time.Duration) error {
 	return r.settleCommand(ctx, command, map[string]any{
 		"claimed_until": gorm.Expr("clock_timestamp() + (? * interval '1 millisecond')", delay.Milliseconds()),
@@ -82,6 +103,10 @@ func (r *ConferenceRecordingRepository) RetryCommand(ctx context.Context, comman
 }
 
 // FailCommand изолирует несовместимую команду для разбора оператором.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - command: арендованная команда очереди записи.
 func (r *ConferenceRecordingRepository) FailCommand(ctx context.Context, command RecordingOutbox) error {
 	return r.settleCommand(ctx, command, map[string]any{"failed_at": gorm.Expr("clock_timestamp()"), "claimed_until": nil})
 }

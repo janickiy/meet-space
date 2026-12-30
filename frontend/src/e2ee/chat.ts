@@ -42,8 +42,23 @@ type Envelope = {
   ciphertext: string;
 };
 
+/**
+ * Формирует префикс хранения сообщения по автору и чату.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param sender — Идентификатор отправителя.
+ * @param id — Идентификатор сообщения или запроса отправки.
+ */
 const prefix = (conversation: string, sender: string, id: string) =>
   `history/${conversation}/${sender}/${id}/`;
+/**
+ * Вычисляет имя архивной записи для конкретной версии сообщения.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param sender — Идентификатор отправителя.
+ * @param id — Идентификатор сообщения или запроса отправки.
+ * @param ciphertext — Зашифрованные данные.
+ */
 export const archiveName = async (
   conversation: string,
   sender: string,
@@ -51,6 +66,13 @@ export const archiveName = async (
   ciphertext: string,
 ) => prefix(conversation, sender, id) + (await digest(ciphertext));
 
+/**
+ * Восстанавливает содержимое сообщения из локальной записи.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param row — Сообщение, полученное от сервера.
+ * @param record — Сохранённая запись.
+ */
 function restore(
   conversation: string,
   row: ChatMessage,
@@ -84,6 +106,11 @@ function restore(
   };
 }
 
+/**
+ * Возвращает представление недоступного зашифрованного сообщения.
+ *
+ * @param row — Сообщение, полученное от сервера.
+ */
 function locked(row: ChatMessage): ChatMessage {
   return {
     ...row,
@@ -96,6 +123,15 @@ function locked(row: ChatMessage): ChatMessage {
   };
 }
 
+/**
+ * Удаляет устаревшие версии локальной записи сообщения.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param conversation — Идентификатор переписки.
+ * @param sender — Идентификатор отправителя.
+ * @param requestId — Идентификатор запроса отправки сообщения.
+ * @param keep — Имя версии сообщения, которую нужно сохранить.
+ */
 async function prune(
   vault: Vault,
   conversation: string,
@@ -108,6 +144,13 @@ async function prune(
   );
 }
 
+/**
+ * Расшифровывает сообщения и сопоставляет их с локальной историей.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Идентификатор переписки.
+ * @param rows — Полученные сообщения, включая зашифрованные.
+ */
 export async function decryptRows(
   userId: string,
   conversation: string,
@@ -221,6 +264,14 @@ export async function decryptRows(
   }
 }
 
+/**
+ * Загружает и расшифровывает страницу переписки.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Идентификатор переписки.
+ * @param before — Курсор для загрузки более ранних элементов.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function readHistoryPage(
   userId: string,
   conversation: string,
@@ -234,6 +285,15 @@ export async function readHistoryPage(
   };
 }
 
+/**
+ * Шифрует и отправляет сообщение или его новую редакцию.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Идентификатор переписки.
+ * @param draft — Черновик отправляемого сообщения.
+ * @param attachments — Список вложений сообщения.
+ * @param editing — Сообщение, для которого сохраняется правка.
+ */
 export async function sendEncrypted(
   userId: string,
   conversation: string,

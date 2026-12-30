@@ -60,6 +60,11 @@ type ActiveRoster = {
 };
 const rosters = new Map<string, ActiveRoster>();
 
+/**
+ * Возвращает известные устройства медиасеанса.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ */
 export async function getMediaDevices(conferenceId: string) {
   const roster = rosters.get(conferenceId);
   if (!roster) throw new Error("Дождитесь проверки устройств участников.");
@@ -73,6 +78,12 @@ export type MediaPolicyOptions = {
   admitted: (userId: string) => boolean;
 };
 
+/**
+ * Формирует подписываемое описание подключения к конференции.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param peer — Подключение участника к медиасеансу.
+ */
 function peerText(
   conferenceId: string,
   peer: Pick<RegisteredPeer, "userId" | "deviceId" | "peerId" | "ephemeral">,
@@ -87,6 +98,14 @@ function peerText(
   ].join("\n");
 }
 
+/**
+ * Формирует данные для подписи сообщения с ключами конференции.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param sender — Отправитель сообщения.
+ * @param version — Версия состава участников.
+ * @param data — Подписываемые данные обмена.
+ */
 function envelopeText(
   conferenceId: string,
   sender: RegisteredPeer,
@@ -107,6 +126,12 @@ function envelopeText(
 // A tab has its own signing identity and short-lived MLS last-resort
 // KeyPackage (RFC 9420 §16.8). Its trusted device certifies the entire binding.
 // The private package is never persisted or shared with a second call.
+/**
+ * Регистрирует локальное устройство для обмена медиаключами.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param local — Данные локального устройства.
+ */
 async function register(conferenceId: string, local: LocalDevice) {
   const peerId = crypto.randomUUID();
   const signing = await (await suite()).signature.keygen();
@@ -150,9 +175,17 @@ async function register(conferenceId: string, local: LocalDevice) {
 }
 type Registration = Awaited<ReturnType<typeof register>>;
 
+/** Создаёт ошибку проверки ключей участников. */
 const invalid = () =>
   new Error("Не удалось подтвердить ключи участников. Медиасвязь остановлена.");
 
+/**
+ * Проверяет устройства и подписи текущего состава комнаты.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param local — Данные локального устройства.
+ * @param roster — Реестр участников и их устройств.
+ */
 async function authenticate(
   conferenceId: string,
   local: LocalDevice,
@@ -220,6 +253,15 @@ async function authenticate(
   return { keys, ephemeralMembers, devices: Array.from(devices.values()) };
 }
 
+/**
+ * Получает ключевой материал текущей версии состава.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param local — Данные локального устройства.
+ * @param registration — Регистрация устройства в медиасеансе.
+ * @param directory — Актуальный реестр устройств.
+ * @param rosterDigest — Контрольная сумма состава участников.
+ */
 async function derive(
   conferenceId: string,
   local: LocalDevice,
@@ -314,6 +356,15 @@ async function derive(
 // The worker enforces this lease independently of the React event loop.
 const LEASE = 12_000;
 const RELAY_TIMEOUT = 8_000;
+/**
+ * Подключает обмен медиаключами и следит за изменениями участников.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param options — Параметры подключения текущего устройства.
+ * @param signal — Сигнал отмены операции.
+ * @param onReady — Обработчик готовности ключей конференции.
+ * @param onFailure — Обработчик сбоя обмена медиаключами.
+ */
 export async function connectMediaKeys(
   conferenceId: string,
   options: MediaPolicyOptions,
@@ -322,8 +373,10 @@ export async function connectMediaKeys(
   onFailure: (message: string) => void,
 ) {
   const path = "/conferences/" + encodeURIComponent(conferenceId) + "/e2ee";
+  /** Ограничивает время сетевого запроса. */
   const timeout = () =>
     AbortSignal.any([signal, AbortSignal.timeout(RELAY_TIMEOUT)]);
+  /** Загружает актуальный реестр медиасеанса. */
   const read = () => request<Directory>(path, { signal: timeout() });
   const policy = await read();
   if (policy.enabled !== true) {
@@ -361,6 +414,7 @@ export async function connectMediaKeys(
       }
     | undefined;
   const retired = new Set<string>();
+  /** Убирает из кэша состав закрываемого подключения. */
   const unpublish = () => {
     if (rosters.get(conferenceId)?.peerId === peerId)
       rosters.delete(conferenceId);
@@ -381,6 +435,7 @@ export async function connectMediaKeys(
     },
     { once: true },
   );
+  /** Обновляет регистрацию локального подключения. */
   async function enroll() {
     await request(path + "/peers", {
       method: "POST",
@@ -390,6 +445,7 @@ export async function connectMediaKeys(
     heartbeat = Date.now();
   }
   await enroll();
+  /** Сверяет состав и обновляет медиаключи. */
   async function sync() {
     if (Date.now() - heartbeat >= 10_000) await enroll();
     const started = Date.now();
@@ -503,10 +559,12 @@ export async function connectMediaKeys(
   // Serialize speaker changes with the explicit directory read immediately
   // before a recording. A participant may join in between periodic polls.
   let pending = Promise.resolve();
+  /** Ставит синхронизацию в очередь за предыдущей проверкой. */
   function synchronize() {
     pending = pending.then(sync);
     return pending;
   }
+  /** Запрашивает повторную проверку действительности ключей. */
   async function revalidate() {
     const until = Date.now() + RELAY_TIMEOUT;
     do {
@@ -523,6 +581,7 @@ export async function connectMediaKeys(
     } while (Date.now() < until);
     throw invalid();
   }
+  /** Запускает периодическую синхронизацию ключей. */
   async function poll() {
     try {
       await synchronize();

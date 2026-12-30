@@ -15,13 +15,18 @@ import {
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { formatDate } from "../utils";
-import { notificationLink } from "../notificationLinks";
+import { notificationLink } from "../navigation";
 import type { Notification } from "../types";
 import { Button, ErrorNotice, Loading, Modal } from "./ui";
 import "./notification-modal.css";
 
 const previewLimit = 10;
 
+/**
+ * Выбирает значок по типу уведомления.
+ *
+ * @param item — Событие уведомления.
+ */
 function notificationIcon(item: Notification) {
   if (item.type === "chat.message")
     return item.payload.conversationType === "group" ? Users : MessageCircle;
@@ -38,7 +43,7 @@ function notificationIcon(item: Notification) {
  * @args
  *   - item (Notification) — элемент списка, который обрабатывает текущий шаг.
  *
- * @returns string — вычисленное значение: "Запись встречи готова"; "Скоро начнётся встреча"; "Вас пригласили войти во встречу"; "Запрос на вход отклонён"; "Вы исключены из встречи"; "Обновление вашей конференции".
+ * @returns Текст уведомления для выбранного типа события.
  */
 export function notificationLabel(item: Notification): string {
   const testNumber = item.payload.qaTestNumber;
@@ -70,7 +75,6 @@ export function notificationLabel(item: Notification): string {
 /**
  * NotificationBell shows the ten latest notifications and the global unread count.
  *
- *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */
 export function NotificationBell() {
@@ -80,6 +84,11 @@ export function NotificationBell() {
   const unreadDescriptionId = useId();
   const query = useQuery({
     queryKey: ["notifications", user?.id, "preview", previewLimit],
+    /**
+     * Загружает уведомления для меню.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.notifications(undefined, signal, previewLimit),
     enabled: !!user,
     refetchInterval: 15000,
@@ -88,9 +97,6 @@ export function NotificationBell() {
     mutationFn: api.readNotification,
     /**
      * onSettled обрабатывает соответствующее событие интерфейса и изменяет состояние текущего действия.
-     *
-     *
-     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
      */
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ["notifications", user?.id] });

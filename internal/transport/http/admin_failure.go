@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -9,8 +17,11 @@ import (
 	"strings"
 )
 
-// adminDependencyUnavailable classifies only raw transport/availability failures.
-// SQL syntax, integrity errors and application bugs must remain internal errors.
+// adminDependencyUnavailable распознаёт сбои соединения и недоступность зависимостей. Ошибки SQL,
+// целостности и логики остаются внутренними.
+//
+// @Parameters:
+//   - err: ошибка обрабатываемой операции.
 func adminDependencyUnavailable(err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sql.ErrConnDone) || errors.Is(err, driver.ErrBadConn) {
 		return true

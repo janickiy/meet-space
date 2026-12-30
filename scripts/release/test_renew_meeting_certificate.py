@@ -32,6 +32,12 @@ if command == 'docker':
 
 
 class RenewalHookTests(unittest.TestCase):
+    # run_hook запускает сценарий обновления сертификата с подменой команд инфраструктуры.
+    #
+    # @args
+    #   - containers: список тестовых контейнеров.
+    #   - failure: команда, для которой имитируется сбой.
+    #   - lineage: путь обновлённого сертификата.
     def run_hook(self, containers=None, failure='', lineage=LINEAGE):
         with tempfile.TemporaryDirectory(prefix='meetspace-renew-test-') as directory:
             root = Path(directory)
@@ -48,6 +54,7 @@ class RenewalHookTests(unittest.TestCase):
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             return result, calls
 
+    # Проверяет перезагрузку каждого работающего прокси после копирования и проверки сертификатов.
     def test_reloads_each_running_proxy_after_copy_and_validation(self):
         result, calls = self.run_hook({
             'recorder-staging-meeting/proxy': ['proxy-staging-1', 'proxy-staging-2'],
@@ -63,6 +70,7 @@ class RenewalHookTests(unittest.TestCase):
         ])
         self.assertIn(['docker', 'restart', 'turn-staging'], calls)
 
+    # Проверяет обновление Apache и coturn при отсутствии прокси.
     def test_absent_proxy_preserves_apache_and_coturn_renewal(self):
         result, calls = self.run_hook({'recorder-production-meeting/coturn': ['turn-production']})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -70,6 +78,7 @@ class RenewalHookTests(unittest.TestCase):
         self.assertIn(['systemctl', 'reload', 'apache2'], calls)
         self.assertIn(['docker', 'restart', 'turn-production'], calls)
 
+    # Проверяет прекращение обновления с ошибкой при сбое Nginx.
     def test_nginx_failure_is_visible_and_stops_hook(self):
         for phase in ('test', 'reload'):
             with self.subTest(phase=phase):
@@ -80,6 +89,7 @@ class RenewalHookTests(unittest.TestCase):
                     self.assertNotIn(['docker', 'exec', 'proxy-staging', 'nginx', '-s', 'reload'], calls)
                 self.assertFalse(any(call[:2] == ['docker', 'restart'] for call in calls))
 
+    # Проверяет отсутствие изменений для постороннего сертификата.
     def test_other_certificate_is_untouched(self):
         result, calls = self.run_hook(lineage='/etc/letsencrypt/live/unrelated.example')
         self.assertEqual(result.returncode, 0)

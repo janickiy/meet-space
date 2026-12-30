@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package recorder
 
 import (
@@ -17,7 +25,11 @@ type commandRecordRepository struct {
 	id     string
 }
 
-// FindByUUID records the requested id and returns the configured read-only result.
+// FindByUUID запоминает идентификатор и возвращает заданный результат чтения записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор запрошенной записи.
 func (r *commandRecordRepository) FindByUUID(_ context.Context, id string) (records.Record, error) {
 	r.calls++
 	r.id = id
@@ -31,14 +43,22 @@ type recordingCommandSpy struct {
 	err     error
 }
 
-// HandleCommand captures command and record for dispatch assertions.
+// HandleCommand сохраняет команду и запись для проверки диспетчеризации.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - command: Полученная команда.
+//   - record: Запись, переданная обработчику.
 func (s *recordingCommandSpy) HandleCommand(_ context.Context, command records.Command, record records.Record) error {
 	s.calls++
 	s.command, s.record = command, record
 	return s.err
 }
 
-// sfuTestRecord returns a valid SFU recording fixture for the requested mode.
+// sfuTestRecord создаёт корректную тестовую запись SFU для указанного режима.
+//
+// @Parameters:
+//   - mode: Режим записи конференции.
 func sfuTestRecord(mode string) records.Record {
 	conference := "0fbfa099-e4dc-4441-ad28-ec89a3c51f38"
 	return records.Record{
@@ -48,8 +68,11 @@ func sfuTestRecord(mode string) records.Record {
 	}
 }
 
-// TestWorkerRejectsUnsupportedRecordings verifies that old queue commands cannot
-// invoke processing or mutate the persisted recording, including terminal records.
+// TestWorkerRejectsUnsupportedRecordings проверяет, что старые команды не запускают обработку и не
+// изменяют неподдерживаемые записи, включая завершённые.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerRejectsUnsupportedRecordings(t *testing.T) {
 	for _, status := range []string{records.StatusStarting, records.StatusRecording, records.StatusReady, records.StatusFailed} {
 		for _, operation := range []string{"record.start", "record.stop"} {
@@ -72,8 +95,11 @@ func TestWorkerRejectsUnsupportedRecordings(t *testing.T) {
 	}
 }
 
-// TestWorkerDispatchesSFUCommands checks all supported recording modes and preserves
-// command fields and processor errors while normalizing the record UUID.
+// TestWorkerDispatchesSFUCommands проверяет передачу команд всех поддерживаемых режимов SFU с
+// нормализацией UUID, сохранением полей и возвратом ошибок обработчика.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerDispatchesSFUCommands(t *testing.T) {
 	for _, mode := range []string{records.ModeComposite, records.ModeAudioOnly, records.ModeIndividualTracks, records.ModeScreenFocus} {
 		for _, operation := range []string{"record.start", "record.stop"} {
@@ -96,7 +122,11 @@ func TestWorkerDispatchesSFUCommands(t *testing.T) {
 	}
 }
 
-// TestWorkerValidationPrecedesLookup ensures invalid commands never access storage.
+// TestWorkerValidationPrecedesLookup проверяет отклонение некорректных
+// команд до обращения к хранилищу.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerValidationPrecedesLookup(t *testing.T) {
 	for _, command := range []records.Command{
 		{Type: "record.start", RecordID: "../../unexpected"},
@@ -113,7 +143,11 @@ func TestWorkerValidationPrecedesLookup(t *testing.T) {
 	}
 }
 
-// TestWorkerLookupFailureDoesNotDispatch preserves database errors without processing.
+// TestWorkerLookupFailureDoesNotDispatch проверяет возврат ошибки базы без
+// передачи команды в обработку.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerLookupFailureDoesNotDispatch(t *testing.T) {
 	lookupErr := errors.New("record not found")
 	repo := &commandRecordRepository{err: lookupErr}
@@ -124,8 +158,11 @@ func TestWorkerLookupFailureDoesNotDispatch(t *testing.T) {
 	}
 }
 
-// TestWorkerRequiresProcessor returns an actionable error instead of silently
-// accepting a valid recording when the SFU pipeline was not configured.
+// TestWorkerRequiresProcessor проверяет явную ошибку при отсутствии
+// необходимого обработчика записи SFU.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerRequiresProcessor(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	repo := &commandRecordRepository{record: record}
@@ -135,8 +172,11 @@ func TestWorkerRequiresProcessor(t *testing.T) {
 	}
 }
 
-// TestCompositeRejectsUnsupportedRecordings covers direct dispatch and the
-// reconciliation launch path before either can claim a lease or create files.
+// TestCompositeRejectsUnsupportedRecordings проверяет запрет обработки несовместимых записей как
+// напрямую, так и при сверке состояния до захвата аренды или создания файлов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCompositeRejectsUnsupportedRecordings(t *testing.T) {
 	service := &CompositeService{}
 	record := sfuTestRecord(records.ModeComposite)
@@ -152,13 +192,20 @@ func TestCompositeRejectsUnsupportedRecordings(t *testing.T) {
 
 type recordingCardRepository struct{ details records.RecordDetails }
 
-// FindDetailsByUUID returns existing metadata without migrating or rewriting it.
+// FindDetailsByUUID возвращает прежние метаданные записи без миграции и перезаписи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
 func (r recordingCardRepository) FindDetailsByUUID(context.Context, string) (records.RecordDetails, error) {
 	return r.details, nil
 }
 
-// TestExistingRecordingArtifactsRemainReadable keeps reading independent from
-// the stricter processing contract, including metadata from earlier releases.
+// TestExistingRecordingArtifactsRemainReadable проверяет чтение артефактов прежних версий
+// независимо от новых ограничений на обработку.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestExistingRecordingArtifactsRemainReadable(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	record.Status, record.TransportType = records.StatusReady, ""

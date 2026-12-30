@@ -21,9 +21,30 @@ import (
 
 // CommandRepository выдаёт команды и проверяет аренду при фиксации результата.
 type CommandRepository interface {
+	// ClaimCommand резервирует следующую доступную команду записи с учётом возможности запуска.
+	//
+	// @Parameters:
+	//   - ctx: контекст отмены и предельного времени операции.
+	//   - allowStart: можно ли резервировать команды запуска записи.
 	ClaimCommand(ctx context.Context, allowStart bool) (records.OutboxCommand, error)
+	// CompleteCommand подтверждает принятие арендованной команды.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: арендованная команда очереди записи.
 	CompleteCommand(context.Context, records.OutboxCommand) error
+	// RetryCommand планирует повторную обработку команды после задержки.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: арендованная команда очереди записи.
+	//   - arg3: интервал до следующей попытки обработки команды.
 	RetryCommand(context.Context, records.OutboxCommand, time.Duration) error
+	// FailCommand изолирует неисправимую команду для разбора.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: арендованная команда очереди записи.
 	FailCommand(context.Context, records.OutboxCommand) error
 }
 
@@ -34,11 +55,20 @@ type CommandDispatcher struct {
 	canStart func() bool
 }
 
+// NewCommandDispatcher создаёт диспетчер очереди команд с проверкой свободной ёмкости для записи.
+//
+// @Parameters:
+//   - repo: очередь команд и операций управления арендой.
+//   - handle: функция обработки команды записи.
+//   - canStart: проверка наличия ресурсов для запуска новой записи.
 func NewCommandDispatcher(repo CommandRepository, handle func(context.Context, records.Command) error, canStart func() bool) *CommandDispatcher {
 	return &CommandDispatcher{repo: repo, handle: handle, canStart: canStart}
 }
 
 // Run прекращает выборку при остановке фоновых задач воркера.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (d *CommandDispatcher) Run(ctx context.Context) {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -62,8 +92,11 @@ func (d *CommandDispatcher) Run(ctx context.Context) {
 	}
 }
 
-// dispatchOne ограничивает время на передачу команды. Дальнейшая запись
-// выполняется независимо и защищена собственной арендой в таблице record.
+// dispatchOne ограничивает время на передачу команды. Дальнейшая запись выполняется независимо и
+// защищена собственной арендой в таблице record.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (d *CommandDispatcher) dispatchOne(ctx context.Context) error {
 	op, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

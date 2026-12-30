@@ -23,6 +23,7 @@ type observedShutdown struct {
 	observed chan struct{}
 }
 
+// Done сообщает о начале ожидания остановки и возвращает канал отмены.
 func (c observedShutdown) Done() <-chan struct{} {
 	select {
 	case c.observed <- struct{}{}:
@@ -31,6 +32,11 @@ func (c observedShutdown) Done() <-chan struct{} {
 	return c.Context.Done()
 }
 
+// TestRecordHTTPBindFailureDoesNotWaitForShutdown проверяет немедленный возврат ошибки
+// привязки порта сервера записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordHTTPBindFailureDoesNotWaitForShutdown(t *testing.T) {
 	occupied, err := net.Listen("tcp", ":0")
 	if err != nil {

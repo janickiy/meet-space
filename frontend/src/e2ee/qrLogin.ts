@@ -50,11 +50,33 @@ type Payload = {
   transfer?: Transfer;
 };
 const info = utf8("meetspace/qr-pair/v1").buffer;
+/** Возвращает ошибку проверки запроса входа. */
 const invalid = () =>
   new Error("Проверьте код, срок действия и адрес сервера MeetSpace.");
+/**
+ * Кодирует значение для включения в ссылку входа.
+ *
+ * @param value — Данные для включения в ссылку.
+ */
 const encode = (value: unknown) => base64(utf8(JSON.stringify(value)));
+/**
+ * Декодирует данные из ссылки входа.
+ *
+ * @param encoded — Закодированная строка.
+ */
 const decode = (encoded: string) => JSON.parse(string(bytes(encoded)));
+/**
+ * Выбирает префикс для этапа обмена.
+ *
+ * @param step — Этап протокола входа.
+ */
 const prefix = (step: string) => "meetspace/qr-" + step + "/v1";
+/**
+ * Формирует доказательство для текущего этапа подключения.
+ *
+ * @param step — Этап протокола входа.
+ * @param c — Контекст текущей попытки входа.
+ */
 const proof = (step: string, c: Challenge) =>
   [
     prefix(step),
@@ -64,12 +86,33 @@ const proof = (step: string, c: Challenge) =>
     c.offer,
     ...(step === "start" ? [] : [c.nonce]),
   ].join("\n");
+/**
+ * Связывает попытку входа с аккаунтом и устройством.
+ *
+ * @param c — Контекст текущей попытки входа.
+ * @param userId — Идентификатор пользователя.
+ * @param deviceId — Идентификатор устройства.
+ */
 const binding = (c: Challenge, userId: string, deviceId: string) =>
   [serverOrigin(), c.id, userId, deviceId, c.publicKey, c.offer, c.nonce].join(
     "\n",
   );
+/** Вычисляет срок действия ссылки входа. */
 const linkExpiry = () => Date.now() + 5 * 60_000;
+/**
+ * Получает короткий код для сверки на двух устройствах.
+ *
+ * @param c — Контекст текущей попытки входа.
+ */
 const codeFor = (c: Challenge) => fingerprint(proof("compare", c));
+/**
+ * Отправляет запрос очередного этапа входа.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ * @param body — Данные для отправки на сервер.
+ * @param signal — Сигнал отмены операции.
+ * @param isPublic — Допускается ли запрос до входа в аккаунт.
+ */
 const post = <T>(
   path: string,
   body: unknown,
@@ -86,6 +129,11 @@ const post = <T>(
 
 // Only status polling may be retried automatically. Never repeat an approval
 // or a session exchange on a transport error.
+/**
+ * Распознаёт временный сбой при ожидании подтверждения.
+ *
+ * @param error — Ошибка операции.
+ */
 export function temporaryPollFailure(error: unknown) {
   return (
     error instanceof TypeError ||
@@ -93,6 +141,11 @@ export function temporaryPollFailure(error: unknown) {
   );
 }
 
+/**
+ * Создаёт ссылку приглашения на доверенном устройстве.
+ *
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ */
 export function invitationURL(rootKey: string) {
   return (
     serverOrigin() +
@@ -100,6 +153,11 @@ export function invitationURL(rootKey: string) {
     encode([1, crypto.randomUUID(), linkExpiry(), rootKey])
   );
 }
+/**
+ * Проверяет и разбирает ссылку подключения.
+ *
+ * @param link — Ссылка для перехода.
+ */
 export function readLink(link: string) {
   if (link.length > 1024) throw invalid();
   const url = new URL(link);
@@ -144,6 +202,12 @@ export function readLink(link: string) {
 
 // Only public commitments go into URL fragments. No refresh token, private key,
 // account name or server credential may travel through the QR or a redirect.
+/**
+ * Регистрирует новую попытку входа с приглашением или без него.
+ *
+ * @param invitation — Приглашение доверенного устройства.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function beginLogin(invitation: string, signal: AbortSignal) {
   const link = invitation ? readLink(invitation) : undefined;
   if (link && (!link.inviting || link.origin !== serverOrigin()))
@@ -192,6 +256,12 @@ export async function beginLogin(invitation: string, signal: AbortSignal) {
 }
 export type LoginAttempt = Awaited<ReturnType<typeof beginLogin>>;
 
+/**
+ * Получает запрос входа по содержимому QR-кода.
+ *
+ * @param qr — Содержимое QR-кода устройства.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function fetchRequest(qr: string, signal: AbortSignal) {
   const link = readLink(qr);
   if (link.origin !== serverOrigin()) throw invalid();
@@ -242,6 +312,14 @@ export type LoginRequest = NonNullable<
   Awaited<ReturnType<typeof fetchRequest>>
 >;
 
+/**
+ * Подтверждает вход и передачу истории выбранному устройству.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param code — Резервный код восстановления доступа.
+ * @param offer — Запрос на подтверждение входа.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function approveLogin(
   userId: string,
   code: string,
@@ -308,6 +386,12 @@ export async function approveLogin(
   );
 }
 
+/**
+ * Готовит подтверждение для указанного действия входа.
+ *
+ * @param attempt — Текущая попытка входа по QR-коду.
+ * @param action — Запрошенное действие.
+ */
 async function makeProof(attempt: LoginAttempt, action: "preview" | "finish") {
   checkTime(attempt.details.expires);
   return {
@@ -315,6 +399,12 @@ async function makeProof(attempt: LoginAttempt, action: "preview" | "finish") {
     signature: await sign(attempt.signKey, proof(action, attempt.challenge)),
   };
 }
+/**
+ * Получает сведения о подтверждаемом аккаунте.
+ *
+ * @param attempt — Текущая попытка входа по QR-коду.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function previewLogin(attempt: LoginAttempt, signal: AbortSignal) {
   const preview = await post<Preview | { pending: true }>(
     "preview",
@@ -372,6 +462,14 @@ export type ApprovedLogin = NonNullable<
   Awaited<ReturnType<typeof previewLogin>>
 >;
 
+/**
+ * Завершает обмен подтверждениями и принимает данные сеанса.
+ *
+ * @param attempt — Текущая попытка входа по QR-коду.
+ * @param preview — Данные подтверждаемого аккаунта.
+ * @param payload — Данные для завершения входа.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function finishLogin(
   { attempt, preview, payload }: ApprovedLogin,
   signal: AbortSignal,

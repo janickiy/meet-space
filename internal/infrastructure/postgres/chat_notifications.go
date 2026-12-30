@@ -73,8 +73,13 @@ func notificationVisibilitySQL(alias string) string {
 		 AND m.deleted_at IS NULL AND m.sender_user_id<>p.user_id))))`
 }
 
-// Аргументы задаются только сервером. CASE защищает cast независимо от порядка
-// вычисления WHERE. Только каноническая запись сохраняет прежнюю семантику UUID::text.
+// notificationPayloadUUID формирует безопасное выражение для чтения UUID из данных уведомления.
+// Только сервер задаёт имена полей. CASE защищает приведение типа при любом порядке вычисления
+// WHERE.
+//
+// @Parameters:
+//   - alias: псевдоним таблицы уведомлений в SQL.
+//   - key: имя поля в JSON уведомления.
 func notificationPayloadUUID(alias, key string) string {
 	value := alias + ".payload->>'" + key + "'"
 	return "(CASE WHEN " + value + " ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (" + value + ")::uuid END)"

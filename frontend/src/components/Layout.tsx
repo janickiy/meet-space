@@ -69,6 +69,11 @@ export function Layout() {
   const bottomButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
+  /**
+   * Открывает настройки аккаунта с возвратом фокуса.
+   *
+   * @param element — Элемент для возврата фокуса после закрытия настроек.
+   */
   const showAccountSettings = useCallback((element: HTMLElement) => {
     settingsOpener.current = element;
     setSettingsOpen(true);
@@ -110,9 +115,15 @@ export function Layout() {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     sidebar.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    /** Обновляет компоновку при изменении размера окна. */
     const resize = () => {
       if (desktop.matches) setOpen(false);
     };
+    /**
+     * Обрабатывает клавиатурное управление панелью.
+     *
+     * @param event — Событие нажатия клавиши.
+     */
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();

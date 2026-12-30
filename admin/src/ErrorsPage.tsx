@@ -80,6 +80,11 @@ const periods: Record<string, number> = {
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Подбирает оформление для уровня ошибки.
+ *
+ * @param level — Уровень зарегистрированной ошибки.
+ */
 function levelBadge(level: string) {
   const warning = ["WARN", "WARNING"].includes(level.toUpperCase());
   return (
@@ -88,6 +93,12 @@ function levelBadge(level: string) {
     </Badge>
   );
 }
+/**
+ * Формирует параметры поиска по журналу ошибок.
+ *
+ * @param filters — Условия отбора элементов списка.
+ * @param cursor — Курсор следующей страницы.
+ */
 function filterParameters(filters: Filters, cursor: string) {
   const custom = filters.period === "custom";
   return queryString({
@@ -103,6 +114,12 @@ function filterParameters(filters: Filters, cursor: string) {
     pageSize: 25,
   });
 }
+/**
+ * Показывает строку сведений об ошибке.
+ *
+ * @param label — Подпись элемента.
+ * @param value — Отображаемое значение.
+ */
 function DetailLine({
   label,
   value,
@@ -117,9 +134,20 @@ function DetailLine({
     </div>
   );
 }
+/**
+ * Загружает и показывает подробности выбранной ошибки.
+ *
+ * @param id — Идентификатор события в журнале ошибок.
+ * @param close — Обработчик закрытия окна.
+ */
 function ErrorDetails({ id, close }: { id: string; close: () => void }) {
   const result = useQuery({
     queryKey: ["admin", "errors", "detail", id],
+    /**
+     * Получает запись журнала по идентификатору.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api<ErrorEvent>(`/errors/${encodeURIComponent(id)}`, { signal }),
     retry: false,
@@ -179,6 +207,7 @@ function ErrorDetails({ id, close }: { id: string; close: () => void }) {
   );
 }
 
+/** Отображает журнал ошибок с поиском и фильтрами. */
 export function ErrorsPage() {
   const [filters, setFilters] = useState<Filters>(defaults);
   const [draft, setDraft] = useState<Filters>(defaults);
@@ -191,6 +220,7 @@ export function ErrorsPage() {
   );
   const cursor = cursors[cursors.length - 1];
   useEffect(() => {
+    /** Отслеживает видимость страницы для обновления журнала. */
     const onVisibility = () =>
       setVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", onVisibility);
@@ -198,6 +228,11 @@ export function ErrorsPage() {
   }, []);
   const result = useQuery({
     queryKey: ["admin", "errors", "list", filters, cursor],
+    /**
+     * Загружает страницу ошибок по текущим фильтрам.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api<ErrorPage>(`/errors${filterParameters(filters, cursor)}`, { signal }),
     retry: false,
@@ -206,12 +241,22 @@ export function ErrorsPage() {
     refetchInterval: automatic && visible && !cursor ? 10_000 : false,
     refetchIntervalInBackground: false,
   });
+  /**
+   * Применяет фильтры и возвращает список к началу.
+   *
+   * @param next — Новые параметры фильтрации.
+   */
   function apply(next: Filters) {
     setFilters(next);
     setCursors([""]);
     setSelected(null);
     setFilterError("");
   }
+  /**
+   * Обрабатывает отправку формы фильтров.
+   *
+   * @param event — Событие отправки формы.
+   */
   function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = {
@@ -235,10 +280,17 @@ export function ErrorsPage() {
     }
     apply(next);
   }
+  /** Перечитывает первую страницу журнала. */
   function refresh() {
     if (cursor) setCursors([""]);
     else void result.refetch();
   }
+  /**
+   * Изменяет одно поле фильтра.
+   *
+   * @param key — Имя изменяемого фильтра.
+   * @param value — Новое значение фильтра.
+   */
   const patch = (key: keyof Filters, value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const policy = result.data;

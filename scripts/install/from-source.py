@@ -41,12 +41,21 @@ DEPLOYMENT_FILES = (
 DIGEST = re.compile(r'sha256:[a-f0-9]{64}\Z')
 
 
+# require отклоняет недопустимое состояние сборки с указанным сообщением.
+#
+# @args
+#   - condition: обязательное условие.
+#   - message: сообщение при нарушении условия.
 def require(condition, message):
     """Raise a safe diagnostic when the supplied invariant does not hold."""
     if not condition:
         raise RuntimeError(message)
 
 
+# digest вычисляет SHA-256 файла по частям.
+#
+# @args
+#   - path: путь к файлу.
 def digest(path):
     """Return the SHA-256 of a regular file at path using bounded memory."""
     result = hashlib.sha256()
@@ -56,6 +65,10 @@ def digest(path):
     return result.hexdigest()
 
 
+# environment подготавливает ограниченное окружение процесса сборки.
+#
+# @args
+#   - work: закрытый рабочий каталог для временных файлов.
 def environment(work=None):
     """Return a scrubbed command environment; work optionally selects private build scratch."""
     result = {key: os.environ[key] for key in ('PATH', 'HOME', 'TERM', 'LANG', 'LC_ALL') if key in os.environ}
@@ -66,6 +79,12 @@ def environment(work=None):
     return result
 
 
+# command запускает команду с очищенным окружением.
+#
+# @args
+#   - args: команда и её параметры.
+#   - capture: возвращать ли стандартный вывод.
+#   - work: рабочий каталог сборки.
 def command(*args, capture=False, work=None):
     """Execute explicit arguments with sanitized environment; optionally return standard output."""
     result = subprocess.run(args, check=True, stdin=subprocess.DEVNULL,
@@ -74,12 +93,22 @@ def command(*args, capture=False, work=None):
     return result.stdout.strip() if capture else None
 
 
+# git выполняет команду Git с отключёнными хуками и внешними фильтрами.
+#
+# @args
+#   - source: каталог исходного репозитория.
+#   - args: подкоманда Git и её параметры.
 def git(source, *args):
     """Run read-only or explicitly requested Git arguments with hooks and external filters disabled."""
     return command('git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
                    '-C', str(source), *args, capture=True)
 
 
+# regular_file проверяет путь к обычному файлу и исключает переходы по символическим ссылкам.
+#
+# @args
+#   - root: корневой каталог.
+#   - relative: путь к файлу относительно корня.
 def regular_file(root, relative):
     """Resolve a tracked relative file while rejecting symlinks and traversal at every level."""
     parts = Path(relative).parts
@@ -93,6 +122,10 @@ def regular_file(root, relative):
     return current
 
 
+# tracked_files перечисляет отслеживаемые Git файлы, отклоняя ссылки и подмодули.
+#
+# @args
+#   - source: каталог исходного репозитория.
 def tracked_files(source):
     """Return tracked regular files from source; submodules and symbolic links are unsupported."""
     records = git(source, 'ls-files', '--stage', '-z').split('\0')
@@ -107,6 +140,11 @@ def tracked_files(source):
     return sorted(files)
 
 
+# verify_checkout сверяет источник репозитория и проверяет отсутствие локальных изменений.
+#
+# @args
+#   - source: каталог исходного репозитория.
+#   - commit: ожидаемая ревизия, если задана.
 def verify_checkout(source, commit=None):
     """Require an absolute clean checkout of the exact public repository and optional commit."""
     require(source.is_absolute() and source.resolve() == source and source.is_dir()
@@ -125,6 +163,12 @@ def verify_checkout(source, commit=None):
     return head
 
 
+# normalize_source_permissions делает проверенные исходники доступными для чтения внутри закрытого
+#   каталога сборки.
+#
+# @args
+#   - source: каталог исходного репозитория.
+#   - commit: проверенная ревизия Git.
 def normalize_source_permissions(source, commit):
     """Make verified build inputs readable without exposing the private workspace.
 
@@ -163,6 +207,10 @@ def normalize_source_permissions(source, commit):
     verify_checkout(source, commit)
 
 
+# load_wizard загружает мастер установки из проверенных исходников без записи байт-кода.
+#
+# @args
+#   - source: каталог исходного репозитория.
 def load_wizard(source):
     """Load installation APIs from the verified checkout without generating bytecode inside it."""
     sys.dont_write_bytecode = True
@@ -172,6 +220,7 @@ def load_wizard(source):
     return module
 
 
+# installation_lock исключает параллельную сборку и установку с помощью файловой блокировки.
 @contextlib.contextmanager
 def installation_lock():
     """Serialize build/setup with other installers; release the lock before starting the wizard."""
@@ -188,6 +237,10 @@ def installation_lock():
         yield
 
 
+# prerequisites предлагает установить недостающие средства сборки и проверяет локальный Docker.
+#
+# @args
+#   - wizard: модуль мастера установки.
 def prerequisites(wizard):
     """Offer missing build tools through apt and initialize a local rootful Docker engine."""
     packages = {'git': 'git', 'bash': 'bash', 'curl': 'curl', 'jq': 'jq', 'openssl': 'openssl',
@@ -201,6 +254,12 @@ def prerequisites(wizard):
     command('docker', 'buildx', 'version', capture=True)
 
 
+# resource_check проверяет платформу Docker и оценивает свободное место перед сборкой.
+#
+# @args
+#   - wizard: модуль мастера установки.
+#   - work: рабочий каталог сборки.
+#   - building: нужно ли учитывать ресурсы для сборки образов.
 def resource_check(wizard, work, building=True):
     """Check native Docker and return its platform/info; disk capacity remains advisory."""
     architecture = {'x86_64': 'amd64', 'amd64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}.get(platform.machine())
@@ -216,6 +275,7 @@ def resource_check(wizard, work, building=True):
     return 'linux/' + architecture, info
 
 
+# available_memory_mib возвращает доступную оперативную память Linux в МиБ без учёта подкачки.
 def available_memory_mib():
     """Read currently available Linux RAM in MiB without counting swap as free memory."""
     for line in Path('/proc/meminfo').read_text().splitlines():
@@ -224,6 +284,13 @@ def available_memory_mib():
     raise RuntimeError('Не удалось определить доступную оперативную память.')
 
 
+# select_build_mode выбирает режим сборки по запросу, сохранённому состоянию и ресурсам Docker.
+#
+# @args
+#   - wizard: модуль мастера установки.
+#   - state: сохранённые параметры и ход сборки.
+#   - requested: режим из командной строки.
+#   - info: сведения Docker о ресурсах сервера.
 def select_build_mode(wizard, state, requested, info):
     """Choose and persist a mode using the requested value, saved state and Docker resources."""
     mode = state.get('buildMode', 'auto') if requested == 'auto' else requested
@@ -244,11 +311,21 @@ def select_build_mode(wizard, state, requested, info):
     return mode
 
 
+# builder_container получает сведения о контейнере BuildKit указанного сборщика.
+#
+# @args
+#   - name: имя сборщика Buildx.
 def builder_container(name):
     """Inspect the single Docker container belonging to the supplied installer builder name."""
     return json.loads(command('docker', 'inspect', 'buildx_buildkit_' + name + '0', capture=True))[0]
 
 
+# verify_builder сверяет идентификатор сборщика и ограничения памяти, подкачки и процессора.
+#
+# @args
+#   - name: имя сборщика Buildx.
+#   - memory_mib: лимит памяти в МиБ.
+#   - expected_id: ожидаемый идентификатор контейнера при повторном использовании.
 def verify_builder(name, memory_mib, expected_id=None):
     """Verify the named builder's identity and applied hard RAM/swap/CPU limits before use."""
     container = builder_container(name)
@@ -263,6 +340,13 @@ def verify_builder(name, memory_mib, expected_id=None):
     return container['Id']
 
 
+# low_memory_builder запускает BuildKit с ограниченными ресурсами и после работы останавливает его с
+#   сохранением кеша.
+#
+# @args
+#   - work: рабочий каталог сборки.
+#   - state: сохранённые параметры и ход сборки.
+#   - info: сведения Docker о ресурсах сервера.
 @contextlib.contextmanager
 def low_memory_builder(work, state, info):
     """Run an owned, bounded BuildKit for work/state; stop it and retain cache on every exit."""
@@ -318,6 +402,11 @@ def low_memory_builder(work, state, info):
                 print('Не удалось остановить сборщик: docker buildx stop ' + name, file=sys.stderr)
 
 
+# save_state атомарно записывает ход сборки без секретов.
+#
+# @args
+#   - work: рабочий каталог сборки.
+#   - state: сохранённые параметры и ход сборки.
 def save_state(work, state):
     """Atomically persist non-secret build progress in the private work directory."""
     pending = work / ('state-' + secrets.token_hex(6) + '.tmp')
@@ -328,6 +417,12 @@ def save_state(work, state):
     pending.replace(work / 'source-build.json')
 
 
+# clone_for_build создаёт независимую локальную копию исходников для сборки.
+#
+# @args
+#   - source: каталог исходного репозитория.
+#   - work: рабочий каталог сборки.
+#   - commit: проверенная ревизия Git.
 def clone_for_build(source, work, commit):
     """Create an independent local clone so temporary bootstrap files may be removed safely."""
     destination = work / 'source'
@@ -338,6 +433,13 @@ def clone_for_build(source, work, commit):
     verify_checkout(destination, commit)
 
 
+# json_member читает JSON из архива без распаковки на диск.
+#
+# @args
+#   - archive: открытый архив OCI.
+#   - members: индекс элементов архива по именам.
+#   - name: путь элемента внутри архива.
+#   - limit: максимальный размер в байтах.
 def json_member(archive, members, name, limit=4 * 1024**2):
     """Read one regular JSON member with the supplied byte limit, without extracting it."""
     member = members.get(name)
@@ -347,6 +449,14 @@ def json_member(archive, members, name, limit=4 * 1024**2):
         return stream.read()
 
 
+# verify_attestation проверяет сведения о происхождении и составе образа и определяет связанный образ.
+#
+# @args
+#   - archive: открытый архив OCI.
+#   - members: индекс элементов архива по именам.
+#   - descriptor: дескриптор аттестации OCI.
+#   - image_manifest: манифест аттестации.
+#   - config: конфигурация аттестации.
 def verify_attestation(archive, members, descriptor, image_manifest, config):
     """Verify non-runtime OCI provenance/SBOM bytes and return their bound runtime subject."""
     annotations = descriptor.get('annotations') or {}
@@ -374,6 +484,11 @@ def verify_attestation(archive, members, descriptor, image_manifest, config):
     return subject
 
 
+# archive_inventory сверяет состав архива образов, платформу и привязку аттестаций.
+#
+# @args
+#   - archive_path: путь к архиву OCI.
+#   - expected_architecture: ожидаемая архитектура образов.
 def archive_inventory(archive_path, expected_architecture):
     """Bind runtime image digests while allowing only checksum-bound in-toto attestations."""
     with tarfile.open(archive_path, 'r:') as archive:
@@ -422,6 +537,14 @@ def archive_inventory(archive_path, expected_architecture):
         return is_oci, saved
 
 
+# normalize_release формирует манифест поставки из проверенного пакета образов.
+#
+# @args
+#   - package: каталог пакета образов.
+#   - output: новый каталог выпуска.
+#   - commit: проверенная ревизия Git.
+#   - version: версия MeetSpace.
+#   - target_platform: целевая платформа Docker.
 def normalize_release(package, output, commit, version, target_platform):
     """Create a fully checked delivery manifest from a fresh, scanned package without Node.js."""
     require(not output.exists(), 'Каталог проверенного выпуска уже существует.')
@@ -477,6 +600,13 @@ def normalize_release(package, output, commit, version, target_platform):
     return manifest
 
 
+# make_bundle собирает проверенные файлы развёртывания и исходники с контрольными суммами.
+#
+# @args
+#   - source: каталог исходного репозитория.
+#   - package: каталог пакета образов.
+#   - destination: новый каталог установочного комплекта.
+#   - state: сохранённые параметры и ход сборки.
 def make_bundle(source, package, destination, state):
     """Assemble allowlisted deployment files and tracked public sources with individual checksums."""
     destination.mkdir(mode=0o700)
@@ -499,6 +629,10 @@ def make_bundle(source, package, destination, state):
     command('bash', str(destination / 'deployment/scripts/install/verify-release.sh'), str(destination))
 
 
+# validate_work проверяет права доступа и владельца рабочего каталога установщика.
+#
+# @args
+#   - path: абсолютный путь к сохранённой рабочей области.
 def validate_work(path):
     """Accept only an existing private root-owned workspace created by this installer."""
     require(path.is_absolute() and path.resolve() == path and path.parent == Path('/var/tmp')
@@ -514,6 +648,10 @@ def validate_work(path):
     return state
 
 
+# existing_installation предлагает открыть существующую установку перед началом сборки.
+#
+# @args
+#   - wizard: модуль мастера установки.
 def existing_installation(wizard):
     """Offer the default saved installation before creating or rebuilding a workspace.
 
@@ -541,6 +679,13 @@ def existing_installation(wizard):
     return None
 
 
+# build_and_bundle собирает и проверяет образы с возможностью продолжить работу с сохранённого этапа.
+#
+# @args
+#   - work: рабочий каталог сборки.
+#   - state: сохранённые параметры и ход сборки.
+#   - wizard: модуль мастера установки.
+#   - requested_mode: запрошенный режим сборки.
 def build_and_bundle(work, state, wizard, requested_mode='auto'):
     """Build once, scan all images and resume only completed stages recorded in private state."""
     source = work / 'source'
@@ -611,6 +756,7 @@ def build_and_bundle(work, state, wizard, requested_mode='auto'):
     return bundle
 
 
+# main запускает сборку из чистого репозитория или возобновляет ранее начатую сборку.
 def main():
     """Dispatch a clean source checkout or retained work directory to the source-build workflow."""
     parser = argparse.ArgumentParser(description=__doc__)

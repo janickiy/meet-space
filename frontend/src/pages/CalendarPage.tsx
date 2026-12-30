@@ -13,7 +13,7 @@ import {
 import { api, statusLabels } from "../api";
 import { useAuth } from "../auth";
 import { useConferences } from "../queries";
-import { conferenceLink } from "../conferenceNavigation";
+import { conferenceLink } from "../navigation";
 import { Button, ErrorNotice, Modal, StatusBadge } from "../components/ui";
 import { EditSchedule } from "../components/ConferenceModals";
 import { MeetingSkeleton } from "../components/MeetingSkeleton";
@@ -73,7 +73,11 @@ export function scheduledMeetingDate(conference: Conference) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-/** Дата календаря совпадает с фильтром списка: закрытые встречи — по завершению, остальные — по расписанию. */
+/**
+ * Дата календаря совпадает с фильтром списка: закрытые встречи — по завершению, остальные — по расписанию.
+ *
+ * @param conference — Данные выбранной встречи.
+ */
 function calendarMeetingDate(conference: Conference) {
   const scheduled = scheduledMeetingDate(conference);
   if (!scheduled) return null;
@@ -158,7 +162,9 @@ function CalendarMeetingDetails({
     meeting.ownerId === user?.id &&
     ["created", "scheduled"].includes(meeting.status);
   const cancellation = useMutation({
+    /** Отправляет команду отмены встречи. */
     mutationFn: () => api.transition(meeting.id, "cancel"),
+    /** Обновляет календарь после отмены. */
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["conferences"] });
       void client.invalidateQueries({ queryKey: ["conference"] });

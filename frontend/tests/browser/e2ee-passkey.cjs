@@ -39,6 +39,11 @@ test(
     const page = await browser.newPage({ serviceWorkers: "block" });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("WebAuthn.enable");
+    /**
+     * Подключает виртуальный аутентификатор WebAuthn к сеансу Chrome.
+     *
+     * @param hasPrf — поддержка расширения PRF.
+     */
     const authenticator = (hasPrf) =>
       cdp.send("WebAuthn.addVirtualAuthenticator", {
         options: {
@@ -81,6 +86,7 @@ test(
       }
       return route.fulfill({ status: 404, json: {} });
     });
+    /** Загружает тестовую страницу ключей доступа и подключает модули восстановления. */
     async function open() {
       await page.goto(origin + "/fixture");
       await page.evaluate(
@@ -97,6 +103,7 @@ test(
         { userId, deviceId },
       );
     }
+    /** Регистрирует тестовое устройство и создаёт ключ доступа. */
     async function create() {
       return page.evaluate(async () => {
         const keys = await api.newRecoveryKey();
@@ -159,11 +166,17 @@ test(
 
     // Reload first, to rule out accidental recovery from in-memory application state.
     await open();
+    /** Загружает запись восстановления Passkey для тестового аккаунта. */
     const load = () =>
       page.evaluate(
         ({ rootKey, info }) => passkeys.loadPasskey(userId, rootKey, info),
         { rootKey, info },
       );
+    /**
+     * Запрашивает восстановление доступа по загруженной записи.
+     *
+     * @param item — запись ключа доступа с параметрами восстановления.
+     */
     const recover = (item) =>
       page.evaluate(
         ({ rootKey, item }) =>

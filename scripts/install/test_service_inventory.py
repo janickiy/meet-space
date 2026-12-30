@@ -15,6 +15,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# load загружает модуль установщика из файла под указанным именем.
+#
+# @args
+#   - name: имя загружаемого модуля.
+#   - path: путь к скрипту.
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, ROOT / path)
     module = importlib.util.module_from_spec(spec)
@@ -31,6 +36,7 @@ SERVICES = {'api', 'media-worker', 'record-worker', 'product-worker', 'frontend'
 
 
 class ServiceInventoryTest(unittest.TestCase):
+    # setUp создаёт временный каталог установки и тестовый манифест служб.
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix='meetspace-inventory-')
         self.addCleanup(self.scratch.cleanup)
@@ -39,6 +45,7 @@ class ServiceInventoryTest(unittest.TestCase):
         self.manifest = {'version': 'v0.0.0-test', 'deploymentLayout': 'hardened-shared-host',
                          'images': {name: 'sha256:' + '1' * 64 for name in SERVICES}}
 
+    # Сверяет перечни служб в исходных и релизных конфигурациях.
     def test_inventories_match_source_and_release_layouts(self):
         self.assertEqual(source.SERVICES, SERVICES)
         wizard.validate_service_inventory(self.manifest)
@@ -51,6 +58,7 @@ class ServiceInventoryTest(unittest.TestCase):
                                               'test', str(ROOT), layout], text=True)
             self.assertEqual(set(result.splitlines()), expected)
 
+    # Проверяет отклонение устаревших и неполных пакетов без смены их меток.
     def test_old_or_incomplete_package_is_not_relabelled(self):
         for old in ({name: ref for name, ref in self.manifest['images'].items() if name != 'record-worker'},
                     {**self.manifest['images'], 'worker': 'sha256:' + '3' * 64},
@@ -61,6 +69,7 @@ class ServiceInventoryTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             wizard.validate_service_inventory({**self.manifest, 'deploymentLayout': 'unexpected'})
 
+    # Проверяет, что скрипт выпуска отклоняет лишние образы.
     @unittest.skipUnless(shutil.which('jq'), 'jq is unavailable')
     def test_shell_inventory_check_rejects_extra_images(self):
         path = self.root / 'manifest.json'
@@ -74,6 +83,7 @@ class ServiceInventoryTest(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn(b'record-worker', bad.stderr)
 
+    # Проверяет отсутствие удалённых параметров провайдера в примерах конфигурации.
     def test_examples_have_no_removed_provider_configuration(self):
         for filename in ('.env.example', '.env.production.example', '.env.staging.example'):
             keys = [line.split('=', 1)[0] for line in (ROOT / filename).read_text().splitlines() if '=' in line]
@@ -91,6 +101,7 @@ class ServiceInventoryTest(unittest.TestCase):
         self.assertFalse((ROOT / 'docker-compose.vector.yml').exists())
         self.assertIn('scripts/install/retire-legacy-services.py', source.DEPLOYMENT_FILES)
 
+    # Проверяет повторную настройку мониторинга с сохранением пользовательских подключений томов.
     def test_monitoring_is_idempotent_and_keeps_operator_mounts(self):
         path = self.root / 'config/compose.json'
         path.write_text(json.dumps({'services': {'api': {'labels': {'fixture': 'keep'}},
@@ -107,6 +118,7 @@ class ServiceInventoryTest(unittest.TestCase):
         self.assertEqual(targets, {'api:8085', 'media-worker:8091', 'record-worker:8090', 'product-worker:8092'})
         self.assertNotIn('--profile', wizard.compose_args(self.root, self.manifest, {'project': 'meetspace-test'}))
 
+    # Проверяет версию, права доступа и отсутствие перенаправления у сохранённого установщика.
     def test_saved_manager_is_current_private_and_not_redirected(self):
         wizard.save_installer_runtime(self.root)
         saved = self.root / 'config/installer.py'
@@ -118,8 +130,14 @@ class ServiceInventoryTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             wizard.save_installer_runtime(self.root)
 
+    # Проверяет отказ от управления чужим проектом до изменения служб.
     def test_management_rejects_foreign_project_before_touching_services(self):
         state = {'domain': 'fixture.invalid', 'project': 'meetspace', 'token': 'owned-id'}
+        # docker имитирует обнаружение контейнера другого проекта.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
+        #   - kwargs: дополнительные настройки вызывающего кода.
         def docker(*args, **kwargs):
             if args[:3] == ('docker', 'container', 'ls'):
                 return 'existing-container'
@@ -136,6 +154,7 @@ class ServiceInventoryTest(unittest.TestCase):
                 wizard.manage(self.root, 'reload-tls', [])
             certificate.assert_not_called()
 
+    # Проверяет возможность завершить прерванную установку и сохранить состояние при ошибке.
     def test_interrupted_completion_can_resume_and_preserves_saved_state_on_failure(self):
         state = {'domain': 'fixture.invalid', 'project': 'meetspace', 'token': 'fixture', 'complete': False}
         saved = self.root / 'installation.json'
@@ -160,11 +179,17 @@ class ServiceInventoryTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'уже установлен'):
                 wizard.install(self.root, state, self.manifest)
 
+    # Проверяет освобождение пути новой установки при ошибке копирования комплекта.
     def test_failed_bundle_copy_leaves_new_installation_path_available(self):
         destination = self.root / 'meetspace'
         answers = {'Домен MeetSpace (например meet.company.ru)': 'call.example.invalid',
                    'Каталог установки': str(destination), 'Выберите вариант': '2',
                    'Абсолютный каталог fullchain.pem и privkey.pem': str(self.root / 'certs')}
+        # preflight имитирует ответы Docker на предварительные проверки условий установки.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
+        #   - kwargs: дополнительные настройки вызывающего кода.
         def preflight(*args, **kwargs):
             if args[:2] == ('docker', 'info'):
                 return json.dumps({'NCPU': 4, 'MemTotal': 8 * 1024**3, 'DockerRootDir': str(self.root)})
@@ -185,6 +210,7 @@ class ServiceInventoryTest(unittest.TestCase):
             self.assertFalse(destination.exists())
             self.assertEqual(list(self.root.glob('.meetspace-prepare-*')), [])
 
+    # Проверяет отклонение ссылок и сохранение inode при обновлении подключённого файла.
     def test_configuration_writes_reject_links_and_keep_bind_inode(self):
         target = self.root / 'config/generated.json'
         wizard.update_owned_configuration(target, '{}\n', 0o644)
@@ -200,11 +226,13 @@ class ServiceInventoryTest(unittest.TestCase):
             wizard.update_owned_configuration(target, 'do not write')
         self.assertEqual(target.read_text(), '[]\n')
 
+    # Проверяет изоляцию профилей Compose от переменных родительского процесса.
     def test_profiles_cannot_be_injected_by_parent_environment(self):
         with mock.patch.dict(os.environ, {'COMPOSE_PROFILES': 'unexpected'}), mock.patch.object(wizard.subprocess, 'run') as run:
             wizard.run('docker', 'compose', 'config', '--quiet')
             self.assertEqual(run.call_args.kwargs['env']['COMPOSE_PROFILES'], '')
 
+    # Проверяет создание новой конфигурации без изменения файлов релиза.
     @unittest.skipUnless(shutil.which('docker'), 'Docker Compose CLI is unavailable')
     def test_fresh_configuration_renders_without_mutating_release(self):
         prepared = self.root / 'preparation'
@@ -219,6 +247,11 @@ class ServiceInventoryTest(unittest.TestCase):
                  'project': 'meetspace-test', 'subnet': '172.30.240.0/24', 'token': 'fixture',
                  'adminEnabled': True, 'adminHTTPSPort': 9443}
         original_run = wizard.run
+        # render имитирует чтение конфигурации Compose и числа доступных процессоров.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
+        #   - kwargs: дополнительные настройки вызывающего кода.
         def render(*args, **kwargs):
             if args[:2] == ('docker', 'info'):
                 return json.dumps({'NCPU': 2})
@@ -256,6 +289,7 @@ class ServiceInventoryTest(unittest.TestCase):
         self.assertTrue(keys.isdisjoint({'WORKER_INTERNAL_URL', 'WORKER_INTERNAL_SECRET',
                                         'WEBRTC_UDP_PORT', 'WEBRTC_TCP_PORT', 'WEBRTC_NAT_IPS'}))
 
+    # Сверяет состав локальных и производственных конфигураций Compose.
     @unittest.skipUnless(shutil.which('docker'), 'Docker Compose CLI is unavailable')
     def test_local_and_production_compose_inventories(self):
         # Render copied templates only: do not read the operator's .env or contact a daemon.
@@ -355,12 +389,14 @@ class ServiceInventoryTest(unittest.TestCase):
             if variant[0] == 'docker-compose.production.yml':
                 self.assertEqual(services['record-worker']['entrypoint'], ['/app/record-worker'])
 
+    # Проверяет отклонение старого индекса до скачивания архива.
     def test_old_prebuilt_index_fails_before_archive_download(self):
         for version in (None, 2):
             with self.assertRaisesRegex(RuntimeError, 'record-worker'):
                 images.select_archive({'schemaVersion': 1, 'serviceInventoryVersion': version},
                                       'v1.0.0', 'linux/amd64')
 
+    # Проверяет защитные условия запуска из Make и явного запуска миграций.
     def test_make_startup_and_explicit_migration_paths_are_guarded(self):
         makefile = (ROOT / 'Makefile').read_text()
         for target in ('up', 'restart', 'migrate-up', 'debug-api', 'debug-record-worker', 'debug-both'):
@@ -370,6 +406,7 @@ class ServiceInventoryTest(unittest.TestCase):
             guard = next(i for i, line in enumerate(commands) if 'retire-legacy-services.py' in line)
             self.assertFalse(any(' up ' in line or ' go run ' in line for line in commands[:guard]), target)
 
+    # Проверяет пропуск несовместимых индексов при поиске последней версии.
     def test_latest_skips_incompatible_indexes_without_download(self):
         release = {'tag_name': 'v1.0.0', 'published_at': '2026-10-20T00:00:00Z'}
         assets = {'prebuilt.json': {'browser_download_url': 'https://fixture.invalid/prebuilt.json'}}
@@ -380,6 +417,7 @@ class ServiceInventoryTest(unittest.TestCase):
                 images.resolve_release('latest', 'linux/amd64')
             download.assert_not_called()
 
+    # Проверяет отказ от старого архива до создания выходного каталога.
     @unittest.skipUnless(shutil.which('node'), 'Node is unavailable')
     def test_archive_tool_rejects_legacy_before_creating_output(self):
         package = self.root / 'package'
@@ -396,9 +434,20 @@ class ServiceInventoryTest(unittest.TestCase):
 
 
 class LegacyRetirementTest(unittest.TestCase):
+    # fake_docker моделирует команды Docker для устаревшей службы записи.
+    #
+    # @args
+    #   - active: число активных задач записи.
+    #   - running: запущен ли контейнер.
+    #   - wrong_labels: имитировать ли чужие метки.
+    #   - drain_error: имитировать ли ошибку завершения задач.
     def fake_docker(self, *, active=0, running=True, wrong_labels=False, drain_error=False):
         self.calls = []
         container = 'a' * 64
+        # run регистрирует запросы Docker и отвечает от имени контейнера записи.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
         def run(*args):
             self.calls.append(args)
             if args[1] == 'ps':
@@ -416,6 +465,7 @@ class LegacyRetirementTest(unittest.TestCase):
             return ''
         return run
 
+    # Проверяет остановку старой службы записи после завершения задач и запрета перезапуска.
     def test_old_recorder_is_drained_then_disabled_and_stopped(self):
         with mock.patch.object(legacy, 'run', side_effect=self.fake_docker()):
             legacy.retire('meetspace-test')
@@ -426,6 +476,7 @@ class LegacyRetirementTest(unittest.TestCase):
         self.assertTrue(any('--restart=no' in call for call in self.calls))
         self.assertFalse(any('rm' in call or 'kill' in call for call in self.calls))
 
+    # Проверяет сохранение контейнера и политики перезапуска при активных задачах или ошибке.
     def test_active_or_failed_drain_never_stops_or_changes_restart_policy(self):
         for settings in ({'active': 1}, {'drain_error': True}):
             with mock.patch.object(legacy, 'run', side_effect=self.fake_docker(**settings)), \
@@ -434,22 +485,33 @@ class LegacyRetirementTest(unittest.TestCase):
                     legacy.retire('meetspace-test')
             self.assertFalse(any(call[1] in ('stop', 'update') for call in self.calls))
 
+    # Проверяет отказ от остановки контейнера с чужими метками.
     def test_foreign_labels_fail_closed(self):
         with mock.patch.object(legacy, 'run', side_effect=self.fake_docker(wrong_labels=True)):
             with self.assertRaises(RuntimeError):
                 legacy.retire('meetspace-test')
         self.assertFalse(any(call[1] in ('stop', 'exec', 'update') for call in self.calls))
 
+    # Проверяет запрет автозапуска ранее остановленного контейнера после перезапуска Docker.
     def test_stopped_legacy_container_stays_stopped_after_daemon_restart(self):
         with mock.patch.object(legacy, 'run', side_effect=self.fake_docker(running=False)):
             legacy.retire('meetspace-test')
         self.assertTrue(any(call[1] == 'update' for call in self.calls))
         self.assertFalse(any(call[1] in ('exec', 'stop') for call in self.calls))
 
+    # queue_docker моделирует проверку состояния старого брокера и его очередей.
+    #
+    # @args
+    #   - queues: ответ со списком очередей и числами сообщений.
+    #   - running: работает ли контейнер брокера.
     def queue_docker(self, queues, running=True):
         self.calls = []
         container = 'a' * 64
 
+        # run возвращает тестовые ответы Docker для проверки очередей.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
         def run(*args):
             self.calls.append(args)
             if args[1] == 'ps':
@@ -471,6 +533,7 @@ class LegacyRetirementTest(unittest.TestCase):
             return ''
         return run
 
+    # Проверяет предварительный осмотр очередей без изменений и сохранение данных при остановке.
     def test_queue_preflight_is_read_only_and_retirement_preserves_data(self):
         for retire in (False, True):
             with mock.patch.object(legacy, 'run', side_effect=self.queue_docker([])):
@@ -480,6 +543,7 @@ class LegacyRetirementTest(unittest.TestCase):
             self.assertEqual(any('stop' in call for call in self.calls), retire)
             self.assertFalse(any('rm' in call or 'kill' in call for call in self.calls))
 
+    # Проверяет отказ от остановки брокера при непустых либо непроверенных очередях.
     def test_pending_or_unverified_queues_never_stop_the_broker(self):
         for counts in ({'messages_ready': 1, 'messages_unacknowledged': 0},
                        {'messages_ready': 0, 'messages_unacknowledged': 1},
@@ -489,6 +553,7 @@ class LegacyRetirementTest(unittest.TestCase):
                     legacy.check_legacy_queue('meetspace-test', retire=True)
             self.assertFalse(any(call[1] in ('stop', 'update') for call in self.calls))
 
+    # Проверяет учёт сообщений в карантине без блокирования остановки брокера.
     def test_quarantined_messages_are_reported_but_do_not_block_retirement(self):
         queues = [{'name': 'commands.failed', 'messages_ready': 1, 'messages_unacknowledged': 0}]
         with mock.patch.object(legacy, 'run', side_effect=self.queue_docker(queues)), \
@@ -497,13 +562,23 @@ class LegacyRetirementTest(unittest.TestCase):
         self.assertIn('.failed', str(stderr.write.call_args_list))
         self.assertTrue(any('stop' in call for call in self.calls))
 
+    # Проверяет, что для вывода из эксплуатации остановленный брокер не запускается.
     def test_stopped_broker_is_never_restarted_for_retirement(self):
         with mock.patch.object(legacy, 'run', side_effect=self.queue_docker([], running=False)):
             legacy.check_legacy_queue('meetspace-test', retire=True)
         self.assertFalse(any(call[1] in ('exec', 'start', 'stop', 'rm') for call in self.calls))
         self.assertTrue(any('--restart=no' in call for call in self.calls))
 
+    # migration_docker моделирует состояние базы и служб при проверке миграции.
+    #
+    # @args
+    #   - applied: применена ли миграция очистки.
+    #   - active_service: работает ли зависимая служба.
     def migration_docker(self, *, applied=False, active_service=None):
+        # run имитирует ответы Docker о миграциях и запущенных службах.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
         def run(*args):
             if args[1] == 'ps':
                 service = args[-1].split('=')[-1]
@@ -515,17 +590,24 @@ class LegacyRetirementTest(unittest.TestCase):
             raise AssertionError(args)
         return run
 
+    # Проверяет требование остановить приложения перед миграцией очистки.
     def test_pending_cleanup_requires_all_applications_stopped(self):
         for service in legacy.APPLICATION_SERVICES:
             with mock.patch.object(legacy, 'run', side_effect=self.migration_docker(active_service=service)):
                 with self.assertRaisesRegex(RuntimeError, 'maintenance window'):
                     legacy.require_migration_quiescence('meetspace-test')
 
+    # Проверяет возможность обычных обновлений после выполнения миграции очистки.
     def test_applied_cleanup_does_not_block_later_normal_upgrades(self):
         with mock.patch.object(legacy, 'run', side_effect=self.migration_docker(applied=True, active_service='api')):
             legacy.require_migration_quiescence('meetspace-test')
 
+    # Проверяет установку с новой схемой без применения исторической очистки.
     def test_fresh_table_baseline_does_not_require_historical_cleanup(self):
+        # run имитирует ответ базы данных с новой исходной схемой.
+        #
+        # @args
+        #   - args: команда и её параметры для имитации.
         def run(*args):
             if args[1] == 'ps':
                 return 'b' * 64 if args[-1].endswith(('=postgres', '=api')) else ''
@@ -537,13 +619,19 @@ class LegacyRetirementTest(unittest.TestCase):
         with mock.patch.object(legacy, 'run', side_effect=run):
             legacy.require_migration_quiescence('meetspace-test')
 
+    # Проверяет разрешение очистки после остановки приложений.
     def test_stopped_applications_allow_pending_cleanup(self):
         with mock.patch.object(legacy, 'run', side_effect=self.migration_docker()):
             legacy.require_migration_quiescence('meetspace-test')
 
+    # Проверяет требование остановить приложения при отсутствии базы данных или журнала миграций.
     def test_missing_database_or_ledger_is_safe_only_with_stopped_apps(self):
         for database in (False, True):
             for active in (False, True):
+                # run имитирует отсутствие базы данных или журнала применённых миграций.
+                #
+                # @args
+                #   - args: команда и её параметры для имитации.
                 def run(*args):
                     if args[1] == 'ps':
                         if args[-1].endswith('=postgres') and database:
@@ -557,6 +645,7 @@ class LegacyRetirementTest(unittest.TestCase):
                     else:
                         legacy.require_migration_quiescence('meetspace-test')
 
+    # Проверяет блокирование перехода при сбое проверки базы или неоднозначном результате.
     def test_ambiguous_or_failed_database_inspection_blocks_transition(self):
         with mock.patch.object(legacy, 'run', return_value='a' * 64 + '\n' + 'b' * 64):
             with self.assertRaisesRegex(RuntimeError, 'Ambiguous'):

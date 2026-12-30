@@ -257,6 +257,12 @@ func (r *ConferenceRecordingRepository) List(ctx context.Context, userID, confer
 }
 
 // ListPlayable получает количество и страницу записей из одного снимка данных.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conferenceID: идентификатор конференции.
+//   - page: фильтры, порядок и границы страницы записей.
 func (r *ConferenceRecordingRepository) ListPlayable(ctx context.Context, userID, conferenceID string, page records.PlayablePageQuery) ([]records.Record, int64, error) {
 	items := []records.Record{}
 	// Настройки читаются через тот же пул. Внутри транзакции свободного подключения может не быть.
@@ -366,12 +372,20 @@ func stopConferenceRecordings(tx *gorm.DB, conferenceID string) error {
 	return nil
 }
 
-// WithSettings installs the shared retention policy reader before serving requests.
+// WithSettings подключает источник действующих правил хранения записей до начала обработки
+// запросов.
+//
+// @Parameters:
+//   - reader: источник политики хранения записей.
 func (r *ConferenceRecordingRepository) WithSettings(reader settings.Reader) *ConferenceRecordingRepository {
 	r.settings = reader
 	return r
 }
 
+// availableRecordings ограничивает запрос записями, доступными с учётом срока хранения.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
 func (r *ConferenceRecordingRepository) availableRecordings(db *gorm.DB) *gorm.DB {
 	return retentionScope(db, r.settings)
 }

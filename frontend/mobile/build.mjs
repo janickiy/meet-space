@@ -45,6 +45,13 @@ const result = await build({
     {
       name: "meetspace-native",
       enforce: "pre",
+      /**
+       * Подставляет мобильные реализации зависимостей при сборке общего модуля
+       * шифрования.
+       *
+       * @param id — путь импортируемого модуля.
+       * @param importer — путь модуля, выполняющего импорт.
+       */
       resolveId(id, importer) {
         if (!importer) return;
         // Keep the web protocol and vault source intact. Replace only the UI
@@ -73,6 +80,13 @@ const result = await build({
     sourcemap: false,
     rolldownOptions: {
       output: { codeSplitting: false },
+      /**
+       * Прерывает сборку при неразрешённом импорте и передаёт остальные предупреждения
+       * сборщику.
+       *
+       * @param warning — диагностика Rollup.
+       * @param warn — стандартный обработчик предупреждений.
+       */
       onwarn(warning, warn) {
         if (warning.code === "UNRESOLVED_IMPORT")
           throw new Error(warning.message);

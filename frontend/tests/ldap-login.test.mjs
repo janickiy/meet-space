@@ -15,6 +15,12 @@ afterEach(() => {
 
 test("LDAP login sends domain login only to its explicit endpoint with multi-account cookies", async () => {
   const controller = new AbortController();
+  /**
+   * Проверяет отправку доменных учётных данных через маршрут LDAP.
+   *
+   * @param url — адрес перехваченного запроса.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "/api/v1/auth/ldap/login");
     assert.equal(options.method, "POST");
@@ -37,6 +43,11 @@ test("LDAP login sends domain login only to its explicit endpoint with multi-acc
 
 test("LDAP credential failure does not fall back to local login or revoke another account", async () => {
   const paths = [];
+  /**
+   * Запоминает маршрут и имитирует ошибку учётных данных LDAP.
+   *
+   * @param url — адрес перехваченного запроса.
+   */
   globalThis.fetch = async (url) => {
     paths.push(url);
     return new Response(JSON.stringify({ message: "invalid credentials" }), {
@@ -51,6 +62,12 @@ test("LDAP credential failure does not fall back to local login or revoke anothe
 
 test("provider discovery is public and receives cancellation without exposing the current session", async () => {
   const controller = new AbortController();
+  /**
+   * Проверяет публичную загрузку способов входа без передачи данных активного сеанса.
+   *
+   * @param url — адрес перехваченного запроса.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "/api/v1/auth/providers");
     assert.equal(options.credentials, "omit");
@@ -69,6 +86,12 @@ test("provider discovery is public and receives cancellation without exposing th
 });
 
 test("unified login sends email and password to the mode-aware endpoint", async () => {
+  /**
+   * Проверяет отправку адреса и пароля на общий маршрут входа.
+   *
+   * @param url — адрес перехваченного запроса.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "/api/v1/auth/login");
     assert.equal(options.method, "POST");
@@ -107,6 +130,7 @@ test("invalid or inconsistent auth policy fails closed", async () => {
       ldap: { enabled: true, label: "LDAP" },
     },
   ]) {
+    /** Возвращает некорректную политику входа для проверки отказа клиента. */
     globalThis.fetch = async () => new Response(JSON.stringify(policy));
     await assert.rejects(api.authProviders(), /настройки входа/);
   }
@@ -119,6 +143,7 @@ test("local mode permits registration and recovery", async () => {
     passwordRecoveryEnabled: true,
     ldap: { enabled: false, label: "Корпоративный вход" },
   };
+  /** Подставляет политику локальной регистрации и восстановления доступа. */
   globalThis.fetch = async () => new Response(JSON.stringify(policy));
   assert.deepEqual(await api.authProviders(), policy);
 });

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -12,6 +20,11 @@ import (
 const mediaAccountSQL = `u.guest_conference_id IS NULL AND u.deleted_at IS NULL
     AND NOT u.is_blocked AND NOT u.ldap_disabled AND ` + accountAuthenticationModeSQL
 
+// requireMediaAccount проверяет доступ аккаунта к операциям с защищёнными медиаданными.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
 func requireMediaAccount(tx *gorm.DB, user string) error {
 	var ok bool
 	if err := tx.Raw("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND "+mediaAccountSQL+")", user).Row().Scan(&ok); err != nil {
@@ -23,6 +36,12 @@ func requireMediaAccount(tx *gorm.DB, user string) error {
 	return nil
 }
 
+// mediaDevice находит подтверждённое устройство пользователя для работы с медиа.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор устройства.
 func mediaDevice(tx *gorm.DB, user, id string) (media.Device, error) {
 	var d media.Device
 	if !media.ValidID(id) {
@@ -41,11 +60,20 @@ func mediaDevice(tx *gorm.DB, user, id string) (media.Device, error) {
 	return d, nil
 }
 
+// encryptedRoom определяет, требуется ли шифрование для комнаты или личного звонка.
+//
+// @Parameters:
+//   - room: сохранённое состояние комнаты.
 func encryptedRoom(room conferences.Conference) bool {
 	return room.MediaE2EE || room.Kind == "direct_call"
 }
 
-// Serialize mode selection, peer admission and recorder start on the room row.
+// lockMediaPolicy блокирует строку комнаты на время выбора режима шифрования, допуска участников
+// или начала записи.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - room: сохранённое состояние комнаты.
 func lockMediaPolicy(tx *gorm.DB, room conferences.Conference) error {
 	if room.MediaPolicyLocked {
 		return nil
@@ -53,6 +81,13 @@ func lockMediaPolicy(tx *gorm.DB, room conferences.Conference) error {
 	return tx.Exec("UPDATE conferences SET media_policy_locked=true WHERE id=?", room.ID).Error
 }
 
+// SetMediaEncryption меняет режим сквозного шифрования медиапотоков конференции.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор конференции.
+//   - enabled: требуется ли сквозное шифрование медиапотоков.
 func (r *ConferenceRepository) SetMediaEncryption(ctx context.Context, user, id string, enabled bool) error {
 	if !media.ValidID(id) {
 		return apperrors.ErrInvalidInput
@@ -86,6 +121,12 @@ const activeMediaPeersSQL = ` FROM media_e2ee_peers e
             WHERE pref.conference_id=e.conference_id AND pref.user_id=e.user_id AND pref.left_at IS NOT NULL)
         AND ` + mediaAccountSQL
 
+// LockMediaEncryption проверяет участника и фиксирует режим шифрования комнаты при подключении к
+// медиасерверу.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - b: связь медиаподключения с участником и конференцией.
 func (r *ConferenceRepository) LockMediaEncryption(ctx context.Context, b media.Binding) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		room, err := findMediaRoom(tx, b.ConferenceID, true)

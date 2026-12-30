@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package config
 
 import (
@@ -9,8 +17,11 @@ import (
 	"testing"
 )
 
-// TestAvatarProxyPolicy prevents a smaller proxy limit or CSP from silently
-// breaking authenticated avatar uploads/previews. It reads templates, not .env.
+// TestAvatarProxyPolicy проверяет в шаблонах прокси лимит загрузки аватаров и политику CSP для
+// предпросмотра без чтения .env.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAvatarProxyPolicy(t *testing.T) {
 	_, source, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(source), "../..")

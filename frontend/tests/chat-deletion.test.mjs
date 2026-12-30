@@ -127,6 +127,12 @@ for (const namespace of ["conferences", "conversations"]) {
     configureAuth("synthetic-token");
     const controller = new AbortController();
     let finish;
+    /**
+     * Сверяет маршрут удаления сообщения, метод DELETE и передачу сигнала отмены.
+     *
+     * @param url — адрес перехваченного запроса.
+     * @param options — параметры запроса fetch.
+     */
     globalThis.fetch = (url, options) => {
       assert.equal(url, `/api/v1/${namespace}/scope/messages/message`);
       assert.equal(options.method, "DELETE");

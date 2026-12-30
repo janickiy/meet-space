@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -20,10 +28,21 @@ type MediaRecordingRepository struct {
 	settings settings.Reader
 }
 
+// NewMediaRecordingRepository создаёт репозиторий записей с зашифрованными частями в объектном
+// хранилище.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - storage: хранилище зашифрованных частей записи.
 func NewMediaRecordingRepository(db *gorm.DB, storage media.EncryptedStorage) *MediaRecordingRepository {
 	return &MediaRecordingRepository{db: db, storage: storage}
 }
 
+// WithSettings подключает источник действующих правил хранения записей до начала обработки
+// запросов.
+//
+// @Parameters:
+//   - reader: источник политики хранения записей.
 func (r *MediaRecordingRepository) WithSettings(reader settings.Reader) *MediaRecordingRepository {
 	r.settings = reader
 	return r
@@ -40,6 +59,12 @@ const recordingAccessSQL = ` FROM media_e2ee_recordings r
         AND NOT EXISTS (SELECT 1 FROM conference_chat_preferences pref
             WHERE pref.conference_id=r.conference_id AND pref.user_id=p.user_id AND pref.left_at IS NOT NULL)`
 
+// List возвращает доступные пользователю зашифрованные записи конференции.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
 func (r *MediaRecordingRepository) List(ctx context.Context, user, room string) ([]media.EncryptedRecording, error) {
 	out := []media.EncryptedRecording{}
 	if room != "" && !media.ValidID(room) {
@@ -72,6 +97,13 @@ type recordingRow struct {
 	Stale    bool
 }
 
+// lockedRecording блокирует запись на время проверки доступа и изменения её частей.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - id: идентификатор записи конференции.
 func lockedRecording(tx *gorm.DB, user, room, id string) (recordingRow, error) {
 	var row recordingRow
 	if !media.ValidID(id) || !media.ValidID(room) {
@@ -94,6 +126,13 @@ func lockedRecording(tx *gorm.DB, user, room, id string) (recordingRow, error) {
 	return row, nil
 }
 
+// Start открывает зашифрованную запись конференции для загрузки частей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - h: подписанный заголовок записи.
 func (r *MediaRecordingRepository) Start(ctx context.Context, user, room string, h media.RecordingHeader) (media.EncryptedRecording, error) {
 	var result media.EncryptedRecording
 	if !media.ValidID(room) || !media.ValidID(h.ID) {
@@ -152,6 +191,13 @@ func (r *MediaRecordingRepository) Start(ctx context.Context, user, room string,
 	return result, err
 }
 
+// Finish завершает зашифрованную запись по подписанному описанию её частей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - h: подписанный заголовок записи.
 func (r *MediaRecordingRepository) Finish(ctx context.Context, user, room string, h media.RecordingHeader) (media.EncryptedRecording, error) {
 	var result media.EncryptedRecording
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -190,11 +236,30 @@ func (r *MediaRecordingRepository) Finish(ctx context.Context, user, room string
 	return result, err
 }
 
+// partPrefix строит префикс объектов одной зашифрованной записи.
+//
+// @Parameters:
+//   - objectID: идентификатор набора объектов зашифрованной записи.
 func partPrefix(objectID string) string { return "e2ee-recordings/" + objectID + "/" }
+
+// partKey формирует ключ объекта для части зашифрованной записи.
+//
+// @Parameters:
+//   - objectID: идентификатор набора объектов зашифрованной записи.
+//   - part: порядковый номер части записи, начиная с нуля.
 func partKey(objectID string, part int) string {
 	return fmt.Sprintf("%s%05d.bin", partPrefix(objectID), part)
 }
 
+// PutPart сохраняет зашифрованную часть записи по порядковому номеру.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - id: идентификатор записи конференции.
+//   - part: порядковый номер части записи, начиная с нуля.
+//   - data: зашифрованные байты части записи.
 func (r *MediaRecordingRepository) PutPart(ctx context.Context, user, room, id string, part int, data []byte) error {
 	if part < 0 || part >= media.MaxRecordingParts || len(data) < 16 || len(data) > media.MaxRecordingPartSize {
 		return apperrors.ErrInvalidInput
@@ -241,6 +306,14 @@ func (r *MediaRecordingRepository) PutPart(ctx context.Context, user, room, id s
 	})
 }
 
+// GetPart читает доступную пользователю часть зашифрованной записи.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - id: идентификатор записи конференции.
+//   - part: порядковый номер части записи, начиная с нуля.
 func (r *MediaRecordingRepository) GetPart(ctx context.Context, user, room, id string, part int) ([]byte, error) {
 	if !media.ValidID(id) || !media.ValidID(room) || part < 0 || part >= media.MaxRecordingParts {
 		return nil, apperrors.ErrInvalidInput
@@ -276,6 +349,13 @@ func (r *MediaRecordingRepository) GetPart(ctx context.Context, user, room, id s
 	return data, nil
 }
 
+// Delete удаляет зашифрованную запись после проверки прав.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - room: идентификатор конференции или комнаты звонка.
+//   - id: идентификатор записи конференции.
 func (r *MediaRecordingRepository) Delete(ctx context.Context, user, room, id string) error {
 	var objectID string
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -295,6 +375,12 @@ func (r *MediaRecordingRepository) Delete(ctx context.Context, user, room, id st
 	return r.remove(ctx, id, objectID)
 }
 
+// remove удаляет файлы записи вне транзакции и завершает удаление метаданных.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор записи конференции.
+//   - objectID: идентификатор набора объектов зашифрованной записи.
 func (r *MediaRecordingRepository) remove(ctx context.Context, id, objectID string) error {
 	// S3 may need many requests. Release the database connection while it
 	// removes the prefix, and permit retry without exposing half-deleted parts.
@@ -304,9 +390,11 @@ func (r *MediaRecordingRepository) remove(ctx context.Context, id, objectID stri
 	return r.db.WithContext(ctx).Exec("DELETE FROM media_e2ee_recordings WHERE id=? AND object_id=? AND status='deleting'", id, objectID).Error
 }
 
-// Expire removes encrypted recordings under the same retention policy as
-// conventional recordings. Rows in "deleting" are retryable claims. A worker
-// crash cannot restore read access to an object already partially removed.
+// Expire удаляет просроченные зашифрованные записи по общей политике хранения. Повторная обработка
+// состояния deleting после сбоя не восстанавливает доступ к частично удалённым файлам.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *MediaRecordingRepository) Expire(ctx context.Context) error {
 	// Local-only indicators have no corresponding storage objects.
 	if err := r.db.WithContext(ctx).Exec(`DELETE FROM media_e2ee_recordings

@@ -35,12 +35,22 @@ export function useConferencePageData(id: string) {
   const recordingAccess = Boolean(user && !user.guestConferenceId);
   const recordingStatus = useQuery({
     queryKey: ["recordings", id],
+    /**
+     * Загружает записи текущей конференции.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.recordings(id, signal),
     enabled: activeMeeting,
     refetchInterval: activeMeeting ? 3000 : false,
   });
   const history = useQuery({
     queryKey: ["history", user?.id, id],
+    /**
+     * Запрашивает историю конференции.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.history(id, signal),
     enabled: admitted && closed,
   });

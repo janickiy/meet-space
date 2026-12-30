@@ -17,6 +17,7 @@ import (
 	"github.com/pion/rtp"
 )
 
+// packetRecordingFixture создаёт комнату и дорожку для проверки передачи RTP-пакетов записи.
 func packetRecordingFixture() (*Manager, *publishedTrack, *egress, *rtp.Packet) {
 	m := &Manager{}
 	r := &room{egresses: map[string]*egress{}}
@@ -28,6 +29,10 @@ func packetRecordingFixture() (*Manager, *publishedTrack, *egress, *rtp.Packet) 
 	return m, t, e, packet
 }
 
+// TestRecordPacketConcurrentClose проверяет одновременную передачу пакета и закрытие потока записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordPacketConcurrentClose(t *testing.T) {
 	for range 100 {
 		m, track, e, packet := packetRecordingFixture()
@@ -52,6 +57,11 @@ func TestRecordPacketConcurrentClose(t *testing.T) {
 	}
 }
 
+// TestRecordPacketPreservesMediaAndOwnership проверяет сохранность содержимого и
+// независимость буфера при записи пакетов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordPacketPreservesMediaAndOwnership(t *testing.T) {
 	m, track, e, packet := packetRecordingFixture()
 	want, err := packet.Marshal()
@@ -71,8 +81,11 @@ func TestRecordPacketPreservesMediaAndOwnership(t *testing.T) {
 	}
 }
 
-// BenchmarkRecordPacket измеряет реальный путь записи RTP (1 200 байт),
-// включая сериализацию, постановку в очередь и чтение ограниченной очереди.
+// BenchmarkRecordPacket измеряет сериализацию, постановку в ограниченную очередь и чтение
+// RTP-пакета размером 1200 байт.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkRecordPacket(b *testing.B) {
 	for _, active := range []bool{false, true} {
 		name := "inactive"

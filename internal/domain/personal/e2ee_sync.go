@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package personal
 
 import (
@@ -22,6 +30,7 @@ const (
 	MaxSyncChunkTotal             = 40 << 20
 )
 
+// RecordLimit возвращает предельное число записей синхронизации данного вида.
 func (k SyncKind) RecordLimit() int64 {
 	switch k {
 	case SyncPair:
@@ -37,6 +46,10 @@ func (k SyncKind) RecordLimit() int64 {
 	}
 }
 
+// ValidID проверяет вид синхронизации и формат идентификатора её записи.
+//
+// @Parameters:
+//   - id: идентификатор записи синхронизации.
 func (k SyncKind) ValidID(id string) bool {
 	return k.RecordLimit() > 0 && validEncryptionID(id)
 }
@@ -61,7 +74,11 @@ type SyncWrite struct {
 	Data string `json:"data"`
 }
 
-// Require a canonical padded base64 transcript. Strict still accepts newlines.
+// Decode декодирует данные синхронизации в каноническом формате Base64, отклоняя в том числе
+// переводы строк.
+//
+// @Parameters:
+//   - kind: вид записи синхронизации.
 func (w SyncWrite) Decode(kind SyncKind) ([]byte, error) {
 	limit := 8 << 10
 	if kind == SyncBackup || kind == SyncChunk || kind == SyncTransfer {
@@ -77,6 +94,11 @@ func (w SyncWrite) Decode(kind SyncKind) ([]byte, error) {
 	return data, nil
 }
 
+// Validate проверяет вид, идентификаторы, ревизию и длину подписи запроса синхронизации.
+//
+// @Parameters:
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
 func (p SyncProof) Validate(kind SyncKind, id string) error {
 	if !kind.ValidID(id) || !validEncryptionID(p.DeviceID) || p.Revision < 1 || p.Revision > 1<<53-1 ||
 		len(p.Signature) != ed25519.SignatureSize {
@@ -85,8 +107,16 @@ func (p SyncProof) Validate(kind SyncKind, id string) error {
 	return nil
 }
 
-// An empty final field authorizes deletion of exactly this revision. A device
-// alone may answer a QR request, but cannot modify recovery or backup data.
+// Verify проверяет подпись записи или удаления заданной ревизии при пустом поле данных. Ключа
+// устройства достаточно для ответа на QR-запрос, но для копий и восстановления нужен корневой ключ.
+//
+// @Parameters:
+//   - userID: идентификатор владельца устройств шифрования.
+//   - kind: вид записи синхронизации.
+//   - id: идентификатор записи синхронизации.
+//   - data: содержимое записи в Base64 или пустая строка при удалении.
+//   - rootKey: открытый корневой ключ аккаунта.
+//   - deviceKey: открытый ключ доверенного устройства.
 func (p SyncProof) Verify(userID string, kind SyncKind, id, data string, rootKey, deviceKey []byte) error {
 	key := rootKey
 	if kind == SyncPair || kind == SyncTransfer {

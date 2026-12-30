@@ -699,8 +699,11 @@ func (m *Manager) Unpublish(ctx context.Context, id, trackID string) error {
 	return nil
 }
 
-// bundledICEUfrag выбирает параметры единого ICE-транспорта, как Pion:
-// сначала уровень сеанса, затем BUNDLE-tag или первую медиасекцию.
+// bundledICEUfrag выбирает параметры единого ICE-транспорта, как Pion: сначала уровень сеанса,
+// затем BUNDLE-tag или первую медиасекцию.
+//
+// @Parameters:
+//   - description: описание сеанса SDP с транспортными параметрами ICE.
 func bundledICEUfrag(description *sdp.SessionDescription) string {
 	if ufrag, _ := description.Attribute("ice-ufrag"); ufrag != "" {
 		return ufrag

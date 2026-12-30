@@ -18,6 +18,31 @@ import (
 	"gorm.io/gorm"
 )
 
+// TypingPeer определяет получателя события набора текста без чтения истории, смены отметок или
+// восстановления скрытого чата.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор отправителя события набора текста.
+//   - conversationID: идентификатор переписки.
+func (r *PersonalRepository) TypingPeer(ctx context.Context, actor, conversationID string) (string, error) {
+	var peer struct{ ID string }
+	err := r.db.WithContext(ctx).Raw(`SELECT recipient.id
+		FROM conversations c
+		JOIN users sender ON sender.id=? AND sender.id IN (c.user_low_id, c.user_high_id)
+		JOIN users recipient ON recipient.id=CASE WHEN sender.id=c.user_low_id THEN c.user_high_id ELSE c.user_low_id END
+		JOIN conversation_members s ON s.conversation_id=c.id AND s.user_id=sender.id
+		JOIN conversation_members r ON r.conversation_id=c.id AND r.user_id=recipient.id
+		WHERE c.id=? AND c.type='direct' AND c.deleted_at IS NULL
+			AND s.left_at IS NULL AND s.hidden_at IS NULL AND r.left_at IS NULL AND r.hidden_at IS NULL
+			AND sender.guest_conference_id IS NULL AND sender.deleted_at IS NULL AND NOT sender.is_blocked AND NOT sender.ldap_disabled
+			AND recipient.guest_conference_id IS NULL AND recipient.deleted_at IS NULL AND NOT recipient.is_blocked AND NOT recipient.ldap_disabled
+			AND NOT EXISTS (SELECT 1 FROM safety_user_blocks b
+				WHERE (b.blocker_user_id=sender.id AND b.blocked_user_id=recipient.id)
+					OR (b.blocker_user_id=recipient.id AND b.blocked_user_id=sender.id))`, actor, conversationID).Scan(&peer).Error
+	return peer.ID, err
+}
+
 // WithConversationDelivery подключает доставку сообщений к компоненту до того, как будут
 // обработаны его операции.
 //

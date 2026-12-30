@@ -36,12 +36,18 @@ if [[ -n "$IMAGE_PLATFORM" ]]; then
   platform_options=(--platform "$IMAGE_PLATFORM")
 fi
 
+# matches_package_platform проверяет совпадение ОС и архитектуры образа из стандартного ввода с
+#   платформой пакета.
 matches_package_platform() {
   jq -e --arg platform "$IMAGE_PLATFORM" 'length == 1 and (.[0].Os + "/" + .[0].Architecture == $platform)' >/dev/null
 }
 
-# Docker 28.0 can export a selected platform but cannot inspect one explicitly.
-# Use its default inspection when it already identifies the requested platform.
+# inspect_package_image получает описание образа для платформы пакета.
+# Сначала проверяет образ по умолчанию, поскольку Docker 28.0 позволяет выбрать платформу
+# при экспорте, но не поддерживает этот параметр в команде inspect.
+#
+# @args
+#   - $1: имя или идентификатор упаковываемого образа.
 inspect_package_image() {
   local ref="$1" inspected
   if [[ -z "$IMAGE_PLATFORM" ]]; then

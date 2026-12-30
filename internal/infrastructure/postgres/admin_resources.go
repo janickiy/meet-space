@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -12,6 +20,11 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// Conferences возвращает страницу конференций для административной панели.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: условия отбора, сортировки и пагинации.
 func (r *AdminRepository) Conferences(ctx context.Context, q admin.Query) (admin.Page[admin.Conference], error) {
 	q = q.Normalized()
 	out := admin.NewPage[admin.Conference](q)
@@ -43,6 +56,11 @@ func (r *AdminRepository) Conferences(ctx context.Context, q admin.Query) (admin
 	return out, err
 }
 
+// Recordings возвращает страницу записей для административной панели.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: условия отбора, сортировки и пагинации.
 func (r *AdminRepository) Recordings(ctx context.Context, q admin.Query) (admin.Page[admin.Recording], error) {
 	q = q.Normalized()
 	out := admin.NewPage[admin.Recording](q)
@@ -67,6 +85,10 @@ func (r *AdminRepository) Recordings(ctx context.Context, q admin.Query) (admin.
 	return out, err
 }
 
+// ChatSummary собирает сводные показатели чатов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *AdminRepository) ChatSummary(ctx context.Context) (admin.Chats, error) {
 	var out admin.Chats
 	err := r.db.WithContext(ctx).Raw(`SELECT
@@ -79,8 +101,11 @@ func (r *AdminRepository) ChatSummary(ctx context.Context) (admin.Chats, error) 
 	return out, err
 }
 
-// FileSummary reads persisted object metadata only; it never lists a bucket or
-// walks the filesystem. Capacity and bytes of objects with unknown sizes are null.
+// FileSummary считает объекты по метаданным БД без обхода хранилища. Неизвестные размеры и ёмкость
+// остаются пустыми.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *AdminRepository) FileSummary(ctx context.Context) (admin.Files, error) {
 	out := admin.Files{Categories: []admin.FileCategory{}, Scope: "Учитываются файлы с метаданными в базе; временные объекты и исторические версии хранилища не включены."}
 	err := r.db.WithContext(ctx).Raw(`SELECT name,count(*) AS count,
@@ -113,6 +138,10 @@ func (r *AdminRepository) FileSummary(ctx context.Context) (admin.Files, error) 
 	return out, nil
 }
 
+// Dashboard собирает основные показатели и динамику активности для панели администратора.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *AdminRepository) Dashboard(ctx context.Context) (admin.Dashboard, error) {
 	out := admin.Dashboard{Activity: []admin.ActivityPoint{}, Services: []admin.ServiceHealth{}, CheckedAt: time.Now().UTC()}
 	if err := r.db.WithContext(ctx).Raw(`SELECT count(*) AS total,
@@ -154,9 +183,14 @@ func (r *AdminRepository) Dashboard(ctx context.Context) (admin.Dashboard, error
 	return out, err
 }
 
-// DeleteAdminRecording shares the existing object cleanup/tombstone operation.
-// Row locking excludes the worker and retention process, and the audit entry is
-// committed with the tombstone. Storage deletion is idempotent on retry.
+// DeleteAdminRecording удаляет файлы записи под блокировкой строки и фиксирует пометку удаления
+// вместе с аудитом. Удаление объектов допускает повтор.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор записи конференции.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
+//   - remove: функция удаления файлов записи из хранилища.
 func (r *AdminRepository) DeleteAdminRecording(ctx context.Context, id string, audit admin.AuditInput, remove func(context.Context, records.Record) error) (records.Record, error) {
 	var record records.Record
 	parsed, err := uuid.Parse(id)

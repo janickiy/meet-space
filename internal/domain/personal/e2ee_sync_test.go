@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package personal
 
 import (
@@ -11,6 +19,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestEncryptionSyncValidation проверяет идентификаторы, версии и
+// подтверждения запросов синхронизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptionSyncValidation(t *testing.T) {
 	id := uuid.NewString()
 	proof := SyncProof{DeviceID: uuid.NewString(), Revision: 1, Signature: make([]byte, ed25519.SignatureSize)}

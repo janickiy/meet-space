@@ -9,6 +9,14 @@ import {
   smtpConfigured,
 } from "../src/settings.ts";
 
+/**
+ * Подготавливает редактируемый параметр группы ограничений для теста.
+ *
+ * @param key — ключ настройки.
+ * @param type — тип значения.
+ * @param value — исходное значение.
+ * @param extra — свойства, заменяющие стандартные.
+ */
 const setting = (key, type, value, extra = {}) => ({
   key,
   label: key,

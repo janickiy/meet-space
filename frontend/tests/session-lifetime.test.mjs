@@ -21,10 +21,27 @@ const user = {
 beforeEach(() => {
   const values = new Map();
   globalThis.sessionStorage = {
+    /**
+     * Читает данные сеанса из тестового хранилища.
+     *
+     * @param key — ключ записи.
+     */
     getItem: (key) => values.get(key) ?? null,
+    /**
+     * Сохраняет данные сеанса в памяти теста.
+     *
+     * @param key — ключ записи.
+     * @param value — строковое значение.
+     */
     setItem: (key, value) => values.set(key, value),
+    /**
+     * Удаляет запись из хранилища сеанса.
+     *
+     * @param key — ключ удаляемой записи.
+     */
     removeItem: (key) => values.delete(key),
   };
+  /** Возвращает показание тестовых часов. */
   Date.now = () => now;
 });
 

@@ -213,6 +213,11 @@ export const documentationSeo: Record<
   },
 };
 
+/**
+ * Распознаёт известный публичный маршрут.
+ *
+ * @param pathname — Путь текущей страницы.
+ */
 export function publicPath(pathname: string): PublicPath | null {
   const normalized = pathname.replace(/\/+$/, "") || "/";
   return PUBLIC_PATHS.find((path) => path === normalized) || null;
@@ -228,6 +233,12 @@ export interface PageMetadata {
   structuredData: Record<string, unknown> | null;
 }
 
+/**
+ * Подбирает метаданные страницы с учётом авторизации.
+ *
+ * @param pathname — Путь текущей страницы.
+ * @param authenticated — Требуется ли авторизация при скачивании.
+ */
 export function pageMetadata(
   pathname: string,
   authenticated = false,
@@ -311,6 +322,11 @@ export function pageMetadata(
   };
 }
 
+/**
+ * Формирует данные для предпросмотра ссылки.
+ *
+ * @param metadata — Описание публичной страницы.
+ */
 export function socialMetadata(metadata: PageMetadata) {
   if (!metadata.canonical) return [];
   return [

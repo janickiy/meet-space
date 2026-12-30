@@ -37,12 +37,7 @@ func RegisterFolderRoutes(router gin.IRouter, h *foldersapp.Handler, auth gin.Ha
 	} {
 		rules = append(rules, httpmiddleware.Rule{Method: route.Method, Path: APIV1Prefix + route.Path, Scope: route.Scope, Limit: route.Limit, Window: time.Minute, Key: httpmiddleware.UserID})
 	}
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	g := router.Group(APIV1Prefix, private, auth, h.AccountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	g := router.Group(APIV1Prefix, privateResponse, auth, h.AccountOnly, httpmiddleware.RateLimit(limiter, httpmiddleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
 	g.GET("/folders", h.List)
 	g.POST("/folders", h.Create)
 	g.PUT("/folders/order", h.Order)

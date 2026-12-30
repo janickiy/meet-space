@@ -17,6 +17,7 @@ const supportReportEmail = `${privacyEmail}?subject=${encodeURIComponent(
   "MeetSpace — жалоба на нарушение правил",
 )}`;
 
+/** Выводит политику конфиденциальности. */
 function PrivacyPolicy() {
   return (
     <>
@@ -124,6 +125,7 @@ function PrivacyPolicy() {
   );
 }
 
+/** Показывает порядок удаления аккаунта. */
 function AccountDeletion() {
   return (
     <>
@@ -189,6 +191,7 @@ function AccountDeletion() {
   );
 }
 
+/** Выводит условия использования сервиса. */
 function TermsOfUse() {
   return (
     <>
@@ -252,6 +255,11 @@ function TermsOfUse() {
   );
 }
 
+/**
+ * Выбирает правовой документ для открытого адреса.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ */
 export function LegalPage({ path }: { path: LegalPath }) {
   const { title, description } = legalPageCopy[path];
   return (

@@ -7,14 +7,22 @@ REPOSITORY_URL='https://github.com/janickiy/meet-space.git'
 DEFAULT_REF='main'
 DEFAULT_RELEASE='latest'
 
-# fail prints an actionable error without exposing credentials or configuration.
+# fail завершает установку с сообщением об ошибке без вывода конфигурации и учётных данных.
+#
+# @args
+#   - $*: текст ошибки для пользователя.
 fail() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
 
-# ask reads the supplied prompt from the controlling terminal, not a download pipe.
+# ask выводит приглашение в управляющий терминал и сохраняет ответ в REPLY.
+#
+# @args
+#   - $1: текст приглашения.
 ask() { printf '%s ' "$1" >/dev/tty; IFS= read -r REPLY </dev/tty || fail 'Ввод прерван.'; }
 
-# source_git isolates Git from user configuration, hooks, credentials and URL rewrites.
-# Arguments are passed directly to Git; the repository URL is fixed above.
+# source_git запускает Git по HTTPS без пользовательских настроек, хуков и подстановок URL.
+#
+# @args
+#   - $@: подкоманда и параметры Git с адресом репозитория из установщика.
 source_git() {
   env -i PATH="$PATH" HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
     GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
@@ -22,8 +30,15 @@ source_git() {
     -c protocol.allow=never -c protocol.https.allow=always "$@"
 }
 
-# main selects prebuilt images by default or resumes with the current verified wizard.
-# Arguments: --resume PATH, or --mode images|source, --release latest|TAG, --ref REF, and --build-mode MODE.
+# main запускает установку из образов или исходников либо продолжает прерванную установку.
+#
+# @args
+#   - --resume PATH: абсолютный путь к каталогу незавершённой установки.
+#   - --mode images|source: установка из готовых образов (по умолчанию) или сборка из исходников.
+#   - --release latest|TAG: последний совместимый релиз или выбранный тег готовых образов.
+#   - --ref REF: ветка или тег репозитория с установщиком.
+#   - --build-mode MODE: режим использования ресурсов при сборке из исходников.
+#   - --help, -h: показать справку и завершить работу.
 main() (
   local ref="$DEFAULT_REF" release="$DEFAULT_RELEASE" mode=images explicit_mode=false
   local source_option=false build_mode=auto scratch= architecture= commit= dependency missing=false

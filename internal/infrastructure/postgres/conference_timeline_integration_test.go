@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -14,7 +22,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
-// TestAuditTimelineSorting checks real PostgreSQL pagination, ties, date filters and access.
+// TestAuditTimelineSorting проверяет сортировку, равные значения, фильтр дат и права при выдаче
+// страниц конференций из PostgreSQL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTimelineSorting(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -113,6 +125,10 @@ func TestAuditTimelineSorting(t *testing.T) {
 	}
 }
 
+// TestAuditTimelineOffset проверяет выдачу конференций со смещением и подсчёт доступных элементов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTimelineOffset(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

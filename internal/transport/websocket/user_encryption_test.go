@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package websocket
 
 import (
@@ -11,6 +19,11 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/realtime"
 )
 
+// TestEncryptedConversationDeliveryRequiresMessageAccess проверяет контроль доступа к сообщению и
+// состав данных при доставке событий зашифрованной переписки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptedConversationDeliveryRequiresMessageAccess(t *testing.T) {
 	user, reply, device, session := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	message := chat.Message{
@@ -26,6 +39,11 @@ func TestEncryptedConversationDeliveryRequiresMessageAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	var delivered []byte
+
+	// write сохраняет отправленное клиенту событие для проверки доставки зашифрованного сообщения.
+	//
+	// @Parameters:
+	//   - raw: Сериализованное событие WebSocket.
 	write := func(raw []byte) error { delivered = raw; return nil }
 	h := &UserHandler{}
 	guard := &reactionDeliveryGuard{}

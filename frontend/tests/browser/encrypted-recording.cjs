@@ -51,6 +51,7 @@ test(
       const { beginRecording, openRecording } =
         await import("/src/e2ee/encryptedRecordings.ts");
       const { recordingMixer } = await import("/src/e2ee/recordingMixer.ts");
+      /** Создаёт локальные ключи и данные участника для теста зашифрованной записи. */
       const local = async () => {
         const root = await newRecoveryKey(),
           key = await newRecoveryKey();
@@ -83,6 +84,12 @@ test(
         frames = [];
       const controller = new AbortController();
       let retry;
+      /**
+       * Подменяет передачу метаданных и фрагментов зашифрованной записи.
+       *
+       * @param url — адрес запроса записи.
+       * @param options — HTTP-метод и тело запроса.
+       */
       window.fetch = async (url, { method, body }) => {
         if (
           !url.startsWith(
@@ -156,6 +163,11 @@ test(
       );
       const data = [];
       await new Promise((resolve, reject) => {
+        /**
+         * Сохраняет очередной фрагмент записи для последующей проверки.
+         *
+         * @param event — событие MediaRecorder с данными.
+         */
         mixer.recorder.ondataavailable = (event) => data.push(event.data);
         mixer.recorder.onstop = resolve;
         mixer.start(reject);
@@ -170,8 +182,19 @@ test(
       await upload.append(raw.slice(0, 200));
       await upload.append(raw.slice(200));
       const record = await upload.finish();
+      /**
+       * Открывает зашифрованную запись от имени выбранного участника.
+       *
+       * @param device — локальное устройство участника.
+       * @param meta — метаданные открываемой записи.
+       */
       const play = (device, meta = record) =>
         openRecording(device.userId, meta, controller.signal, () => {});
+      /**
+       * Проверяет, завершается ли переданная операция исключением.
+       *
+       * @param fn — асинхронная операция, ожидаемая с ошибкой.
+       */
       const fails = async (fn) => {
         try {
           await fn();
@@ -180,6 +203,11 @@ test(
           return true;
         }
       };
+      /**
+       * Вычисляет SHA-256 содержимого Blob для сравнения записей.
+       *
+       * @param b — проверяемый фрагмент записи.
+       */
       const hash = async (b) =>
         String(
           new Uint8Array(
@@ -218,6 +246,13 @@ test(
       let notices = 0;
       item = undefined;
       frames = [];
+      /**
+       * Проверяет, что при локальной записи сервер получает только разрешённые
+       * уведомления.
+       *
+       * @param url — адрес запроса.
+       * @param options — метод и тело отправленного запроса.
+       */
       window.fetch = async (url, options) => {
         const h = JSON.parse(options.body);
         if (

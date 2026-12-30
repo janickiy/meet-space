@@ -19,6 +19,11 @@ import (
 	pion "github.com/pion/webrtc/v4"
 )
 
+// TestRecordingRequestsKeyframeWhenVideoAppears проверяет запрос ключевого кадра при
+// появлении видео во время записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingRequestsKeyframeWhenVideoAppears(t *testing.T) {
 	_, track, e, _ := packetRecordingFixture()
 	delete(e.tracks, track.metadata.ID)
@@ -42,6 +47,11 @@ func TestRecordingRequestsKeyframeWhenVideoAppears(t *testing.T) {
 	}
 }
 
+// TestTerminatedRecordingStopsAllocatingRTP проверяет прекращение выделения памяти под
+// RTP-пакеты после остановки записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTerminatedRecordingStopsAllocatingRTP(t *testing.T) {
 	m, track, e, packet := packetRecordingFixture()
 	m.recordPacket(track, packet)
@@ -54,6 +64,10 @@ func TestTerminatedRecordingStopsAllocatingRTP(t *testing.T) {
 	}
 }
 
+// deliveryFixture подготавливает дорожку и очереди получателей для проверки доставки пакетов.
+//
+// @Parameters:
+//   - n: Число подписчиков на дорожку.
 func deliveryFixture(n int) (*Manager, *publishedTrack, []*subscription, *rtp.Packet) {
 	m, track, recording, packet := packetRecordingFixture()
 	delete(recording.room.egresses, recording.id)
@@ -72,6 +86,11 @@ func deliveryFixture(n int) (*Manager, *publishedTrack, []*subscription, *rtp.Pa
 	return m, track, subs, packet
 }
 
+// TestPacketDeliveryIsolatesSlowSubscriber проверяет доставку пакетов остальным подписчикам при
+// отставании одного получателя.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPacketDeliveryIsolatesSlowSubscriber(t *testing.T) {
 	m, track, subs, packet := deliveryFixture(3)
 	subs[0].queue <- packet
@@ -82,7 +101,11 @@ func TestPacketDeliveryIsolatesSlowSubscriber(t *testing.T) {
 	}
 }
 
-// Исходный пакет уже декодирован. Измеряем рассылку и извлечение из очередей получателей.
+// BenchmarkRTPFanout измеряет рассылку уже декодированного RTP-пакета и его
+// чтение из очередей получателей.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkRTPFanout(b *testing.B) {
 	for _, n := range []int{1, 8, 32} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -99,6 +122,11 @@ func BenchmarkRTPFanout(b *testing.B) {
 	}
 }
 
+// BenchmarkOverflowedRecording измеряет затраты на обработку пакетов после
+// переполнения очереди записи.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkOverflowedRecording(b *testing.B) {
 	m, track, e, packet := packetRecordingFixture()
 	m.recordPacket(track, packet)
@@ -113,7 +141,11 @@ func BenchmarkOverflowedRecording(b *testing.B) {
 	}
 }
 
-// Несколько одновременно публикуемых источников используют одну очередь записи.
+// BenchmarkRecordingConcurrentSources измеряет одновременную отправку пакетов нескольких
+// источников в одну очередь записи.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkRecordingConcurrentSources(b *testing.B) {
 	m, track, recording, packet := packetRecordingFixture()
 	recording.frames = make(chan media.EgressFrame, runtime.GOMAXPROCS(0))

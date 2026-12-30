@@ -9,6 +9,13 @@ const FolderManageModal = lazy(() =>
   })),
 );
 
+/**
+ * Выводит личные папки в боковой навигации.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param onNavigate — Переход к выбранному разделу.
+ * @param onBeginCreate — Открытие формы создания папки.
+ */
 export function FolderNavigation({
   userId,
   onNavigate,

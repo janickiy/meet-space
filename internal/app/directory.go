@@ -23,10 +23,19 @@ import (
 	"gorm.io/gorm"
 )
 
+// newDirectoryService создаёт службу LDAP с доступом к настройкам, учётным записям и очереди.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - settings: служба действующих настроек приложения.
 func newDirectoryService(db *gorm.DB, settings *settingsusecase.Service) *directoryusecase.Service {
 	return directoryusecase.New(settings, ldapinfra.NewClient(), pg.NewDirectoryRepository(db), pg.NewDirectorySyncRepository(db))
 }
 
+// DirectoryStatus возвращает состояние синхронизации с каталогом LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *adminResources) DirectoryStatus(ctx context.Context) (directory.SyncStatus, error) {
 	if r.directory == nil {
 		return directory.SyncStatus{}, apperrors.ErrUnavailable
@@ -34,6 +43,12 @@ func (r *adminResources) DirectoryStatus(ctx context.Context) (directory.SyncSta
 	return r.directory.Status(ctx)
 }
 
+// DirectoryTest запускает проверку настроек LDAP от имени администратора.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - revision: ожидаемая версия настроек каталога.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *adminResources) DirectoryTest(ctx context.Context, revision int64, audit admin.AuditInput) (directory.TestResult, error) {
 	if r.directory == nil {
 		return directory.TestResult{}, apperrors.ErrUnavailable
@@ -51,6 +66,12 @@ func (r *adminResources) DirectoryTest(ctx context.Context, revision int64, audi
 	return result, err
 }
 
+// DirectorySync ставит в очередь ручную синхронизацию с каталогом LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - revision: ожидаемая версия настроек каталога.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *adminResources) DirectorySync(ctx context.Context, revision int64, audit admin.AuditInput) error {
 	if r.directory == nil {
 		return apperrors.ErrUnavailable
@@ -58,7 +79,12 @@ func (r *adminResources) DirectorySync(ctx context.Context, revision int64, audi
 	return r.directory.Enqueue(ctx, true, audit, revision)
 }
 
-// Один таймер на процесс, а уникальное задание в БД объединяет все экземпляры воркера.
+// runDirectoryTicks запускает таймер синхронизации LDAP. Уникальное задание в БД исключает повторы
+// между процессами.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - service: служба постановки заданий синхронизации LDAP.
 func runDirectoryTicks(ctx context.Context, service *directoryusecase.Service) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()

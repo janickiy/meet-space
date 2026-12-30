@@ -50,6 +50,11 @@ export function ResetPasswordPage() {
     }
   }, [location.hash, location.pathname, navigate]);
 
+  /**
+   * Проверяет и отправляет новый пароль.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || !policy.recoveryAllowed) return;

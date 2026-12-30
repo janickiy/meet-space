@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package directory
 
 import (
@@ -14,10 +22,20 @@ type qrLookupStub struct {
 	entry domain.Entry
 }
 
+// LookupAllowed имитирует поиск разрешённой записи LDAP по адресу почты.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Настройки подключения к каталогу.
+//   - arg3: Адрес проверяемого аккаунта.
 func (s *qrLookupStub) LookupAllowed(_ context.Context, _ domain.Config, _ string) (domain.Entry, error) {
 	return s.entry, s.err
 }
 
+// TestRecheckQRAccount проверяет учёт актуального состояния аккаунта LDAP при входе по QR-коду.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecheckQRAccount(t *testing.T) {
 	for _, test := range []struct {
 		name          string

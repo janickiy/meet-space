@@ -1,11 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  LockKeyhole,
-  ShieldCheck,
-  ShieldAlert,
-} from "lucide-react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LockKeyhole, ShieldCheck, ShieldAlert } from "lucide-react";
 import { api, ApiError, chatIsProtected } from "../api";
 import type { PersonalConversation } from "../types";
 import { Button, ErrorNotice } from "../components/ui";
@@ -20,6 +15,11 @@ export type Operation = (
   action: (signal: AbortSignal) => Promise<string>,
   refresh?: boolean,
 ) => Promise<void>;
+/**
+ * Преобразует ошибку управления ключами в текст для пользователя.
+ *
+ * @param e — Перехваченное исключение.
+ */
 function reason(e: unknown) {
   if (
     e instanceof ApiError ||
@@ -31,20 +31,30 @@ function reason(e: unknown) {
   return "Не удалось выполнить операцию. Проверьте подключение и поддержку шифрования в браузере.";
 }
 
+/**
+ * Показывает защиту чата, восстановление доступа или список устройств.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Сведения о текущей переписке.
+ * @param section — Выбранный раздел настроек.
+ * @param onOpenEncryption — Открытие раздела восстановления доступа.
+ */
 export default function EncryptionPanel({
   userId,
   conversation,
   section = "encryption",
-  startPairing = false,
   onOpenEncryption,
 }: {
   userId: string;
   conversation?: PersonalConversation;
   section?: "encryption" | "devices";
-  startPairing?: boolean;
   onOpenEncryption?: () => void;
 }) {
   const client = useQueryClient();
+  const transfer = useQuery<string>({
+    queryKey: ["e2ee-transfer", userId],
+    queryFn: skipToken,
+  });
   const chatId = conversation?.id;
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,10 +74,14 @@ export default function EncryptionPanel({
     staleTime: 0,
     refetchInterval: section === "devices" ? 15_000 : false,
     retry: false,
+    /**
+     * Проверяет устройство и собирает данные выбранного раздела.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) => {
       const { list, connected } = await ensureDevice(userId, signal);
       const active = list.devices.filter((d) => !d.revokedAt);
-      const ownPrint = list.rootKey ? await fingerprint(list.rootKey) : "";
       const roster = chatId ? await directory(chatId, signal) : undefined;
       const peers =
         conversation?.type === "group"
@@ -93,7 +107,6 @@ export default function EncryptionPanel({
         connected,
         rootKey: list.rootKey,
         canManage: !!connected && !!(await authority(userId)),
-        ownPrint,
         members,
         enabled: roster?.enabled || false,
       };
@@ -123,6 +136,12 @@ export default function EncryptionPanel({
     if (client.getQueryData(["e2ee-state", userId]) !== state)
       void deviceChanged(client, userId, state);
   }, [query.data, query.error, client, userId, currentId]);
+  /**
+   * Выполняет операцию с возможностью отмены и обновления зависимых данных.
+   *
+   * @param action — Операция с поддержкой отмены и сообщением о результате.
+   * @param refresh — Обновить связанные данные по завершении.
+   */
   const run: Operation = async (action, refresh = true) => {
     if (actionRef.current) return;
     setError("");
@@ -138,8 +157,6 @@ export default function EncryptionPanel({
           [
             "e2ee-settings",
             "e2ee-recovery",
-            "e2ee-backups",
-            "e2ee-backup-status",
             "e2ee-waiting",
             "e2ee-reminder",
           ].map((key) => client.invalidateQueries({ queryKey: [key, userId] })),
@@ -173,7 +190,7 @@ export default function EncryptionPanel({
         )}
       </div>
     );
-  const { active, connected, rootKey, ownPrint, members, enabled } = query.data;
+  const { active, connected, rootKey, members, enabled } = query.data;
   const missing = members.filter((m) => !m.devices);
   const auth =
     canManage &&
@@ -183,6 +200,7 @@ export default function EncryptionPanel({
       : undefined;
   const feedback = (
     <>
+      {transfer.data && <p role="status">{transfer.data}</p>}
       {busy && <p role="status">Выполняем операцию…</p>}
       {notice && (
         <p className="security-notice" role="status">
@@ -197,13 +215,12 @@ export default function EncryptionPanel({
       <div className="encryption-panel devices-panel">
         <DevicesPanel
           userId={userId}
+          rootKey={rootKey}
           active={active}
           currentId={currentId}
           auth={auth}
           busy={busy || (!!canManage && !auth)}
           run={run}
-          refreshing={query.isFetching}
-          onRefresh={() => void query.refetch()}
           onOpenEncryption={onOpenEncryption}
         />
         {feedback}
@@ -238,17 +255,6 @@ export default function EncryptionPanel({
                   ? "Сообщения и файлы, отправленные после включения защиты, доступны только участникам чата."
                   : "После включения защиты старые сообщения и файлы сохранят прежний формат."}
           </p>
-          {!chatId && !!ownPrint && (
-            <details className="security-fingerprint">
-              <summary>
-                Отпечаток ключа <ChevronDown size={15} aria-hidden="true" />
-              </summary>
-              <p>
-                Сверьте этот отпечаток с собеседником по другому каналу связи.
-              </p>
-              <code>{ownPrint}</code>
-            </details>
-          )}
         </div>
       </div>
       {enabled && !!missing.length && connected && (
@@ -337,7 +343,7 @@ export default function EncryptionPanel({
           connected={!!connected}
           rootKey={rootKey}
           active={active}
-          startPairing={startPairing}
+          inChat={!!chatId}
           auth={auth}
           run={run}
           busy={busy}

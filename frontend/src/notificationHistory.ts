@@ -10,6 +10,13 @@ const demoTypes = [
 const demoCount = 15;
 const demoUnreadCount = 10;
 
+/**
+ * Формирует страницу демонстрационных уведомлений пользователя.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param offset — Число пропускаемых элементов.
+ * @param limit — Максимальное число элементов страницы.
+ */
 export function demoNotificationPage(
   userId: string,
   offset: number,

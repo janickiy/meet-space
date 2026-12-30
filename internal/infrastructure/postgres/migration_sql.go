@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -5,8 +13,12 @@ import (
 	"strings"
 )
 
-// Validate trusted migration scripts before sending any statement to PostgreSQL.
-// The caller pins standard_conforming_strings=on; this is not a SQL sandbox.
+// validateMigrationSQL проверяет доверенный файл миграции до выполнения при
+// standard_conforming_strings=on. Проверка не изолирует произвольный SQL.
+//
+// @Parameters:
+//   - name: имя проверяемого файла миграции.
+//   - sql: текст разбираемого SQL.
 func validateMigrationSQL(name, sql string) error {
 	var first []string
 	collect := true
@@ -96,6 +108,11 @@ func validateMigrationSQL(name, sql string) error {
 	return nil
 }
 
+// migrationStatementGuard отклоняет команды, способные нарушить границы транзакции миграции.
+//
+// @Parameters:
+//   - name: имя проверяемого файла миграции.
+//   - words: ключевые слова проверяемой SQL-команды.
 func migrationStatementGuard(name string, words []string) error {
 	if len(words) == 0 {
 		return nil
@@ -121,10 +138,19 @@ func migrationStatementGuard(name string, words []string) error {
 	return nil
 }
 
+// migrationIdentifierStart определяет допустимый начальный символ идентификатора SQL.
+//
+// @Parameters:
+//   - c: проверяемый байт SQL.
 func migrationIdentifierStart(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 128
 }
 
+// migrationDollarDelimiter распознаёт разделитель строкового литерала PostgreSQL с символами
+// доллара.
+//
+// @Parameters:
+//   - sql: текст разбираемого SQL.
 func migrationDollarDelimiter(sql string) string {
 	if len(sql) > 1 && sql[1] == '$' {
 		return "$$"
@@ -143,6 +169,13 @@ func migrationDollarDelimiter(sql string) string {
 	return ""
 }
 
+// migrationQuotedEnd находит конец строки или идентификатора SQL с учётом экранирования.
+//
+// @Parameters:
+//   - sql: текст разбираемого SQL.
+//   - start: позиция открывающей кавычки в байтах.
+//   - quote: открывающая кавычка строки или идентификатора.
+//   - escape: учитывать ли обратную косую черту как символ экранирования.
 func migrationQuotedEnd(sql string, start int, quote byte, escape bool) (int, error) {
 	for i := start + 1; i < len(sql); i++ {
 		if escape && sql[i] == '\\' {

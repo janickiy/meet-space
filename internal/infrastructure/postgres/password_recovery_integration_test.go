@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -32,6 +40,11 @@ type recoveryFixture struct {
 	tokens  *security.TokenService
 }
 
+// recoveryTestFixture подготавливает базу, настройки и почтовый сервис для
+// тестов восстановления пароля.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func recoveryTestFixture(t *testing.T) *recoveryFixture {
 	t.Helper()
 	db := auditDatabase(t)
@@ -59,6 +72,12 @@ func recoveryTestFixture(t *testing.T) *recoveryFixture {
 	sender := authusecase.PasswordRecoverySender{Repo: repo, Reader: reader, Cipher: cipher, Email: mail, PublicURL: "https://trusted.example.invalid"}
 	return &recoveryFixture{db: db, service: service, reader: reader, sender: sender, mail: mail, jobs: NewJobRepository(db), user: user, tokens: tokens}
 }
+
+// recoveryLink проверяет получателя и извлекает ссылку сброса пароля из письма.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - message: Письмо о восстановлении пароля.
 func recoveryLink(t *testing.T, message integrations.EmailMessage) string {
 	t.Helper()
 	if message.To != "recover@example.invalid" {
@@ -85,6 +104,11 @@ func recoveryLink(t *testing.T, message integrations.EmailMessage) string {
 	t.Fatal("reset link absent")
 	return ""
 }
+
+// request запрашивает восстановление пароля для тестового пользователя.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func (f *recoveryFixture) request(t *testing.T) (string, jobs.Job) {
 	t.Helper()
 	ctx := context.Background()
@@ -100,6 +124,11 @@ func (f *recoveryFixture) request(t *testing.T) (string, jobs.Job) {
 	}
 	return recoveryLink(t, f.mail.message), job
 }
+
+// TestPasswordRecoveryLifecycleAndRevocation проверяет сброс пароля и отзыв ранее выданных сессий.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryLifecycleAndRevocation(t *testing.T) {
 	f := recoveryTestFixture(t)
 	ctx := context.Background()
@@ -191,6 +220,12 @@ func TestPasswordRecoveryLifecycleAndRevocation(t *testing.T) {
 		t.Fatal("unsafe or missing password-change notification")
 	}
 }
+
+// TestPasswordRecoveryCooldownRotationExpiryAndEligibility проверяет интервал повторной отправки,
+// замену и истечение ссылок сброса, а также ограничения по аккаунту.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryCooldownRotationExpiryAndEligibility(t *testing.T) {
 	f := recoveryTestFixture(t)
 	ctx := context.Background()
@@ -274,11 +309,27 @@ type recoveryPausedPasswords struct {
 	once             sync.Once
 }
 
+// Hash делегирует создание хеша тестовой реализации паролей.
+//
+// @Parameters:
+//   - v: Пароль для хеширования.
 func (p *recoveryPausedPasswords) Hash(v string) (string, error) { return adminTestPasswords{}.Hash(v) }
+
+// Verify приостанавливает первую проверку пароля для моделирования одновременного сброса.
+//
+// @Parameters:
+//   - v: Пароль для проверки.
+//   - h: Хеш для сравнения.
 func (p *recoveryPausedPasswords) Verify(v, h string) (bool, error) {
 	p.once.Do(func() { close(p.started); <-p.release })
 	return adminTestPasswords{}.Verify(v, h)
 }
+
+// TestPasswordRecoveryRejectsLoginVerifiedBeforeReset проверяет отказ во входе с
+// паролем, проверенным до сброса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryRejectsLoginVerifiedBeforeReset(t *testing.T) {
 	f := recoveryTestFixture(t)
 	ctx := context.Background()
@@ -304,6 +355,11 @@ func TestPasswordRecoveryRejectsLoginVerifiedBeforeReset(t *testing.T) {
 	}
 }
 
+// TestPasswordResetInvalidatesPendingProfileEdit проверяет отмену незавершённого изменения
+// профиля после сброса пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordResetInvalidatesPendingProfileEdit(t *testing.T) {
 	f := recoveryTestFixture(t)
 	ctx := context.Background()

@@ -92,6 +92,12 @@ type PersistentVerifier interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	AuthorizeSession(context.Context, string, string) error
+	// AuthorizeLegacyToken проверяет доступ по токену старого формата с учётом отзыва.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: хеш предъявленного JWT старого формата.
 	AuthorizeLegacyToken(context.Context, string, string) error
 }
 
@@ -604,6 +610,11 @@ func (c *client) write() {
 		expiryChannel = expiry.C
 	}
 
+	// write отправляет сообщение WebSocket с ограничением времени записи и сообщает об успехе.
+	//
+	// @Parameters:
+	//   - kind: тип сообщения WebSocket.
+	//   - data: содержимое сообщения.
 	write := func(kind int, data []byte) bool {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(c.handler.cfg.WriteTimeout))
 		return c.conn.WriteMessage(kind, data) == nil

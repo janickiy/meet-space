@@ -15,6 +15,7 @@ import (
 	"testing"
 )
 
+// validConfig формирует допустимую конфигурацию подключения к тестовому LDAP-каталогу.
 func validConfig() Config {
 	return Config{
 		Mode: ModeGeneric, ServerURL: "ldaps://ldap.example.test:636",
@@ -26,6 +27,11 @@ func validConfig() Config {
 	}
 }
 
+// TestValidateRequiresEncryptedTransportAndSafeFilter проверяет обязательное шифрование соединения
+// и безопасный формат фильтра LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestValidateRequiresEncryptedTransportAndSafeFilter(t *testing.T) {
 	good := validConfig()
 	if err := Validate(good); err != nil {
@@ -54,6 +60,11 @@ func TestValidateRequiresEncryptedTransportAndSafeFilter(t *testing.T) {
 	}
 }
 
+// TestConfigDoesNotSerializeOrFormatBindPassword проверяет, что пароль служебной учётной записи
+// LDAP не попадает в сериализацию и текстовое представление.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConfigDoesNotSerializeOrFormatBindPassword(t *testing.T) {
 	cfg := validConfig()
 	for _, formatted := range []string{fmt.Sprintf("%v", cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
@@ -67,7 +78,11 @@ func TestConfigDoesNotSerializeOrFormatBindPassword(t *testing.T) {
 	}
 }
 
-// Базовый DN ограничивает области пользователей и группы по разобранной структуре, а не строковому суффиксу.
+// TestValidateDirectorySearchScope проверяет, что области поиска пользователей и группы
+// ограничены структурой базового DN.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestValidateDirectorySearchScope(t *testing.T) {
 	for _, tc := range []struct {
 		name, base, users, group string

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -6,6 +14,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestNormalizeForwardStableSetAndValidation проверяет независимость ключа идемпотентности от
+// порядка сообщений и отклонение дубликатов и некорректных источников пересылки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNormalizeForwardStableSetAndValidation(t *testing.T) {
 	a, b := uuid.NewString(), uuid.NewString()
 	r := ForwardRequest{SourceType: "conversation", SourceID: uuid.NewString(), ClientRequestID: uuid.NewString(), MessageIDs: []string{a, b}}

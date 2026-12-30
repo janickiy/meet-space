@@ -9,7 +9,17 @@ import { fileURLToPath } from 'node:url';
 const [input, output, infrastructureFile] = process.argv.slice(2);
 if (!input || !output || resolve(input) !== input || resolve(output) !== output || existsSync(output)) throw new Error('New absolute output directory required');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+/**
+ * Возвращает шестнадцатеричный SHA-256 исходных данных.
+ *
+ * @param bytes — массив байтов или строка для вычисления контрольной суммы.
+ */
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+/**
+ * Вычисляет SHA-256 файла с помощью OpenSSL.
+ *
+ * @param filename — путь к файлу.
+ */
 const fileSha = filename => execFileSync('openssl', ['dgst', '-sha256', filename], {encoding:'utf8'}).trim().split(/\s+/).at(-1);
 const manifest = JSON.parse(readFileSync(join(input, 'release.json'), 'utf8'));
 if (manifest.artifactMode !== 'archive' || !manifest.securityScanned || manifest.sourceDirty || !manifest.sourceFingerprintVerified) throw new Error('Scanned clean source release required');
@@ -23,6 +33,11 @@ if (!['classic', 'hardened-shared-host'].includes(layout)
 }
 const archive = join(input, 'images.tar');
 if (fileSha(archive) !== manifest.archiveSHA256) throw new Error('Archive checksum mismatch');
+/**
+ * Читает элемент архива образов с ограничением размера вывода.
+ *
+ * @param name — путь к файлу внутри архива.
+ */
 const member = name => execFileSync('tar', ['-xOf', archive, name], {maxBuffer:4*1024*1024});
 const index = JSON.parse(member('index.json'));
 // Повторно используемые immutable образы могут быть сохранены без RepoTags.

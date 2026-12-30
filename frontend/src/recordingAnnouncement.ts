@@ -6,6 +6,7 @@ let playing = false;
 let primed = false;
 let priming = false;
 
+/** Подготавливает проигрыватель голосовых оповещений о записи. */
 function player() {
   if (!audio) {
     audio = new Audio(recordingStarted);
@@ -17,6 +18,7 @@ function player() {
 /** Разрешает звук на пользовательском жесте, в том числе на кнопке входа.
  * Используется тот же элемент, что и для объявления; проба беззвучна. */
 export function installRecordingAudioUnlock() {
+  /** Разрешает воспроизведение после первого жеста пользователя. */
   const unlock = () => {
     if (primed || priming || playing) return;
     const element = player();
@@ -58,10 +60,12 @@ export function playRecordingAnnouncement(): () => void {
   playing = true;
   let pending = false;
   let cancelled = false;
+  /** Отменяет запланированный повтор объявления. */
   const clearRetry = () => {
     document.removeEventListener("pointerdown", retry);
     document.removeEventListener("keydown", retry);
   };
+  /** Проигрывает объявление об изменении состояния записи. */
   const play = () => {
     if (cancelled || token !== generation) return;
     pending = false;
@@ -84,6 +88,7 @@ export function playRecordingAnnouncement(): () => void {
       },
     );
   };
+  /** Повторяет попытку воспроизведения объявления. */
   function retry() {
     if (pending) play();
   }

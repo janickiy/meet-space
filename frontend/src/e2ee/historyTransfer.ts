@@ -20,11 +20,25 @@ export type Incoming = {
 };
 const partSize = 600 * 1024;
 const maximum = 64 * 1024 * 1024;
+/**
+ * Привязывает передачу истории к аккаунту и паре устройств.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param id — Идентификатор передачи истории.
+ * @param source — Идентификатор устройства отправителя.
+ * @param target — Получатель истории на новом устройстве.
+ */
 const aad = (userId: string, id: string, source: string, target: string) =>
   ["meetspace/history-transfer/v1", userId, id, source, target].join("\n");
 
 // Revalidate locally cached rows against the user's live view. Skip inaccessible
 // conversations, deleted messages and superseded ciphertext on edited messages.
+/**
+ * Отбирает доступные пользователю записи истории.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 async function visibleRecords(userId: string, signal: AbortSignal) {
   const visible: Record<string, unknown> = {};
   const conversations = new Set<string>();
@@ -91,6 +105,14 @@ async function visibleRecords(userId: string, signal: AbortSignal) {
   return visible;
 }
 
+/**
+ * Готовит и передаёт историю подключаемому устройству.
+ *
+ * @param device — Данные устройства.
+ * @param target — Получатель истории на новом устройстве.
+ * @param id — Идентификатор передачи истории.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function sendHistory(
   device: LocalDevice,
   target: string,
@@ -129,6 +151,12 @@ export async function sendHistory(
   return { ids, key: base64(raw), iv: base64(iv), size: ciphertext.byteLength };
 }
 
+/**
+ * Принимает историю и объединяет её с сообщениями этого устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function receiveHistory(userId: string, signal: AbortSignal) {
   return navigator.locks.request(
     "meetspace-transfer/" + userId,

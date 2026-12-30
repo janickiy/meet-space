@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -8,6 +16,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// SafetyReports возвращает страницу жалоб на сообщения и пользователей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - q: параметры отбора, сортировки и пагинации.
 func (r *AdminRepository) SafetyReports(ctx context.Context, q admin.Query) (admin.Page[admin.SafetyReport], error) {
 	out := admin.NewPage[admin.SafetyReport](q)
 	query := r.db.WithContext(ctx).Table("safety_reports s")
@@ -34,6 +47,12 @@ func (r *AdminRepository) SafetyReports(ctx context.Context, q admin.Query) (adm
 	return out, err
 }
 
+// ReviewSafetyReport отмечает жалобу рассмотренной и фиксирует действие в журнале аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор рассматриваемой жалобы.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (r *AdminRepository) ReviewSafetyReport(ctx context.Context, id string, audit admin.AuditInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := adminMutationGuard(tx); err != nil {

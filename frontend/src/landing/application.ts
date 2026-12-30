@@ -16,6 +16,11 @@ if (
 }
 export const PUBLIC_APPLICATION_ORIGIN = application.origin;
 
+/**
+ * Строит путь для перехода в приложение.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ */
 export function applicationPath(path: string) {
   if (!path.startsWith("/") || path.startsWith("//")) {
     throw new Error("Application links must use a local absolute path");

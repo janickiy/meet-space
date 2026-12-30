@@ -29,6 +29,11 @@ type tcpLifecycleLog struct {
 	registered chan struct{}
 }
 
+// Handle отмечает запуск слушателя и регистрацию STUN-соединения по событиям журнала Pion.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - record: Запись журнала транспорта.
 func (l *tcpLifecycleLog) Handle(_ context.Context, record slog.Record) error {
 	// Pion сообщает о запуске listener, затем о добавлении STUN-соединения.
 	if record.Level == slog.LevelInfo && l.info.Add(1) == 2 {
@@ -37,6 +42,11 @@ func (l *tcpLifecycleLog) Handle(_ context.Context, record slog.Record) error {
 	return nil
 }
 
+// TestShutdownClosesUnclaimedTCPConnection проверяет закрытие ещё не привязанного
+// TCP-соединения при остановке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestShutdownClosesUnclaimedTCPConnection(t *testing.T) {
 	reserved, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -83,6 +93,10 @@ func TestShutdownClosesUnclaimedTCPConnection(t *testing.T) {
 	}
 }
 
+// TestTCPListenerClosesIdleConnections проверяет закрытие простаивающих соединений TCP-слушателем.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTCPListenerClosesIdleConnections(t *testing.T) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -126,6 +140,10 @@ func TestTCPListenerClosesIdleConnections(t *testing.T) {
 	}
 }
 
+// TestTCPConnectionCloseReleasesOwnership проверяет удаление закрытого TCP-соединения из реестра.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTCPConnectionCloseReleasesOwnership(t *testing.T) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

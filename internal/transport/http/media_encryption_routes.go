@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -8,15 +16,18 @@ import (
 	middleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 )
 
+// RegisterMediaEncryptionRoutes регистрирует защищённые маршруты управления шифрованием медиа и
+// частями записей.
+//
+// @Parameters:
+//   - router: маршрутизатор Gin для регистрации обработчиков.
+//   - h: обработчик запросов шифрования медиа.
+//   - auth: обработчик проверки подлинности запроса.
+//   - limiter: ограничитель частоты запросов.
 func RegisterMediaEncryptionRoutes(router gin.IRouter, h *mediacrypto.Handler, auth gin.HandlerFunc, limiter middleware.Limiter) {
 	const base = APIV1Prefix + "/conferences/:id/e2ee"
 	const rec = base + "/recordings"
 	const item = rec + "/:recordingId"
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
 	for _, v := range []struct {
 		method, path, scope string
 		limit               int
@@ -38,6 +49,6 @@ func RegisterMediaEncryptionRoutes(router gin.IRouter, h *mediacrypto.Handler, a
 		rule := middleware.Rule{Method: v.method, Path: v.path, Scope: "media_encryption_" + v.scope,
 			Limit: v.limit, Window: time.Minute, Key: middleware.UserID}
 		limit := middleware.RateLimit(limiter, middleware.RateLimitConfig{Enabled: limiter != nil, Rules: []middleware.Rule{rule}})
-		router.Handle(v.method, v.path, private, auth, limit, v.handler)
+		router.Handle(v.method, v.path, privateResponse, auth, limit, v.handler)
 	}
 }

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -12,8 +20,11 @@ import (
 	"unicode/utf8"
 )
 
-// documentOrArchiveContent checks container signatures without unpacking their contents.
-// mediaType must be a canonical type allowed by the attachment filename policy.
+// documentOrArchiveContent проверяет сигнатуры документов и архивов без распаковки содержимого.
+//
+// @Parameters:
+//   - data: проверяемое содержимое вложения.
+//   - mediaType: канонический MIME-тип документа или архива.
 func documentOrArchiveContent(data []byte, mediaType string) bool {
 	zip := (len(data) >= 30 && bytes.HasPrefix(data, []byte("PK\x03\x04"))) || (len(data) >= 22 && bytes.HasPrefix(data, []byte("PK\x05\x06"))) || (len(data) >= 16 && bytes.HasPrefix(data, []byte("PK\x07\x08")))
 	ole := len(data) >= 512 && bytes.HasPrefix(data, []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"))
@@ -127,15 +138,21 @@ func documentOrArchiveContent(data []byte, mediaType string) bool {
 	}
 }
 
-// plainDocumentContent checks data for inert UTF-8 text without executing it.
-// Binary, HTML and script-like content cannot pass by changing the extension.
+// plainDocumentContent проверяет, что данные являются обычным текстом UTF-8 без признаков двоичного
+// содержимого, HTML или скриптов.
+//
+// @Parameters:
+//   - data: проверяемое содержимое вложения.
 func plainDocumentContent(data []byte) bool {
 	return utf8.Valid(data) && !bytes.ContainsRune(data, 0) && !bytes.HasPrefix(bytes.TrimSpace(data), []byte("#!")) && strings.Split(http.DetectContentType(data), ";")[0] == "text/plain"
 }
 
-// xmlDocumentContent parses data without resolving external entities or DTDs.
-// fictionBook additionally requires the FictionBook root and namespace.
-// Active elements, multiple roots and excessive parsing work are rejected.
+// xmlDocumentContent разбирает XML без внешних сущностей и DTD, ограничивая сложность и отклоняя
+// активное содержимое и несколько корневых элементов.
+//
+// @Parameters:
+//   - data: проверяемое содержимое вложения.
+//   - fictionBook: требуется ли проверять корневой элемент и пространство имён FictionBook.
 func xmlDocumentContent(data []byte, fictionBook bool) bool {
 	if !utf8.Valid(data) || bytes.ContainsRune(data, 0) {
 		return false

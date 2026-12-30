@@ -47,6 +47,7 @@ mkdir -p "$cache/distfiles"
 repository="$cache/signed"
 pending=
 index_key=
+# cleanup удаляет временный ключ индекса, рабочий каталог и остатки незавершённой сборки.
 cleanup() {
     if [ -n "$index_key" ]; then
         rm -f -- "$index_key"
@@ -58,6 +59,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# repository_complete проверяет наличие индекса, трёх пакетов BusyBox и единственного открытого ключа.
+#
+# @args
+#   - $1: путь к локальному репозиторию APK.
 repository_complete() {
     test -s "$1/main/$architecture/APKINDEX.tar.gz" || return 1
     for package in busybox busybox-binsh ssl_client; do
@@ -67,8 +72,12 @@ repository_complete() {
     [ "$#" -eq 1 ] && [ -s "$1" ]
 }
 
-# Trust the build key only for this local repository. Installing by package
-# name keeps the version floor while allowing later official upgrades.
+# install_from_repository устанавливает пакеты по имени с ограничением минимальной версии.
+# Ключ сборки действует лишь в рамках этой установки и не мешает официальным обновлениям.
+#
+# @args
+#   - $1: каталог локального репозитория APK.
+#   - $@: оставшиеся аргументы с именами и версиями пакетов.
 install_from_repository() {
     selected_repository="$1"
     shift
@@ -89,6 +98,10 @@ apk add --no-cache --virtual .meetspace-busybox-build abuild build-base curl
 # abuild's dependency resolver reads the local repository indexes.
 apk update
 archive="$cache/aports.tar.gz"
+# verify_archive сверяет SHA-256 архива aports с закреплённой контрольной суммой.
+#
+# @args
+#   - $1: путь к проверяемому архиву.
 verify_archive() {
     printf '%s  %s\n' "$checksum" "$1" | sha256sum -c -
 }

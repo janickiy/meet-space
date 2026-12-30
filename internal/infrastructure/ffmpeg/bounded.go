@@ -35,7 +35,15 @@ func runBounded(ctx context.Context, binary string, args ...string) ([]byte, err
 	return []byte(output.String()), err
 }
 
-// RunCommand выполняет FFmpeg или ffprobe с общим учётом процессов и ограниченным ожиданием остановки.
+// RunCommand выполняет FFmpeg или ffprobe с общим учётом процессов и ограниченным ожиданием
+// остановки.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - binary: путь или имя исполняемого файла.
+//   - args: аргументы запуска исполняемого файла.
+//   - stdout: получатель стандартного вывода команды.
+//   - stderr: получатель диагностического вывода команды.
 func RunCommand(ctx context.Context, binary string, args []string, stdout, stderr io.Writer) error {
 	started := time.Now()
 	operations.FFmpegActive(1)

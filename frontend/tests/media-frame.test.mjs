@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveFrameKey, FrameSession } from "../src/e2ee/mediaFrame.ts";
 
+/**
+ * Преобразует шестнадцатеричную запись контрольного примера в массив байтов.
+ *
+ * @param text — строка шестнадцатеричных цифр.
+ */
 const hex = (text) => new Uint8Array(Buffer.from(text, "hex"));
 
 test("RFC 9605 AES-GCM-128 SFrame vector, suite 0x0004", async () => {

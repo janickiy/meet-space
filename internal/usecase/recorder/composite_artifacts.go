@@ -54,6 +54,12 @@ type compositeArtifactStorage interface {
 }
 
 type compositeArtifactRepository interface {
+	// CompositeArtifactsCommitted проверяет, закреплён ли указанный ключ основной записи в БД.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор записи конференции.
+	//   - arg3: ключ итогового файла записи в хранилище.
 	CompositeArtifactsCommitted(context.Context, string, string) (bool, error)
 	// SaveCompositeArtifacts коммитит составные артефакты только для той генерации записи,
 	// которой по-прежнему владеет работник.

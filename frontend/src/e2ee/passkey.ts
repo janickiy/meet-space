@@ -12,10 +12,19 @@ type Envelope = {
   ciphertext: string;
 };
 export type Passkey = SyncInfo & { envelope: Envelope };
+/** Создаёт случайные данные для операции WebAuthn. */
 const random = () => crypto.getRandomValues(new Uint8Array(32));
 const unsupported =
   "Для этого ключа доступа недоступна функция PRF. Используйте другой менеджер ключей или сохраните резервный ключ.";
 const prefix = "meetspace/passkey/v1";
+/**
+ * Связывает запись восстановления с пользователем и учётными данными Passkey.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param id — Идентификатор записи восстановления.
+ * @param credentialId — Идентификатор зарегистрированного ключа доступа.
+ */
 function context(
   userId: string,
   rootKey: string,
@@ -26,6 +35,7 @@ function context(
     "\n",
   );
 }
+/** Проверяет доступность WebAuthn в браузере. */
 function checkSupport() {
   if (
     !globalThis.isSecureContext ||
@@ -37,6 +47,11 @@ function checkSupport() {
       "Откройте MeetSpace в отдельном окне браузера с поддержкой ключей доступа.",
     );
 }
+/**
+ * Проверяет тип результата операции с ключом доступа.
+ *
+ * @param result — Ответ WebAuthn на запрос браузера.
+ */
 function checked(result: Credential | null) {
   if (!(result instanceof PublicKeyCredential))
     throw new Error("Не удалось получить ключ доступа.");
@@ -49,6 +64,13 @@ function checked(result: Credential | null) {
     throw new Error("Подтвердите действие на устройстве.");
   return result;
 }
+/**
+ * Получает результат расширения PRF после подтверждения пользователем.
+ *
+ * @param credentialId — Идентификатор зарегистрированного ключа доступа.
+ * @param salt — Случайная соль для выработки ключа.
+ * @param signal — Сигнал отмены операции.
+ */
 async function evaluate(
   credentialId: string,
   salt: Uint8Array<ArrayBuffer>,
@@ -71,6 +93,13 @@ async function evaluate(
     throw new Error("Выбран другой ключ доступа.");
   return credential.getClientExtensionResults().prf?.results?.first;
 }
+/**
+ * Получает ключ для защиты данных восстановления.
+ *
+ * @param output — Байты результата расширения PRF.
+ * @param salt — Случайная соль для выработки ключа.
+ * @param info — Контекст привязки ключа к записи восстановления.
+ */
 async function wrappingKey(
   output: BufferSource | undefined,
   salt: Uint8Array<ArrayBuffer>,
@@ -89,6 +118,13 @@ async function wrappingKey(
   );
 }
 
+/**
+ * Регистрирует Passkey и сохраняет защищённые данные восстановления.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param auth — Локальные полномочия для управления устройствами.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function createPasskey(
   userId: string,
   auth: Authority,
@@ -150,6 +186,14 @@ export async function createPasskey(
 }
 
 // Verify before asking the OS for a credential. Only the signed ciphertext is cached.
+/**
+ * Загружает запись Passkey для данного аккаунта.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param info — Сведения о версии записи Passkey.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function loadPasskey(
   userId: string,
   rootKey: string,
@@ -173,6 +217,14 @@ export async function loadPasskey(
     throw new Error("Данные восстановления повреждены.");
   return { ...info, envelope };
 }
+/**
+ * Восстанавливает секрет после подтверждения ключом доступа.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param item — Проверенная запись восстановления.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function recoverPasskey(
   userId: string,
   rootKey: string,

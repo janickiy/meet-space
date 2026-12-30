@@ -333,6 +333,10 @@ func rateLimitConfig(cfg config.Config) httpmiddleware.RateLimitConfig {
 	window := cfg.RateLimitWindow
 	defaultLimit := cfg.RateLimit.DefaultRPM
 
+	// limit возвращает заданный лимит запросов или общий лимит, если значение неположительное.
+	//
+	// @Parameters:
+	//   - value: лимит для конкретного маршрута.
 	limit := func(value int) int {
 		if value > 0 {
 			return value
@@ -341,6 +345,10 @@ func rateLimitConfig(cfg config.Config) httpmiddleware.RateLimitConfig {
 		return defaultLimit
 	}
 
+	// path добавляет к маршруту префикс первой версии API.
+	//
+	// @Parameters:
+	//   - route: путь без префикса API.
 	path := func(route string) string {
 		return httptransport.APIV1Prefix + route
 	}
@@ -398,7 +406,13 @@ func RunMigrations() error {
 	return errors.Join(migrationErr, sqlDB.Close())
 }
 
-// runTokenRevocationCleanup ограничивает работу с реестром отзыва одной пачкой в минуту.
+// runTokenRevocationCleanup раз в минуту очищает по одному пакету истёкших отзывов токенов и данных
+// переноса истории.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - sessions: репозиторий сеансов и отметок об отзыве токенов.
+//   - personal: репозиторий синхронизации данных шифрования.
 func runTokenRevocationCleanup(ctx context.Context, sessions *postgresinfra.AuthSessionRepository, personal *postgresinfra.PersonalRepository) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()

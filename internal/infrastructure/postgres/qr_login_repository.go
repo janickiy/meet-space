@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -11,6 +19,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// StartQR сохраняет ограниченный по времени запрос на вход по QR-коду.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - q: подписанный запрос нового устройства.
 func (r *AuthSessionRepository) StartQR(ctx context.Context, origin string, q users.QRRequest) error {
 	result := r.db.WithContext(ctx).Exec(`INSERT INTO auth_qr_requests (id, nonce, origin, public_key, offer, signature)
 		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`, q.ID, q.Nonce, origin, q.PublicKey, q.Offer, q.Signature)
@@ -23,6 +37,12 @@ func (r *AuthSessionRepository) StartQR(ctx context.Context, origin string, q us
 	return nil
 }
 
+// LoadQR загружает состояние запроса на вход для указанного адреса сервера.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - id: идентификатор запроса на вход по QR-коду.
 func (r *AuthSessionRepository) LoadQR(ctx context.Context, origin, id string) (users.QRState, error) {
 	var q users.QRState
 	err := r.db.WithContext(ctx).Raw(`SELECT id, nonce, public_key, offer, signature,
@@ -40,9 +60,14 @@ func (r *AuthSessionRepository) LoadQR(ctx context.Context, origin, id string) (
 	return q, q.QRStart.Verify(origin)
 }
 
-// Check the current device certificate, authority, original authenticated SID
-// and directory binding together. In a write transaction these shared locks
-// serialize redemption with session logout, account blocks and device revoke.
+// checkQRSource проверяет сертификат устройства, полномочия, исходный сеанс и привязку к каталогу в
+// рамках одной транзакции. Блокировки согласуют вход с выходом из сеанса, блокировкой аккаунта и
+// отзывом устройства.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - q: состояние запроса на вход по QR-коду.
 func checkQRSource(tx *gorm.DB, origin string, q users.QRState) (string, error) {
 	var rootKey, deviceKey, certificate []byte
 	var externalID string
@@ -66,10 +91,22 @@ func checkQRSource(tx *gorm.DB, origin string, q users.QRState) (string, error) 
 	return externalID, q.VerifyApproval(origin, deviceKey, rootKey)
 }
 
+// CheckQRSource повторно проверяет полномочия устройства и аккаунта, одобривших вход по QR-коду.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - q: состояние запроса на вход по QR-коду.
 func (r *AuthSessionRepository) CheckQRSource(ctx context.Context, origin string, q users.QRState) (string, error) {
 	return checkQRSource(r.db.WithContext(ctx), origin, q)
 }
 
+// ApproveQR фиксирует одобрение запроса на вход доверенным устройством.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - q: состояние запроса на вход по QR-коду.
 func (r *AuthSessionRepository) ApproveQR(ctx context.Context, origin string, q users.QRState) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := checkQRSource(tx, origin, q); err != nil {
@@ -89,8 +126,15 @@ func (r *AuthSessionRepository) ApproveQR(ctx context.Context, origin string, q 
 	})
 }
 
-// Exactly one transaction can redeem this nonce. Failure rolls back both the
-// session (including the refresh digest) and deletion of the signed approval.
+// CreateQRSession атомарно создаёт сеанс и погашает одноразовое подтверждение входа. При сбое
+// откатывает обе операции, включая сохранение хеша токена обновления.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - origin: адрес сервера, к которому привязан запрос входа.
+//   - q: состояние запроса на вход по QR-коду.
+//   - externalID: неизменяемый идентификатор пользователя в корпоративном каталоге.
+//   - session: создаваемый сеанс входа пользователя.
 func (r *AuthSessionRepository) CreateQRSession(ctx context.Context, origin string, q users.QRState, externalID string, session users.AuthSession) error {
 	if session.UserID != q.UserID {
 		return apperrors.ErrForbidden

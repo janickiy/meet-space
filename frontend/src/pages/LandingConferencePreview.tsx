@@ -31,7 +31,7 @@ const controls = [
   { Icon: LogOut, label: "Выйти", danger: true },
 ];
 
-/** Passive illustration of ActiveConferenceRoom; never starts media or joins a room. */
+/** Иллюстрирует экран конференции без входа в комнату и запуска медиапотоков. */
 export function LandingConferencePreview() {
   return (
     <div className="lp-conference-preview" aria-hidden="true">

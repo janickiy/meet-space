@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -13,6 +21,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/personal"
 )
 
+// TestAuditBlocksPrivateContactAndPreservesHistory проверяет ограничения личного общения после
+// блокировки и сохранность истории.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditBlocksPrivateContactAndPreservesHistory(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -91,6 +104,11 @@ func TestAuditBlocksPrivateContactAndPreservesHistory(t *testing.T) {
 	}
 }
 
+// TestAuditChatReportsRequireVisibleTargetsAndAreReviewable проверяет видимость объекта жалобы в
+// чате и доступность жалобы для рассмотрения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditChatReportsRequireVisibleTargetsAndAreReviewable(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -143,6 +161,11 @@ func TestAuditChatReportsRequireVisibleTargetsAndAreReviewable(t *testing.T) {
 	}
 }
 
+// TestAuditConferenceReportsRequireAdmissionAndCorrectAuthor проверяет допуск в конференцию и
+// соответствие автора при жалобе на сообщение.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditConferenceReportsRequireAdmissionAndCorrectAuthor(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

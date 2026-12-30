@@ -1,7 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
-import { ApiError } from "./api";
 import type { ConferenceFilters } from "./types";
 
 /**
@@ -22,9 +21,10 @@ export function useConferences(filters: ConferenceFilters = {}) {
      * queryFn загружает данные запроса с его сигналом отмены для кеша React Query.
      *
      * @args
-     *   - объект параметров: pageParam — свойство текущего компонента; signal — сигнал отмены запроса или потока.
+     *   - pageParam — курсор страницы конференций.
+     *   - signal — сигнал отмены запроса или потока.
      *
-     * @returns вычисленное значение: api.myConferences(filters, pageParam, signal).
+     * @returns Страница конференций с учётом заданных фильтров.
      */
     queryFn: ({ pageParam, signal }) =>
       api.myConferences(filters, pageParam, signal),
@@ -34,7 +34,7 @@ export function useConferences(filters: ConferenceFilters = {}) {
      * @args
      *   - last — последняя загруженная страница, по которой определяется продолжение.
      *
-     * @returns вычисленное значение: last.nextCursor || undefined.
+     * @returns Курсор следующей страницы или undefined в конце списка.
      */
     getNextPageParam: (last) => last.nextCursor || undefined,
     refetchInterval: 15000,
@@ -44,7 +44,7 @@ export function useConferences(filters: ConferenceFilters = {}) {
  * useConference читает и обновляет сведения одной доступной конференции.
  *
  * @args
- *   - id (string) — идентификатор ресурса или конференции данного запроса.
+ *   - id (string) — идентификатор конференции.
  *
  * @returns состояние, данные или действия React-хука; ресурсы освобождаются при изменении зависимостей.
  */
@@ -58,7 +58,7 @@ export function useConference(id: string) {
      * @args
      *   - объект параметров: signal — сигнал отмены запроса или потока.
      *
-     * @returns вычисленное значение: api.conference(id, signal).
+     * @returns Ответ API с данными конференции.
      */
     queryFn: ({ signal }) => api.conference(id, signal),
     refetchInterval: 10000,
@@ -68,7 +68,7 @@ export function useConference(id: string) {
  * useParticipants читает состав встречи только при включённом запросе и обновляет его по принятому интервалу.
  *
  * @args
- *   - id (string) — идентификатор ресурса или конференции данного запроса.
+ *   - id (string) — идентификатор конференции.
  *   - enabled — разрешает выполнение запроса или подключение при выполненных условиях доступа (по умолчанию true).
  *
  * @returns состояние, данные или действия React-хука; ресурсы освобождаются при изменении зависимостей.
@@ -83,9 +83,10 @@ export function useParticipants(id: string, enabled = true) {
      * queryFn загружает данные запроса с его сигналом отмены для кеша React Query.
      *
      * @args
-     *   - объект параметров: pageParam — свойство текущего компонента; signal — сигнал отмены запроса или потока.
+     *   - pageParam — смещение в списке участников.
+     *   - signal — сигнал отмены запроса или потока.
      *
-     * @returns вычисленное значение: api.participants(id, pageParam, signal).
+     * @returns Страница участников конференции.
      */
     queryFn: ({ pageParam, signal }) => api.participants(id, pageParam, signal),
     /**
@@ -93,10 +94,10 @@ export function useParticipants(id: string, enabled = true) {
      *
      * @args
      *   - last — последняя загруженная страница, по которой определяется продолжение.
-     *   - _pages — входное значение _pages текущего шага обработки.
+     *   - _pages — ранее загруженные страницы участников, не нужны для расчёта смещения.
      *   - offset — смещение страницы списка.
      *
-     * @returns вычисленное значение: last.items.length === 100 ? offset + 100 : undefined.
+     * @returns Смещение следующей страницы участников или undefined в конце списка.
      */
     getNextPageParam: (last, _pages, offset) =>
       last.items.length === 100 ? offset + 100 : undefined,
@@ -107,7 +108,9 @@ export function useParticipants(id: string, enabled = true) {
  * useMembership читает собственное членство, чтобы ожидание не требовало доступа к общей комнате.
  *
  * @args
- *   - id (string) — идентификатор ресурса или конференции данного запроса.
+ *   - id (string) — идентификатор конференции.
+ *   - refetchInterval — период обновления списка в миллисекундах.
+ *   - enabled — включено ли действие.
  *
  * @returns состояние, данные или действия React-хука; ресурсы освобождаются при изменении зависимостей.
  */
@@ -124,9 +127,9 @@ export function useMembership(
      * queryFn загружает данные запроса с его сигналом отмены для кеша React Query.
      *
      * @args
-     *   - объект параметров: signal — сигнал отмены запроса или потока.
+     *   - signal — сигнал отмены запроса или потока.
      *
-     * @returns Promise, который после завершения операции возвращает: вычисленное значение: (await api.myMembership(id, signal)).item; null.
+     * @returns Данные об участии текущего пользователя или null при отсутствии доступа.
      */
     queryFn: async ({ signal }) => {
       try {
@@ -138,5 +141,21 @@ export function useMembership(
       }
     },
     refetchInterval,
+  });
+}
+
+/** Получает действующие серверные флаги; неизвестное состояние не выдаётся за доступную функцию. */
+export function useCapabilities() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["product-capabilities", user?.id],
+    /**
+     * Запрашивает доступные возможности сервера.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
+    queryFn: ({ signal }) => api.capabilities(signal),
+    enabled: !!user,
+    staleTime: 60_000,
   });
 }

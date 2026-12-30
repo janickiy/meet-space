@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -17,6 +25,12 @@ type profilePatchProbe struct {
 	called bool
 }
 
+// UpdateProfile нормализует изменения профиля и фиксирует обращение к сервису.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор аккаунта.
+//   - patch: Поля профиля для изменения.
 func (p *profilePatchProbe) UpdateProfile(_ context.Context, _ string, patch users.UpdateProfileRequest) (users.View, error) {
 	p.called = true
 	normalized, err := patch.Normalized()
@@ -30,6 +44,12 @@ func (p *profilePatchProbe) UpdateProfile(_ context.Context, _ string, patch use
 	}
 	return user.View(), nil
 }
+
+// TestProfileHTTPPatchPresenceAndUnicodeBody проверяет различение отсутствующих полей и передачу
+// Unicode при изменении профиля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfileHTTPPatchPresenceAndUnicodeBody(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string

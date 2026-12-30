@@ -19,6 +19,11 @@ import (
 	"time"
 )
 
+// TestNewClientClosesIdleConnectionsOnError проверяет закрытие простаивающих соединений при
+// ошибке создания клиента S3.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNewClientClosesIdleConnectionsOnError(t *testing.T) {
 	endpoint, assertClosed := s3LifecycleServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
@@ -32,6 +37,11 @@ func TestNewClientClosesIdleConnectionsOnError(t *testing.T) {
 	assertClosed()
 }
 
+// TestClientCloseReleasesIdleConnections проверяет освобождение простаивающих
+// соединений при закрытии клиента S3.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestClientCloseReleasesIdleConnections(t *testing.T) {
 	endpoint, assertClosed := s3LifecycleServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Query().Has("location") {
@@ -46,6 +56,11 @@ func TestClientCloseReleasesIdleConnections(t *testing.T) {
 	assertClosed()
 }
 
+// s3LifecycleServer запускает тестовый HTTP-сервер с учётом открытых и закрытых соединений.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - handler: Обработчик запросов S3.
 func s3LifecycleServer(t *testing.T, handler http.Handler) (string, func()) {
 	t.Helper()
 	var opened, closed atomic.Int32

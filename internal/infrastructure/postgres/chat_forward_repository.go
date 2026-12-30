@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -13,8 +21,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// forwardReplay uses existing per-message idempotency keys. A batch commits
-// atomically, so either every position exists or none does.
+// forwardReplay восстанавливает результат пересылки по ключам сообщений. Благодаря атомарности
+// пакета должны присутствовать либо все позиции, либо ни одной.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+//   - fingerprint: отпечаток параметров запроса для проверки повторной пересылки.
 func (r *ChatRepository) forwardReplay(tx *gorm.DB, user, target string, request chat.ForwardRequest, fingerprint string) ([]chat.Message, error) {
 	ids := make([]string, len(request.MessageIDs))
 	for i := range ids {
@@ -48,8 +63,14 @@ func (r *ChatRepository) forwardReplay(tx *gorm.DB, user, target string, request
 	return result, nil
 }
 
-// Lock source and target in a stable order, including when two users forward in
-// opposite directions. Membership mutations take the same scope locks.
+// authorizeForward проверяет доступ к обоим чатам, блокируя их в едином порядке при встречных
+// пересылках и изменениях состава.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
 func (r *ChatRepository) authorizeForward(tx *gorm.DB, user, target string, request chat.ForwardRequest) (*ChatRepository, error) {
 	if err := r.checkConversationBlock(tx, user, target); err != nil {
 		return nil, err
@@ -80,6 +101,12 @@ func (r *ChatRepository) authorizeForward(tx *gorm.DB, user, target string, requ
 	return source, nil
 }
 
+// forwardSources загружает исходные сообщения, которые пользователь вправе переслать.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
 func (r *ChatRepository) forwardSources(tx *gorm.DB, user string, request chat.ForwardRequest) ([]chat.Message, error) {
 	cutoff, err := r.historyCutoff(tx, user, request.SourceID)
 	if err != nil {
@@ -118,6 +145,14 @@ func (r *ChatRepository) forwardSources(tx *gorm.DB, user string, request chat.F
 	return messages, nil
 }
 
+// existingForward проверяет, был ли такой пакет сообщений уже переслан.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+//   - fingerprint: отпечаток параметров запроса для проверки повторной пересылки.
 func (r *ChatRepository) existingForward(ctx context.Context, user, target string, request chat.ForwardRequest, fingerprint string) ([]chat.Message, error) {
 	var result []chat.Message
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -131,6 +166,14 @@ func (r *ChatRepository) existingForward(ctx context.Context, user, target strin
 	return result, err
 }
 
+// PrepareForward проверяет исходные сообщения и подготавливает перенос вложений в целевой чат.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+//   - fingerprint: отпечаток параметров запроса для проверки повторной пересылки.
 func (r *ChatRepository) PrepareForward(ctx context.Context, user, target string, request chat.ForwardRequest, fingerprint string) (chat.ForwardPlan, error) {
 	plan := chat.ForwardPlan{}
 	if !r.direct {
@@ -156,9 +199,17 @@ func (r *ChatRepository) PrepareForward(ctx context.Context, user, target string
 	return plan, err
 }
 
-// CommitForward rechecks source snapshots after private objects have been copied.
-// Pending target attachments are durable before this transaction and retain the
-// existing TTL cleanup lifecycle if copying, permission checks or commit fail.
+// CommitForward повторно проверяет исходные сообщения после копирования объектов и фиксирует
+// пересылку. При ошибке незавершённые вложения удаляются по истечении срока хранения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+//   - fingerprint: отпечаток параметров запроса для проверки повторной пересылки.
+//   - expected: снимок исходных сообщений до начала копирования.
+//   - copied: соответствие идентификаторов исходных вложений идентификаторам их копий.
 func (r *ChatRepository) CommitForward(ctx context.Context, user, target string, request chat.ForwardRequest, fingerprint string, expected []chat.Message, copied map[string]string) ([]chat.Message, bool, error) {
 	var result []chat.Message
 	created := false

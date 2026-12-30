@@ -7,7 +7,7 @@ const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
 const { fixture } = require("./fixtures/e2ee.cjs");
 
 test(
-  "First login, automatic first session, consent, Passkey recovery and encrypted history in the web UI",
+  "First login, encrypted messages and access recovery without backup controls in the web UI",
   { timeout: 90000 },
   async (t) => {
     const server = await serve(path.join(__dirname, "../../dist"));
@@ -30,6 +30,11 @@ test(
     const stamp = new Date().toISOString();
     let simulateLoss = true;
     const marker = "test-" + randomUUID();
+    /**
+     * Создаёт изолированный профиль пользователя и имитирует API переписки.
+     *
+     * @param userId — идентификатор пользователя.
+     */
     async function profile(userId) {
       const context = await browser.newContext({ serviceWorkers: "block" });
       const user = {
@@ -64,6 +69,11 @@ test(
           method = req.method();
         const endpoint = new URL(req.url()).pathname.slice("/api/v1".length);
         requests.push(req.url(), req.postData() || "");
+        /**
+         * Передаёт тестовые данные вместо ответа сервера.
+         *
+         * @param json — данные для ответа в формате JSON.
+         */
         const send = (json) => route.fulfill({ json });
         try {
           if (endpoint === "/auth/refresh")
@@ -146,13 +156,51 @@ test(
       await page.goto(url);
       return page;
     }
+    /**
+     * Находит кнопку по точному доступному имени.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param name — подпись кнопки.
+     */
     const button = (page, name) =>
       page.getByRole("button", { name, exact: true });
-    const lock = (page) => button(page, "Сквозное шифрование включено").click();
+    /**
+     * Открывает настройки шифрования текущего профиля.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
+    const encryption = (page) => page.goto(origin + "/app/settings#encryption");
+    /**
+     * Находит поле ввода сообщения в переписке.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
     const composer = (page) => page.getByRole("textbox", { name: "Сообщение" });
+    /**
+     * Выбирает панель управления шифрованием.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
     const panel = (page) => page.locator(".encryption-panel");
-    const copies = (page) =>
-      panel(page).locator("summary").filter({ hasText: "История сообщений" });
+    /**
+     * Проверяет отсутствие управления архивами и записей копий после восстановления
+     * доступа.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     */
+    async function checkNoBackups(page) {
+      assert.doesNotMatch(
+        await panel(page).innerText(),
+        /Управление резервными копиями|Автокопирование|\.msbackup/,
+      );
+      assert.equal(recorded("backup"), 0);
+      assert.equal(recorded("chunk"), 0);
+    }
+    /**
+     * Подсчитывает объекты синхронизации выбранного типа у первого участника.
+     *
+     * @param kind — категория записи синхронизации.
+     */
     const recorded = (kind) =>
       [...records.keys()].filter((k) => k.startsWith(alice + "/" + kind + "/"))
         .length;
@@ -179,7 +227,13 @@ test(
     assert.equal(api.sessions.size, 1);
     await peer.reload();
     await peer.getByText(marker, { exact: true }).first().waitFor();
-    await lock(first);
+    await first.locator(".personal-peer-button").click();
+    await button(first, "Шифрование переписки").click();
+    await panel(first).getByText("Участники и отпечатки ключей").click();
+    const fingerprints = panel(first).locator(".encryption-member code");
+    await fingerprints.nth(1).waitFor();
+    assert.equal(await fingerprints.count(), 2);
+    await encryption(first);
     await panel(first).getByText("Ключ доступа", { exact: true }).click();
     await button(first, "Создать ключ доступа").waitFor();
     assert.equal(await panel(first).locator(".encryption-code").count(), 0);
@@ -203,17 +257,7 @@ test(
       .getByText(/Ключ доступа готов/)
       .waitFor();
     assert.equal(recorded("recovery"), 1);
-    assert.equal(recorded("chunk"), 0);
-    assert.equal(recorded("backup"), 0);
-    await copies(first).click();
-    await panel(first)
-      .getByRole("checkbox", { name: /Разрешаю/ })
-      .check();
-    await panel(first)
-      .getByText(/Последняя копия/)
-      .waitFor();
-    assert.equal(recorded("backup"), 1);
-    assert.equal(recorded("chunk"), 1);
+    await checkNoBackups(first);
     await panel(first)
       .getByText("Сохранить резервный ключ", { exact: true })
       .click();
@@ -231,30 +275,19 @@ test(
     await first.goto(url);
     await first.getByText(/Подтвердите этот браузер/).waitFor();
     assert.equal(api.devices.get(alice).length, 1);
-    await lock(first);
+    await first.goto(origin + "/app/settings#devices");
     await button(first, "Показать QR-код").waitFor();
+    await button(first, "Восстановить доступ").click();
     await button(first, "Восстановить через Passkey").click();
     await panel(first)
       .getByText(/Доступ восстановлен/)
       .waitFor();
     assert.equal(api.devices.get(alice).length, 2);
-    await copies(first).click();
-    assert.equal(
-      await panel(first)
-        .getByRole("checkbox", { name: /Разрешаю/ })
-        .isChecked(),
-      false,
-    );
-    await button(first, "Восстановить").click();
-    await panel(first)
-      .getByText(/Восстановлено сообщений — 1/)
-      .waitFor();
-    await first.reload();
-    await first.getByText(marker, { exact: true }).first().waitFor();
+    await checkNoBackups(first);
     const manual = await profile(alice);
     await manual.setViewportSize({ width: 380, height: 800 });
     await manual.getByText(/Подтвердите этот браузер/).waitFor();
-    await lock(manual);
+    await encryption(manual);
     await panel(manual).getByText("Использовать резервный ключ").click();
     const input = panel(manual).locator("input[type=password]");
     await input.fill("wrong");
@@ -269,6 +302,7 @@ test(
       .getByText(/Доступ восстановлен/)
       .waitFor();
     assert.equal(api.devices.get(alice).length, 3);
+    await checkNoBackups(manual);
     assert.ok(
       await panel(manual).evaluate(
         (el) => el.scrollWidth <= el.clientWidth + 1,

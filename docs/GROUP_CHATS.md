@@ -118,5 +118,4 @@ Redis Pub/Sub остаётся механизмом уведомления, а P
 размер и содержимое. Не повторяйте загрузку отклонённого файла без исправления причины.
 
 Источники: [personal_routes.go](../internal/transport/http/personal_routes.go),
-[personal_asset_routes.go](../internal/transport/http/personal_asset_routes.go),
 [personal handlers](../internal/app/personal).

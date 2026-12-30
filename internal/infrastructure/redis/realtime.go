@@ -34,6 +34,9 @@ local now = tonumber(clock[1])*1000 + math.floor(tonumber(clock[2])/1000)
 local meta = prefix .. ':metadata'
 local expiry = prefix .. ':expiry'
 local channel = prefix .. ':bus'
+local function activeConnections(room)
+    return redis.call('ZRANGEBYSCORE', prefix .. ':conference:' .. room, now+1, '+inf')
+end
 local function remove(id, kind)
     local raw = redis.call('HGET', meta, id)
     if raw then
@@ -56,6 +59,18 @@ if op == 'join' then
     if deadline <= now then return 0 end
     local s = cjson.decode(raw)
     if redis.call('HEXISTS', meta, id) == 1 then return 0 end
+    -- Новая вкладка наследует руку только от активной вкладки в этой комнате.
+    for _, cid in ipairs(activeConnections(s.conferenceId)) do
+        local previous = redis.call('GET', prefix .. ':route:' .. cid)
+        if previous then
+            local other = cjson.decode(previous)
+            if other.participantId == s.participantId and other.userId == s.userId then
+                s.handRaisedAt = other.handRaisedAt
+                raw = cjson.encode(s)
+                break
+            end
+        end
+    end
     redis.call('HSET', meta, id, raw)
     redis.call('ZADD', expiry, deadline, id)
     redis.call('ZADD', prefix .. ':conference:' .. s.conferenceId, deadline, id)
@@ -79,9 +94,45 @@ elseif op == 'touch' then
     redis.call('ZADD', expiry, deadline, id)
     redis.call('ZADD', prefix .. ':conference:' .. s.conferenceId, deadline, id)
     return 1
+elseif op == 'hand' then
+    local raw = redis.call('GET', prefix .. ':route:' .. id)
+    if not raw then return 0 end
+    local actor = cjson.decode(raw)
+    local request = cjson.decode(ARGV[4])
+    local session = request.session
+    if actor.connectionId ~= id or actor.id ~= session.id or actor.conferenceId ~= session.conferenceId
+       or actor.participantId ~= session.participantId or actor.userId ~= session.userId then
+        return -1
+    end
+    local targets = {}
+    for _, pid in ipairs(request.targets) do targets[pid] = true end
+    local updates = {}
+    local raisedAt = now
+    for _, cid in ipairs(activeConnections(actor.conferenceId)) do
+        local entry = redis.call('GET', prefix .. ':route:' .. cid)
+        if entry then
+            local s = cjson.decode(entry)
+            -- Сохраняем очередь и при нескольких запросах за одну миллисекунду.
+            if s.handRaisedAt then raisedAt = math.max(raisedAt, s.handRaisedAt + 1) end
+            local isRaised = s.handRaisedAt ~= nil
+            if targets[s.participantId] and isRaised ~= request.raised then
+                updates[cid] = s
+            end
+        end
+    end
+    if next(updates) then
+        for cid, s in pairs(updates) do
+            s.handRaisedAt = request.raised and raisedAt or nil
+            local updated = cjson.encode(s)
+            redis.call('SET', prefix .. ':route:' .. cid, updated, 'KEEPTTL')
+            redis.call('HSET', meta, cid, updated)
+        end
+        redis.call('PUBLISH', channel, cjson.encode({kind='changed', conferenceId=actor.conferenceId}))
+    end
+    return 1
 elseif op == 'active' then
     local result = {}
-    for _, cid in ipairs(redis.call('ZRANGEBYSCORE', prefix .. ':conference:' .. id, now+1, '+inf')) do
+    for _, cid in ipairs(activeConnections(id)) do
         local raw = redis.call('GET', prefix .. ':route:' .. cid)
         if raw then table.insert(result, raw) end
     end
@@ -141,6 +192,7 @@ func (s *RealtimeStore) Register(ctx context.Context, session realtime.Session, 
 	if session.LastSeenAt.IsZero() || ttl < time.Millisecond {
 		return apperrors.ErrConflict
 	}
+	session.HandRaisedAt = 0
 	raw, err := json.Marshal(session)
 	if err != nil {
 		return err
@@ -150,6 +202,43 @@ func (s *RealtimeStore) Register(ctx context.Context, session realtime.Session, 
 		return apperrors.ErrConflict
 	}
 	return err
+}
+
+// SetHand меняет признак на всех подключениях уже авторизованных участников. Redis сверяет
+// физическую сессию и публикует одно событие независимо от числа вкладок.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - session: сеанс участника конференции.
+//   - targets: идентификаторы участников, для которых изменяется состояние руки.
+//   - raised: true для поднятия руки, false для её опускания.
+func (s *RealtimeStore) SetHand(ctx context.Context, session realtime.Session, targets []string, raised bool) error {
+	if session.ID == "" || session.ConnectionID == "" || session.ConferenceID == "" || session.UserID == "" || session.ParticipantID == "" {
+		return apperrors.ErrForbidden
+	}
+	if len(targets) == 0 || (raised && (len(targets) != 1 || targets[0] != session.ParticipantID)) {
+		return apperrors.ErrForbidden
+	}
+	raw, err := json.Marshal(struct {
+		Session realtime.Session `json:"session"`
+		Targets []string         `json:"targets"`
+		Raised  bool             `json:"raised"`
+	}{session, targets, raised})
+	if err != nil {
+		return err
+	}
+	n, err := s.action(ctx, "hand", session.ConnectionID, string(raw), 0, time.Time{}).Int()
+	if err != nil {
+		return err
+	}
+	switch n {
+	case 1:
+		return nil
+	case 0:
+		return apperrors.ErrNotFound
+	default:
+		return apperrors.ErrForbidden
+	}
 }
 
 // Unregister закрывает физическую сессию и обновляет данные о распределенном присутствии

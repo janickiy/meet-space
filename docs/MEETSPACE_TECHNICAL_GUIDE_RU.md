@@ -266,7 +266,7 @@ meet-space/
 | Проверить права на запись | `internal/usecase/recordings/service.go` |
 | Проследить передачу команды записи | `internal/usecase/recordings/dispatcher.go`, `internal/infrastructure/postgres/recording_queue.go` |
 | Разобраться в WebRTC клиента | `frontend/src/media.ts`, `frontend/src/realtime.ts` |
-| Изменить экран информации о пользователе или группе | `frontend/src/components/PersonalInfoScreen.tsx`, `GroupChats.tsx`, `frontend/src/personalInfoNavigation.ts` |
+| Изменить экран информации о пользователе или группе | `frontend/src/components/PersonalInfoScreen.tsx`, `GroupChats.tsx`, `frontend/src/navigation.ts` |
 | Найти вкладки материалов и действия над сообщениями | `frontend/src/components/ConversationMaterials.tsx`, `ChatPanel.tsx`, `ForwardMessagesDialog.tsx` |
 | Проследить выбор SFU | `internal/usecase/media/controller.go`, `client.go`, `internal/infrastructure/redis/media.go` |
 | Найти обработку медиапотоков | `internal/infrastructure/sfu/manager.go`, `internal/infrastructure/composite/` |
@@ -631,7 +631,7 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 ## 4.3. Конференции, участники и приглашения
 
-Исходники: `internal/transport/http/guest_routes.go`, `internal/transport/http/invitation_routes.go`, `internal/transport/http/platform_routes.go`.
+Исходники: `internal/transport/http/invitation_routes.go`, `internal/transport/http/platform_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
@@ -710,7 +710,7 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 ## 4.6. Управление чатом конференции
 
-Исходники: `internal/transport/http/chat_actions_routes.go`.
+Исходники: `internal/transport/http/chat_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
@@ -805,13 +805,13 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 **Удаление нескольких сообщений** выполняется клиентом через существующий `DELETE .../messages/:messageId` для каждого выбранного сообщения. Это последовательность отдельных операций, а не транзакционный batch API: уже удалённые сообщения остаются удалёнными при ошибке следующего запроса, а оставшиеся можно повторить. Права на каждое удаление проверяет сервер; выбор нескольких сообщений не расширяет права автора или модератора. Служебные события звонков в такие действия не включаются.
 
-Источники: `internal/app/chat/forward_handler.go`, `internal/domain/chat/forward.go`, `internal/usecase/chat/forward.go`, `internal/infrastructure/postgres/chat_forward_repository.go`, `frontend/src/components/ChatPanel.tsx`.
+Источники: `internal/app/chat/handler.go`, `internal/domain/chat/forward.go`, `internal/usecase/chat/forward.go`, `internal/infrastructure/postgres/chat_forward_repository.go`, `frontend/src/components/ChatPanel.tsx`.
 
 <a id="section-030"></a>
 
 ## 4.9. Поиск в диалогах и защищённые файлы групп
 
-Исходники: `internal/transport/http/personal_asset_routes.go`, `internal/transport/http/personal_search_routes.go`.
+Исходники: `internal/transport/http/personal_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|

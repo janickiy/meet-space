@@ -22,12 +22,6 @@ import (
 //     видимости.
 //   - auth: Промежуточное ПО для аутентификации или обработчик учётных записей.
 func RegisterEngagementRoutes(router gin.IRouter, handler *engagementapp.Handler, auth gin.HandlerFunc) {
-	group := router.Group(APIV1Prefix+"/conferences/:id", auth,
-
-		func(c *gin.Context) {
-			c.Header("Cache-Control", "private, no-store")
-			c.Header("X-Content-Type-Options", "nosniff")
-			c.Next()
-		})
+	group := router.Group(APIV1Prefix+"/conferences/:id", auth, privateResponse)
 	group.POST("/reactions", handler.Reaction)
 }

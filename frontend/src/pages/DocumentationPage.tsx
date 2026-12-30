@@ -30,6 +30,11 @@ import {
 } from "../landing/docs";
 import "./documentation.css";
 
+/**
+ * Разбирает выделение внутри текста справки.
+ *
+ * @param text — Исходный текст.
+ */
 function renderParagraphText(text: string) {
   return text
     .split(/(\*\*[^*]+\*\*)/g)
@@ -48,6 +53,11 @@ function renderParagraphText(text: string) {
     );
 }
 
+/**
+ * Показывает иллюстрации раздела документации.
+ *
+ * @param screenshots — Иллюстрации с подписями.
+ */
 function DocumentationScreenshots({
   screenshots,
 }: {
@@ -87,12 +97,18 @@ function DocumentationScreenshots({
   );
 }
 
+/**
+ * Отображает пример кода с кнопкой копирования.
+ *
+ * @param code — Текст примера для копирования.
+ */
 function CodeBlock({
   code,
 }: {
   code: NonNullable<DocumentationSection["code"]>;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  /** Копирует фрагмент кода в буфер обмена. */
   async function copy() {
     try {
       await navigator.clipboard.writeText(code.value);
@@ -126,6 +142,7 @@ function CodeBlock({
   );
 }
 
+/** Выводит схему компонентов MeetSpace. */
 function ArchitectureMap() {
   return (
     <figure
@@ -218,6 +235,7 @@ const quickStarts = [
   },
 ];
 
+/** Ищет разделы справки и предлагает переход к ним. */
 function DocumentationSearch() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -277,6 +295,11 @@ function DocumentationSearch() {
       .slice(0, 8);
   }, [query]);
   useEffect(() => {
+    /**
+     * Закрывает подсказки при нажатии за пределами поиска.
+     *
+     * @param event — Событие указателя с координатами и целевым элементом.
+     */
     function outside(event: PointerEvent) {
       if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
     }
@@ -344,6 +367,11 @@ function DocumentationSearch() {
   );
 }
 
+/**
+ * Открывает нужную главу документации.
+ *
+ * @param slug — Идентификатор раздела документации.
+ */
 export function DocumentationPage({ slug = "overview" }: { slug?: string }) {
   const article =
     documentationArticles.find((item) => item.slug === slug) ||

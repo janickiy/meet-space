@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,12 +23,17 @@ import (
 	"gorm.io/gorm"
 )
 
+// tableMigrationDirectory возвращает путь к каталогу миграций таблиц.
 func tableMigrationDirectory() string {
 	return filepath.Join("..", "..", "..", "database", "migrations")
 }
 
-// Copy only the deployable table files. All integration cases therefore run
-// without a historical SQL directory, even while old files exist in a checkout.
+// copyTableMigrations копирует в тестовый каталог только поставляемые миграции таблиц, исключая
+// зависимость от исторического набора SQL.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - throughVersion: Необязательный верхний предел версии.
 func copyTableMigrations(t *testing.T, throughVersion ...int) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -51,9 +64,12 @@ func copyTableMigrations(t *testing.T, throughVersion ...int) string {
 	return dir
 }
 
-// Build the frozen initial schema through its three phases without invoking
-// RunMigrations or the adoption code. A catalog golden, captured from the old
-// SQL chain, independently checks that these declarations still describe v49.
+// bootstrapHistoricalDatabase разворачивает исходную схему в три этапа без вызова мигратора. Эталон
+// каталога из прежней цепочки SQL позволяет независимо проверить соответствие версии 49.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func bootstrapHistoricalDatabase(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	plan, err := loadMigrationPlan(copyTableMigrations(t))
@@ -91,6 +107,14 @@ func bootstrapHistoricalDatabase(t *testing.T, db *gorm.DB) {
 	}
 }
 
+// writeNumberedMigration создаёт файл SQL-миграции со стандартным именем.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - dir: Каталог для записи.
+//   - version: Номер миграции.
+//   - slug: Краткая часть имени файла.
+//   - sql: Текст миграции.
 func writeNumberedMigration(t *testing.T, dir string, version int, slug, sql string) string {
 	t.Helper()
 	name := fmt.Sprintf("%06d_%s.up.sql", version, slug)
@@ -100,6 +124,12 @@ func writeNumberedMigration(t *testing.T, dir string, version int, slug, sql str
 	return name
 }
 
+// migrationLedgerSnapshot сохраняет представление строк журнала миграций для
+// сравнения до и после обновления.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func migrationLedgerSnapshot(t *testing.T, db *gorm.DB) []string {
 	t.Helper()
 	var rows []string
@@ -109,9 +139,12 @@ func migrationLedgerSnapshot(t *testing.T, db *gorm.DB) []string {
 	return rows
 }
 
-// Include all application rows and sequence values: checking only one user
-// would miss accidental reseeding, ciphertext changes, lost chat/file metadata,
-// deleted jobs or sequence resets during adoption.
+// migrationDataSnapshot снимает состояние всех строк приложения и значений последовательностей для
+// обнаружения потери данных, повторного заполнения и изменений шифротекста.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func migrationDataSnapshot(t *testing.T, db *gorm.DB) map[string][]string {
 	t.Helper()
 	plan, err := loadMigrationPlan(tableMigrationDirectory())
@@ -153,8 +186,20 @@ func migrationDataSnapshot(t *testing.T, db *gorm.DB) map[string][]string {
 	return result
 }
 
+// seedMigrationData заполняет таблицы контрольными записями для проверки
+// сохранности данных при обновлении.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func seedMigrationData(t *testing.T, db *gorm.DB) {
 	t.Helper()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - query: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if err := db.Exec(query, args...).Error; err != nil {
@@ -178,6 +223,11 @@ func seedMigrationData(t *testing.T, db *gorm.DB) {
 	exec("INSERT INTO background_jobs(kind,entity_id,conference_id,user_id,dedup_key,payload) VALUES('integrations.calendar',?,?,?,'migration-fixture-job','{\"preserve\":true}')", recording, meeting, user)
 }
 
+// TestAuditTableBaselineMatchesHistoricalSchema проверяет соответствие исходного
+// набора таблиц исторической схеме.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineMatchesHistoricalSchema(t *testing.T) {
 	db := auditDatabase(t, 0)
 	dir := copyTableMigrations(t)
@@ -232,6 +282,11 @@ func TestAuditTableBaselineMatchesHistoricalSchema(t *testing.T) {
 	t.Logf("identical historical PostgreSQL definitions: %d", len(got))
 }
 
+// TestAuditTableBaselineUpgradePreservesDataAndHistory проверяет сохранность данных и журнала
+// миграций при переходе на исходный набор таблиц.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineUpgradePreservesDataAndHistory(t *testing.T) {
 	for _, aliases := range []bool{false, true} {
 		t.Run(fmt.Sprintf("hostChecksumVariants=%v", aliases), func(t *testing.T) {
@@ -289,6 +344,11 @@ func TestAuditTableBaselineUpgradePreservesDataAndHistory(t *testing.T) {
 	}
 }
 
+// TestAuditTableBaselineRejectsUntrustedStateWithoutDataLoss проверяет отказ от перехода с
+// неподтверждённой схемы без потери данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineRejectsUntrustedStateWithoutDataLoss(t *testing.T) {
 	for _, state := range []string{"checksum", "incomplete-history", "unknown-history", "untracked-data", "schema-drift"} {
 		t.Run(state, func(t *testing.T) {
@@ -321,6 +381,11 @@ func TestAuditTableBaselineRejectsUntrustedStateWithoutDataLoss(t *testing.T) {
 	}
 }
 
+// TestAuditTableBaselineOld50RegistersTableFilesWithoutDDL проверяет регистрацию файлов таблиц для
+// прежней версии 50 без выполнения DDL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineOld50RegistersTableFilesWithoutDDL(t *testing.T) {
 	for _, withHistory := range []bool{false, true} {
 		for _, drift := range []bool{false, true} {
@@ -377,6 +442,11 @@ func TestAuditTableBaselineOld50RegistersTableFilesWithoutDDL(t *testing.T) {
 	}
 }
 
+// TestAuditTableBaselineRejectsPartialTableRegistration проверяет отказ при неполной
+// регистрации исходных таблиц.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineRejectsPartialTableRegistration(t *testing.T) {
 	db := auditDatabase(t)
 	seedMigrationData(t, db)
@@ -399,6 +469,11 @@ func TestAuditTableBaselineRejectsPartialTableRegistration(t *testing.T) {
 	}
 }
 
+// TestTableBaselineFilesAndPhases проверяет состав файлов и порядок этапов
+// развёртывания исходной схемы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTableBaselineFilesAndPhases(t *testing.T) {
 	dir := copyTableMigrations(t)
 	plan, err := loadMigrationPlan(dir)
@@ -435,6 +510,11 @@ func TestTableBaselineFilesAndPhases(t *testing.T) {
 	}
 }
 
+// TestAuditTableBaselineFutureMigrationsAndGuards проверяет неизменность исходной схемы и
+// применение последующих миграций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineFutureMigrationsAndGuards(t *testing.T) {
 	db := auditDatabase(t)
 	seedMigrationData(t, db)
@@ -524,6 +604,11 @@ $migration$;`)
 	}
 }
 
+// TestAuditTableBaselineRejectsTransactionEscapeWithoutDataLoss проверяет отказ от миграции,
+// выходящей за пределы транзакции, без потери данных.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineRejectsTransactionEscapeWithoutDataLoss(t *testing.T) {
 	db := auditDatabase(t)
 	seedMigrationData(t, db)
@@ -545,6 +630,11 @@ SELECT 1/0;`)
 	}
 }
 
+// TestAuditTableBaselineConcurrentMigrationsPreserveData проверяет сохранность данных при
+// параллельном запуске миграций.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditTableBaselineConcurrentMigrationsPreserveData(t *testing.T) {
 	for _, historical := range []bool{false, true} {
 		t.Run(fmt.Sprintf("historical=%v", historical), func(t *testing.T) {
@@ -583,6 +673,11 @@ func TestAuditTableBaselineConcurrentMigrationsPreserveData(t *testing.T) {
 	}
 }
 
+// migrationUpgradeCount подсчитывает миграции обновления в плане указанного каталога.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - dir: Каталог миграций.
 func migrationUpgradeCount(t *testing.T, dir string) int {
 	t.Helper()
 	plan, err := loadMigrationPlan(dir)

@@ -424,11 +424,19 @@ const conferenceParticipantFields = `p.id, p.conference_id, p.user_id, ` + confe
 	p.camera_blocked, p.screen_blocked, p.media_policy_version, p.admission_state,
 	p.admission_decided_at, p.admission_version`
 
+// conferenceParticipantView строит запрос профилей участников конференции.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
 func conferenceParticipantView(db *gorm.DB) *gorm.DB {
 	return db.Table("conference_participants p").Joins(conferenceParticipantProfileJoin).Select(conferenceParticipantFields)
 }
 
-// WithSettings installs the shared retention policy reader before serving requests.
+// WithSettings подключает источник действующих правил хранения записей до начала обработки
+// запросов.
+//
+// @Parameters:
+//   - reader: источник политики хранения записей.
 func (r *ConferenceRepository) WithSettings(reader settings.Reader) *ConferenceRepository {
 	r.settings = reader
 	return r

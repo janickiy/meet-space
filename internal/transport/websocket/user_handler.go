@@ -175,6 +175,9 @@ func (h *UserHandler) BeginDrain(v bool) {
 
 // ShutdownContext останавливает выполнение новых задач и ожидает завершения закрытия ресурсов,
 // принадлежащих компоненту.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (h *UserHandler) ShutdownContext(ctx context.Context) error {
 	h.BeginDrain(true)
 	h.mu.Lock()
@@ -432,6 +435,9 @@ func (h *UserHandler) run(ctx context.Context, cancel context.CancelCauseFunc, c
 			case <-ctx.Done():
 				return
 			default:
+				if event.Type == domain.ConversationTyping {
+					continue // Losing an ephemeral hint must not close a slow socket.
+				}
 				return /* медленное повторное подключение сокета к достоверной истории */
 			}
 		}

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -9,8 +17,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// TestSessionOriginProtection checks browser CSRF rejection while preserving
-// non-browser JSON clients that do not send Origin or Fetch Metadata headers.
+// TestSessionOriginProtection проверяет отклонение межсайтовых запросов и поддержку JSON-клиентов
+// без Origin и Fetch Metadata.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSessionOriginProtection(t *testing.T) {
 	cases := []struct {
 		name, origin, fetchSite, contentType string
@@ -44,8 +55,11 @@ func TestSessionOriginProtection(t *testing.T) {
 	}
 }
 
-// TestSessionCookieSecurity ensures refresh credentials are inaccessible to
-// JavaScript, HTTPS-only, host-only and limited to the auth route prefix.
+// TestSessionCookieSecurity проверяет, что cookie обновления сессии недоступна JavaScript и
+// отправляется только по HTTPS на исходный хост в пределах пути авторизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSessionCookieSecurity(t *testing.T) {
 	h := (&Handler{}).WithSessionCookies("https://meet.example.invalid", true)
 	for _, raw := range []string{"synthetic-cookie", ""} {

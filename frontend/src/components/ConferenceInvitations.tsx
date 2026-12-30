@@ -12,11 +12,12 @@ import "./conference-invitations.css";
 const maxRecipients = 20;
 
 /**
- * Share a meeting link and open a separate recipient dialog when requested.
- * @param conference The meeting to share with participants.
- * @param link The invitation address returned for this chat, when available.
- * @param canInvite Whether the current user may send invitations through the server.
- * @param onBusyChange Notify the parent while an invitation request is in progress.
+ * Показывает ссылку на встречу и открывает отдельный выбор получателей.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param link — Ссылка для перехода.
+ * @param canInvite — Право приглашать участников.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
  */
 export function ConferenceInviteContent({
   conference,
@@ -63,10 +64,11 @@ export function ConferenceInviteContent({
 }
 
 /**
- * Invite recipients in a dedicated dialog and retain submission results until closed.
- * @param conference The meeting to invite recipients to.
- * @param onClose Return to the sharing dialog after closing or cancelling.
- * @param onBusyChange Keep the underlying dialog open while a request is pending.
+ * Сохраняет результаты отправки приглашений в диалоге до его закрытия.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param onClose — Обработчик закрытия.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
  */
 export function ConferenceInvitationModal({
   conference,
@@ -111,10 +113,11 @@ export function ConferenceInvitationModal({
 }
 
 /**
- * Collect email addresses and selected users, keeping input until invitations are accepted.
- * @param conferenceId The meeting that receives the selected participants.
- * @param onBusyChange Notify the parent while the invitation submission is pending.
- * @param onCancel Return to the sharing dialog without sending invitations.
+ * Собирает адреса и выбранных пользователей, сохраняя ввод до подтверждения отправки.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
+ * @param onCancel — Отмена действия и возврат из формы.
  */
 export function ConferenceInvitationForm({
   conferenceId,
@@ -138,19 +141,31 @@ export function ConferenceInvitationForm({
   }, [queryText]);
   const query = useQuery({
     queryKey: ["invitation-users", conferenceId, search],
+    /**
+     * Ищет доступных получателей по введённому запросу.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.invitationUsers(conferenceId, search, signal),
     enabled: Array.from(search).length >= 2,
     retry: false,
     staleTime: 30_000,
   });
   const invitation = useMutation({
+    /**
+     * Приглашает выбранных пользователей на встречу.
+     *
+     * @param recipients — Выбранные получатели приглашения.
+     */
     mutationFn: (recipients: { emails: string[]; userIds: string[] }) =>
       api.inviteParticipants(conferenceId, recipients),
+    /** Обновляет форму после отправки приглашений. */
     onSuccess: () => {
       setEmailsText("");
       setSelected([]);
       setQueryText("");
     },
+    /** Снимает состояние отправки приглашений. */
     onSettled: () => {
       submitting.current = false;
     },
@@ -160,11 +175,17 @@ export function ConferenceInvitationForm({
     return () => onBusyChange?.(false);
   }, [invitation.isPending, onBusyChange]);
 
+  /** Возвращает форму в режим редактирования. */
   function edit() {
     setValidation("");
     if (!invitation.isPending) invitation.reset();
   }
 
+  /**
+   * Добавляет или удаляет получателя.
+   *
+   * @param user — Учётная запись пользователя.
+   */
   function toggle(user: InvitationUser) {
     edit();
     if (selected.some((item) => item.id === user.id)) {
@@ -180,6 +201,11 @@ export function ConferenceInvitationForm({
     setSelected([...selected, user]);
   }
 
+  /**
+   * Отправляет список приглашённых участников.
+   *
+   * @param event — Событие отправки формы.
+   */
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;

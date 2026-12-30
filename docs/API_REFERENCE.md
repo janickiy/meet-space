@@ -65,7 +65,7 @@
 
 - **Ошибки:** 422 — недопустимые поля запроса; 409 пользователь занят/ключ использован иначе; 404 — адресат не найден
 
-Источники: [internal/transport/http/call_routes.go:35](../internal/transport/http/call_routes.go#L35), [internal/app/calls/handler.go:31](../internal/app/calls/handler.go#L31).
+Источники: [internal/transport/http/call_routes.go:38](../internal/transport/http/call_routes.go#L38), [internal/app/calls/handler.go:31](../internal/app/calls/handler.go#L31).
 
 ### `GET /api/v1/calls/active`
 
@@ -79,7 +79,7 @@
 
 - **Ошибки:** 401/403
 
-Источники: [internal/transport/http/call_routes.go:36](../internal/transport/http/call_routes.go#L36), [internal/app/calls/handler.go:79](../internal/app/calls/handler.go#L79).
+Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:79](../internal/app/calls/handler.go#L79).
 
 ### `GET /api/v1/calls/:id`
 
@@ -93,7 +93,7 @@
 
 - **Ошибки:** 404 нет доступного звонка; 422 — неверный UUID
 
-Источники: [internal/transport/http/call_routes.go:37](../internal/transport/http/call_routes.go#L37), [internal/app/calls/handler.go:61](../internal/app/calls/handler.go#L61).
+Источники: [internal/transport/http/call_routes.go:40](../internal/transport/http/call_routes.go#L40), [internal/app/calls/handler.go:61](../internal/app/calls/handler.go#L61).
 
 ### `POST /api/v1/calls/:id/accept`
 
@@ -107,7 +107,7 @@
 
 - **Ошибки:** 403 не callee; 409 уже не ringing/занят другим клиентом; 422
 
-Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
+Источники: [internal/transport/http/call_routes.go:42](../internal/transport/http/call_routes.go#L42), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
 
 ### `POST /api/v1/calls/:id/decline`
 
@@ -121,7 +121,7 @@
 
 - **Ошибки:** 403 не callee; 409 — операция недоступна в текущем состоянии; 422 id
 
-Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
+Источники: [internal/transport/http/call_routes.go:42](../internal/transport/http/call_routes.go#L42), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
 
 ### `POST /api/v1/calls/:id/cancel`
 
@@ -135,7 +135,7 @@
 
 - **Ошибки:** 403 не владелец клиента; 409 — операция недоступна в текущем состоянии; 422
 
-Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
+Источники: [internal/transport/http/call_routes.go:42](../internal/transport/http/call_routes.go#L42), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
 
 ### `POST /api/v1/calls/:id/end`
 
@@ -149,7 +149,7 @@
 
 - **Ошибки:** 403 не владелец клиента; 409 — операция недоступна в текущем состоянии; 422
 
-Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
+Источники: [internal/transport/http/call_routes.go:42](../internal/transport/http/call_routes.go#L42), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
 
 ### `POST /api/v1/calls/:id/heartbeat`
 
@@ -163,7 +163,7 @@
 
 - **Ошибки:** 409 не accepted/чужой clientId; 422
 
-Источники: [internal/transport/http/call_routes.go:39](../internal/transport/http/call_routes.go#L39), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
+Источники: [internal/transport/http/call_routes.go:42](../internal/transport/http/call_routes.go#L42), [internal/app/calls/handler.go:95](../internal/app/calls/handler.go#L95).
 
 
 <a id="api-group-3"></a>
@@ -182,7 +182,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:49](../internal/transport/http/chat_actions_routes.go#L49), [internal/app/chat/actions_handler.go:43](../internal/app/chat/actions_handler.go#L43).
+Источники: [internal/transport/http/chat_routes.go:118](../internal/transport/http/chat_routes.go#L118), [internal/app/chat/actions_handler.go:43](../internal/app/chat/actions_handler.go#L43).
 
 ### `GET /api/v1/conferences/:id/chat/members`
 
@@ -196,7 +196,7 @@
 
 - **Ошибки:** 403; 422 cursor/limit; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:50](../internal/transport/http/chat_actions_routes.go#L50), [internal/app/chat/actions_handler.go:60](../internal/app/chat/actions_handler.go#L60).
+Источники: [internal/transport/http/chat_routes.go:119](../internal/transport/http/chat_routes.go#L119), [internal/app/chat/actions_handler.go:60](../internal/app/chat/actions_handler.go#L60).
 
 ### `PATCH /api/v1/conferences/:id/chat/info`
 
@@ -210,7 +210,7 @@
 
 - **Ошибки:** 403 право canEdit; 422 — недопустимые поля запроса; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:51](../internal/transport/http/chat_actions_routes.go#L51), [internal/app/chat/actions_handler.go:86](../internal/app/chat/actions_handler.go#L86).
+Источники: [internal/transport/http/chat_routes.go:120](../internal/transport/http/chat_routes.go#L120), [internal/app/chat/actions_handler.go:86](../internal/app/chat/actions_handler.go#L86).
 
 ### `GET /api/v1/conferences/:id/chat/preferences`
 
@@ -224,7 +224,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:52](../internal/transport/http/chat_actions_routes.go#L52), [internal/app/chat/actions_handler.go:107](../internal/app/chat/actions_handler.go#L107).
+Источники: [internal/transport/http/chat_routes.go:121](../internal/transport/http/chat_routes.go#L121), [internal/app/chat/actions_handler.go:107](../internal/app/chat/actions_handler.go#L107).
 
 ### `PUT /api/v1/conferences/:id/chat/preferences`
 
@@ -238,7 +238,7 @@
 
 - **Ошибки:** 422 поле отсутствует; 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:53](../internal/transport/http/chat_actions_routes.go#L53), [internal/app/chat/actions_handler.go:124](../internal/app/chat/actions_handler.go#L124).
+Источники: [internal/transport/http/chat_routes.go:122](../internal/transport/http/chat_routes.go#L122), [internal/app/chat/actions_handler.go:124](../internal/app/chat/actions_handler.go#L124).
 
 ### `DELETE /api/v1/conferences/:id/chat/membership`
 
@@ -252,7 +252,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:54](../internal/transport/http/chat_actions_routes.go#L54), [internal/app/chat/actions_handler.go:152](../internal/app/chat/actions_handler.go#L152).
+Источники: [internal/transport/http/chat_routes.go:123](../internal/transport/http/chat_routes.go#L123), [internal/app/chat/actions_handler.go:152](../internal/app/chat/actions_handler.go#L152).
 
 ### `GET /api/v1/conferences/:id/chat/messages/search`
 
@@ -266,7 +266,7 @@
 
 - **Ошибки:** 422 q/cursor/limit; 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:55](../internal/transport/http/chat_actions_routes.go#L55), [internal/app/chat/actions_handler.go:168](../internal/app/chat/actions_handler.go#L168).
+Источники: [internal/transport/http/chat_routes.go:124](../internal/transport/http/chat_routes.go#L124), [internal/app/chat/actions_handler.go:168](../internal/app/chat/actions_handler.go#L168).
 
 ### `GET /api/v1/conferences/:id/chat/messages/:messageId/context`
 
@@ -280,7 +280,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:56](../internal/transport/http/chat_actions_routes.go#L56), [internal/app/chat/actions_handler.go:189](../internal/app/chat/actions_handler.go#L189).
+Источники: [internal/transport/http/chat_routes.go:125](../internal/transport/http/chat_routes.go#L125), [internal/app/chat/actions_handler.go:189](../internal/app/chat/actions_handler.go#L189).
 
 ### `GET /api/v1/conferences/:id/chat/materials`
 
@@ -294,7 +294,7 @@
 
 - **Ошибки:** 422 kind/cursor/limit; 403; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:57](../internal/transport/http/chat_actions_routes.go#L57), [internal/app/chat/actions_handler.go:210](../internal/app/chat/actions_handler.go#L210).
+Источники: [internal/transport/http/chat_routes.go:126](../internal/transport/http/chat_routes.go#L126), [internal/app/chat/actions_handler.go:210](../internal/app/chat/actions_handler.go#L210).
 
 ### `GET /api/v1/conferences/:id/chat/pins`
 
@@ -308,7 +308,7 @@
 
 - **Ошибки:** 403; 422 cursor/limit; 404
 
-Источники: [internal/transport/http/chat_actions_routes.go:58](../internal/transport/http/chat_actions_routes.go#L58), [internal/app/chat/actions_handler.go:231](../internal/app/chat/actions_handler.go#L231).
+Источники: [internal/transport/http/chat_routes.go:127](../internal/transport/http/chat_routes.go#L127), [internal/app/chat/actions_handler.go:231](../internal/app/chat/actions_handler.go#L231).
 
 ### `PUT /api/v1/conferences/:id/chat/pins/:messageId`
 
@@ -322,7 +322,7 @@
 
 - **Ошибки:** 403; 404 сообщение удалено/не найдено
 
-Источники: [internal/transport/http/chat_actions_routes.go:59](../internal/transport/http/chat_actions_routes.go#L59), [internal/app/chat/actions_handler.go:255](../internal/app/chat/actions_handler.go#L255).
+Источники: [internal/transport/http/chat_routes.go:128](../internal/transport/http/chat_routes.go#L128), [internal/app/chat/actions_handler.go:255](../internal/app/chat/actions_handler.go#L255).
 
 ### `DELETE /api/v1/conferences/:id/chat/pins/:messageId`
 
@@ -336,7 +336,7 @@
 
 - **Ошибки:** 403; 422 — неверный UUID
 
-Источники: [internal/transport/http/chat_actions_routes.go:60](../internal/transport/http/chat_actions_routes.go#L60), [internal/app/chat/actions_handler.go:255](../internal/app/chat/actions_handler.go#L255).
+Источники: [internal/transport/http/chat_routes.go:129](../internal/transport/http/chat_routes.go#L129), [internal/app/chat/actions_handler.go:255](../internal/app/chat/actions_handler.go#L255).
 
 
 <a id="api-group-4"></a>
@@ -355,7 +355,7 @@
 
 - **Ошибки:** 403 членство/выход из чата; 422 cursor/limit; 404
 
-Источники: [internal/transport/http/chat_routes.go:69](../internal/transport/http/chat_routes.go#L69), [internal/app/chat/handler.go:57](../internal/app/chat/handler.go#L57).
+Источники: [internal/transport/http/chat_routes.go:79](../internal/transport/http/chat_routes.go#L79), [internal/app/chat/handler.go:78](../internal/app/chat/handler.go#L78).
 
 ### `GET /api/v1/conversations/:id/messages`
 
@@ -369,7 +369,7 @@
 
 - **Ошибки:** 403 членство/выход из чата; 422 cursor/limit; 404
 
-Источники: [internal/transport/http/chat_routes.go:69](../internal/transport/http/chat_routes.go#L69), [internal/app/chat/handler.go:57](../internal/app/chat/handler.go#L57).
+Источники: [internal/transport/http/chat_routes.go:79](../internal/transport/http/chat_routes.go#L79), [internal/app/chat/handler.go:78](../internal/app/chat/handler.go#L78).
 
 ### `POST /api/v1/conferences/:id/messages`
 
@@ -383,7 +383,7 @@
 
 - **Ошибки:** 409 ключ использован с другим содержимым/чат доступен только для чтения/вложение не готово; 422 — недопустимые поля запроса; 403
 
-Источники: [internal/transport/http/chat_routes.go:70](../internal/transport/http/chat_routes.go#L70), [internal/app/chat/handler.go:84](../internal/app/chat/handler.go#L84).
+Источники: [internal/transport/http/chat_routes.go:80](../internal/transport/http/chat_routes.go#L80), [internal/app/chat/handler.go:105](../internal/app/chat/handler.go#L105).
 
 ### `POST /api/v1/conversations/:id/messages`
 
@@ -397,7 +397,7 @@
 
 - **Ошибки:** 409 ключ использован с другим содержимым/чат доступен только для чтения/вложение не готово; 422 — недопустимые поля запроса; 403
 
-Источники: [internal/transport/http/chat_routes.go:70](../internal/transport/http/chat_routes.go#L70), [internal/app/chat/handler.go:84](../internal/app/chat/handler.go#L84).
+Источники: [internal/transport/http/chat_routes.go:80](../internal/transport/http/chat_routes.go#L80), [internal/app/chat/handler.go:105](../internal/app/chat/handler.go#L105).
 
 ### `PATCH /api/v1/conferences/:id/messages/:messageId`
 
@@ -411,7 +411,7 @@
 
 - **Ошибки:** 403 чужое/служебное сообщение; 409 сообщение удалено или чат доступен только для чтения; 422 пустой текст; 404
 
-Источники: [internal/transport/http/chat_routes.go:71](../internal/transport/http/chat_routes.go#L71), [internal/app/chat/handler.go:109](../internal/app/chat/handler.go#L109).
+Источники: [internal/transport/http/chat_routes.go:84](../internal/transport/http/chat_routes.go#L84), [internal/app/chat/handler.go:155](../internal/app/chat/handler.go#L155).
 
 ### `PATCH /api/v1/conversations/:id/messages/:messageId`
 
@@ -427,7 +427,7 @@
 
 - **Ошибки:** 403 чужое/служебное сообщение; 409 сообщение удалено или чат доступен только для чтения; 422 пустой текст; 404
 
-Источники: [internal/transport/http/chat_routes.go:71](../internal/transport/http/chat_routes.go#L71), [internal/app/chat/handler.go:109](../internal/app/chat/handler.go#L109).
+Источники: [internal/transport/http/chat_routes.go:84](../internal/transport/http/chat_routes.go#L84), [internal/app/chat/handler.go:155](../internal/app/chat/handler.go#L155).
 
 ### `DELETE /api/v1/conferences/:id/messages/:messageId`
 
@@ -441,7 +441,7 @@
 
 - **Ошибки:** 403 чужое/история звонка; 409 — чат доступен только для чтения; 404
 
-Источники: [internal/transport/http/chat_routes.go:72](../internal/transport/http/chat_routes.go#L72), [internal/app/chat/handler.go:135](../internal/app/chat/handler.go#L135).
+Источники: [internal/transport/http/chat_routes.go:85](../internal/transport/http/chat_routes.go#L85), [internal/app/chat/handler.go:216](../internal/app/chat/handler.go#L216).
 
 ### `DELETE /api/v1/conversations/:id/messages/:messageId`
 
@@ -457,7 +457,7 @@
 
 - **Ошибки:** 403 чужое/история звонка; 409 — чат доступен только для чтения; 404
 
-Источники: [internal/transport/http/chat_routes.go:72](../internal/transport/http/chat_routes.go#L72), [internal/app/chat/handler.go:135](../internal/app/chat/handler.go#L135).
+Источники: [internal/transport/http/chat_routes.go:85](../internal/transport/http/chat_routes.go#L85), [internal/app/chat/handler.go:216](../internal/app/chat/handler.go#L216).
 
 ### `GET /api/v1/conferences/:id/chat/read`
 
@@ -471,7 +471,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:73](../internal/transport/http/chat_routes.go#L73), [internal/app/chat/handler.go:156](../internal/app/chat/handler.go#L156).
+Источники: [internal/transport/http/chat_routes.go:87](../internal/transport/http/chat_routes.go#L87), [internal/app/chat/handler.go:237](../internal/app/chat/handler.go#L237).
 
 ### `GET /api/v1/conversations/:id/chat/read`
 
@@ -485,7 +485,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:73](../internal/transport/http/chat_routes.go#L73), [internal/app/chat/handler.go:156](../internal/app/chat/handler.go#L156).
+Источники: [internal/transport/http/chat_routes.go:87](../internal/transport/http/chat_routes.go#L87), [internal/app/chat/handler.go:237](../internal/app/chat/handler.go#L237).
 
 ### `PUT /api/v1/conferences/:id/chat/read`
 
@@ -499,7 +499,7 @@
 
 - **Ошибки:** 422 — неверный UUID; 403; 404 сообщение вне доступной истории
 
-Источники: [internal/transport/http/chat_routes.go:74](../internal/transport/http/chat_routes.go#L74), [internal/app/chat/handler.go:174](../internal/app/chat/handler.go#L174).
+Источники: [internal/transport/http/chat_routes.go:88](../internal/transport/http/chat_routes.go#L88), [internal/app/chat/handler.go:255](../internal/app/chat/handler.go#L255).
 
 ### `PUT /api/v1/conversations/:id/chat/read`
 
@@ -513,7 +513,7 @@
 
 - **Ошибки:** 422 — неверный UUID; 403; 404 сообщение вне доступной истории
 
-Источники: [internal/transport/http/chat_routes.go:74](../internal/transport/http/chat_routes.go#L74), [internal/app/chat/handler.go:174](../internal/app/chat/handler.go#L174).
+Источники: [internal/transport/http/chat_routes.go:88](../internal/transport/http/chat_routes.go#L88), [internal/app/chat/handler.go:255](../internal/app/chat/handler.go#L255).
 
 ### `POST /api/v1/conferences/:id/attachments/init`
 
@@ -527,7 +527,7 @@
 
 - **Ошибки:** 422 метаданные/MIME/размер; 409 конфликт ключа или чат доступен только для чтения; 403
 
-Источники: [internal/transport/http/chat_routes.go:75](../internal/transport/http/chat_routes.go#L75), [internal/app/chat/handler.go:196](../internal/app/chat/handler.go#L196).
+Источники: [internal/transport/http/chat_routes.go:89](../internal/transport/http/chat_routes.go#L89), [internal/app/chat/handler.go:277](../internal/app/chat/handler.go#L277).
 
 ### `POST /api/v1/conversations/:id/attachments/init`
 
@@ -541,7 +541,7 @@
 
 - **Ошибки:** 422 метаданные/MIME/размер; 409 конфликт ключа или чат доступен только для чтения; 403
 
-Источники: [internal/transport/http/chat_routes.go:75](../internal/transport/http/chat_routes.go#L75), [internal/app/chat/handler.go:196](../internal/app/chat/handler.go#L196).
+Источники: [internal/transport/http/chat_routes.go:89](../internal/transport/http/chat_routes.go#L89), [internal/app/chat/handler.go:277](../internal/app/chat/handler.go#L277).
 
 ### `PUT /api/v1/conferences/:id/attachments/:attachmentId/content`
 
@@ -555,7 +555,7 @@
 
 - **Ошибки:** 422 размер/содержимое; 409 истёк срок загрузки, она уже выполняется или чат доступен только для чтения; 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:76](../internal/transport/http/chat_routes.go#L76), [internal/app/chat/handler.go:221](../internal/app/chat/handler.go#L221).
+Источники: [internal/transport/http/chat_routes.go:90](../internal/transport/http/chat_routes.go#L90), [internal/app/chat/handler.go:302](../internal/app/chat/handler.go#L302).
 
 ### `PUT /api/v1/conversations/:id/attachments/:attachmentId/content`
 
@@ -569,7 +569,7 @@
 
 - **Ошибки:** 422 размер/содержимое; 409 истёк срок загрузки, она уже выполняется или чат доступен только для чтения; 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:76](../internal/transport/http/chat_routes.go#L76), [internal/app/chat/handler.go:221](../internal/app/chat/handler.go#L221).
+Источники: [internal/transport/http/chat_routes.go:90](../internal/transport/http/chat_routes.go#L90), [internal/app/chat/handler.go:302](../internal/app/chat/handler.go#L302).
 
 ### `POST /api/v1/conferences/:id/attachments/:attachmentId/finalize`
 
@@ -583,7 +583,7 @@
 
 - **Ошибки:** 409 файл не загружен/состояние; 422 содержимое; 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:77](../internal/transport/http/chat_routes.go#L77), [internal/app/chat/handler.go:248](../internal/app/chat/handler.go#L248).
+Источники: [internal/transport/http/chat_routes.go:91](../internal/transport/http/chat_routes.go#L91), [internal/app/chat/handler.go:329](../internal/app/chat/handler.go#L329).
 
 ### `POST /api/v1/conversations/:id/attachments/:attachmentId/finalize`
 
@@ -597,7 +597,7 @@
 
 - **Ошибки:** 409 файл не загружен/состояние; 422 содержимое; 403; 404
 
-Источники: [internal/transport/http/chat_routes.go:77](../internal/transport/http/chat_routes.go#L77), [internal/app/chat/handler.go:248](../internal/app/chat/handler.go#L248).
+Источники: [internal/transport/http/chat_routes.go:91](../internal/transport/http/chat_routes.go#L91), [internal/app/chat/handler.go:329](../internal/app/chat/handler.go#L329).
 
 ### `GET /api/v1/conferences/:id/attachments/:attachmentId/download`
 
@@ -611,7 +611,7 @@
 
 - **Ошибки:** 403; 404 недоступное/удаленное вложение
 
-Источники: [internal/transport/http/chat_routes.go:78](../internal/transport/http/chat_routes.go#L78), [internal/app/chat/handler.go:272](../internal/app/chat/handler.go#L272).
+Источники: [internal/transport/http/chat_routes.go:92](../internal/transport/http/chat_routes.go#L92), [internal/app/chat/handler.go:353](../internal/app/chat/handler.go#L353).
 
 ### `GET /api/v1/conversations/:id/attachments/:attachmentId/download`
 
@@ -625,7 +625,7 @@
 
 - **Ошибки:** 403; 404 недоступное/удаленное вложение
 
-Источники: [internal/transport/http/chat_routes.go:78](../internal/transport/http/chat_routes.go#L78), [internal/app/chat/handler.go:272](../internal/app/chat/handler.go#L272).
+Источники: [internal/transport/http/chat_routes.go:92](../internal/transport/http/chat_routes.go#L92), [internal/app/chat/handler.go:353](../internal/app/chat/handler.go#L353).
 
 
 <a id="api-group-5"></a>
@@ -644,7 +644,7 @@
 
 - **Ошибки:** 403 гость/нет допуска; 409 конференция не active или запись уже активна; 422 mode/segment; 404
 
-Источники: [internal/transport/http/conference_recording_routes.go:19](../internal/transport/http/conference_recording_routes.go#L19), [internal/app/recordings/handler.go:116](../internal/app/recordings/handler.go#L116).
+Источники: [internal/transport/http/conference_recording_routes.go:28](../internal/transport/http/conference_recording_routes.go#L28), [internal/app/recordings/handler.go:141](../internal/app/recordings/handler.go#L141).
 
 ### `GET /api/v1/conferences/:id/recordings`
 
@@ -658,7 +658,7 @@
 
 - **Ошибки:** 403; 404; 422
 
-Источники: [internal/transport/http/conference_recording_routes.go:20](../internal/transport/http/conference_recording_routes.go#L20), [internal/app/recordings/handler.go:202](../internal/app/recordings/handler.go#L202).
+Источники: [internal/transport/http/conference_recording_routes.go:29](../internal/transport/http/conference_recording_routes.go#L29), [internal/app/recordings/handler.go:227](../internal/app/recordings/handler.go#L227).
 
 ### `GET /api/v1/conferences/:id/recordings/:recordingId`
 
@@ -672,7 +672,7 @@
 
 - **Ошибки:** 403; 404 — запись относится к другой конференции или удалена
 
-Источники: [internal/transport/http/conference_recording_routes.go:21](../internal/transport/http/conference_recording_routes.go#L21), [internal/app/recordings/handler.go:181](../internal/app/recordings/handler.go#L181).
+Источники: [internal/transport/http/conference_recording_routes.go:30](../internal/transport/http/conference_recording_routes.go#L30), [internal/app/recordings/handler.go:206](../internal/app/recordings/handler.go#L206).
 
 ### `DELETE /api/v1/conferences/:id/recordings/:recordingId`
 
@@ -686,7 +686,7 @@
 
 - **Ошибки:** 403; 409 — запись ещё обрабатывается; 404; ошибка хранилища 500/503
 
-Источники: [internal/transport/http/conference_recording_routes.go:22](../internal/transport/http/conference_recording_routes.go#L22), [internal/app/recordings/handler.go:161](../internal/app/recordings/handler.go#L161).
+Источники: [internal/transport/http/conference_recording_routes.go:31](../internal/transport/http/conference_recording_routes.go#L31), [internal/app/recordings/handler.go:186](../internal/app/recordings/handler.go#L186).
 
 ### `POST /api/v1/conferences/:id/recordings/:recordingId/stop`
 
@@ -700,7 +700,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/conference_recording_routes.go:23](../internal/transport/http/conference_recording_routes.go#L23), [internal/app/recordings/handler.go:137](../internal/app/recordings/handler.go#L137).
+Источники: [internal/transport/http/conference_recording_routes.go:32](../internal/transport/http/conference_recording_routes.go#L32), [internal/app/recordings/handler.go:162](../internal/app/recordings/handler.go#L162).
 
 
 <a id="api-group-6"></a>
@@ -738,7 +738,7 @@
 
 - **Ошибки:** 422 emoji; 403 допуск; 409 не active; 429 лимит реакций
 
-Источники: [internal/transport/http/engagement_routes.go:24](../internal/transport/http/engagement_routes.go#L24), [internal/app/engagement/handler.go:117](../internal/app/engagement/handler.go#L117).
+Источники: [internal/transport/http/engagement_routes.go:26](../internal/transport/http/engagement_routes.go#L26), [internal/app/engagement/handler.go:117](../internal/app/engagement/handler.go#L117).
 
 
 <a id="api-group-8"></a>
@@ -757,7 +757,7 @@
 
 - **Ошибки:** 422 фильтр; 403
 
-Источники: [internal/transport/http/folder_routes.go:38](../internal/transport/http/folder_routes.go#L38), [internal/app/folders/handler.go:227](../internal/app/folders/handler.go#L227).
+Источники: [internal/transport/http/folder_routes.go:41](../internal/transport/http/folder_routes.go#L41), [internal/app/folders/handler.go:227](../internal/app/folders/handler.go#L227).
 
 ### `POST /api/v1/folders`
 
@@ -771,7 +771,7 @@
 
 - **Ошибки:** 422 name; 409 лимит 100 папок/конфликт имени
 
-Источники: [internal/transport/http/folder_routes.go:39](../internal/transport/http/folder_routes.go#L39), [internal/app/folders/handler.go:241](../internal/app/folders/handler.go#L241).
+Источники: [internal/transport/http/folder_routes.go:42](../internal/transport/http/folder_routes.go#L42), [internal/app/folders/handler.go:241](../internal/app/folders/handler.go#L241).
 
 ### `PUT /api/v1/folders/order`
 
@@ -785,7 +785,7 @@
 
 - **Ошибки:** 422 список; 409 набор устарел; 403
 
-Источники: [internal/transport/http/folder_routes.go:40](../internal/transport/http/folder_routes.go#L40), [internal/app/folders/handler.go:319](../internal/app/folders/handler.go#L319).
+Источники: [internal/transport/http/folder_routes.go:43](../internal/transport/http/folder_routes.go#L43), [internal/app/folders/handler.go:319](../internal/app/folders/handler.go#L319).
 
 ### `GET /api/v1/folders/:id`
 
@@ -799,7 +799,7 @@
 
 - **Ошибки:** 404 чужая/нет папки
 
-Источники: [internal/transport/http/folder_routes.go:41](../internal/transport/http/folder_routes.go#L41), [internal/app/folders/handler.go:261](../internal/app/folders/handler.go#L261).
+Источники: [internal/transport/http/folder_routes.go:44](../internal/transport/http/folder_routes.go#L44), [internal/app/folders/handler.go:261](../internal/app/folders/handler.go#L261).
 
 ### `PATCH /api/v1/folders/:id`
 
@@ -813,7 +813,7 @@
 
 - **Ошибки:** 422 имя; 409 конфликт имени; 404
 
-Источники: [internal/transport/http/folder_routes.go:42](../internal/transport/http/folder_routes.go#L42), [internal/app/folders/handler.go:278](../internal/app/folders/handler.go#L278).
+Источники: [internal/transport/http/folder_routes.go:45](../internal/transport/http/folder_routes.go#L45), [internal/app/folders/handler.go:278](../internal/app/folders/handler.go#L278).
 
 ### `DELETE /api/v1/folders/:id`
 
@@ -827,7 +827,7 @@
 
 - **Ошибки:** 404
 
-Источники: [internal/transport/http/folder_routes.go:43](../internal/transport/http/folder_routes.go#L43), [internal/app/folders/handler.go:302](../internal/app/folders/handler.go#L302).
+Источники: [internal/transport/http/folder_routes.go:46](../internal/transport/http/folder_routes.go#L46), [internal/app/folders/handler.go:302](../internal/app/folders/handler.go#L302).
 
 ### `GET /api/v1/folders/:id/items`
 
@@ -841,7 +841,7 @@
 
 - **Ошибки:** 422 фильтр/cursor; 404
 
-Источники: [internal/transport/http/folder_routes.go:44](../internal/transport/http/folder_routes.go#L44), [internal/app/folders/handler.go:408](../internal/app/folders/handler.go#L408).
+Источники: [internal/transport/http/folder_routes.go:47](../internal/transport/http/folder_routes.go#L47), [internal/app/folders/handler.go:408](../internal/app/folders/handler.go#L408).
 
 ### `GET /api/v1/folder-items`
 
@@ -855,7 +855,7 @@
 
 - **Ошибки:** 422 фильтр/cursor; 404 folder
 
-Источники: [internal/transport/http/folder_routes.go:45](../internal/transport/http/folder_routes.go#L45), [internal/app/folders/handler.go:430](../internal/app/folders/handler.go#L430).
+Источники: [internal/transport/http/folder_routes.go:48](../internal/transport/http/folder_routes.go#L48), [internal/app/folders/handler.go:430](../internal/app/folders/handler.go#L430).
 
 ### `PUT /api/v1/folders/:id/items/:kind/:itemId`
 
@@ -869,7 +869,7 @@
 
 - **Ошибки:** 422 kind; 403 элемент недоступен; 404
 
-Источники: [internal/transport/http/folder_routes.go:46](../internal/transport/http/folder_routes.go#L46), [internal/app/folders/handler.go:343](../internal/app/folders/handler.go#L343).
+Источники: [internal/transport/http/folder_routes.go:49](../internal/transport/http/folder_routes.go#L49), [internal/app/folders/handler.go:343](../internal/app/folders/handler.go#L343).
 
 ### `DELETE /api/v1/folders/:id/items/:kind/:itemId`
 
@@ -883,7 +883,7 @@
 
 - **Ошибки:** 422 kind; 403/404 недоступно
 
-Источники: [internal/transport/http/folder_routes.go:47](../internal/transport/http/folder_routes.go#L47), [internal/app/folders/handler.go:350](../internal/app/folders/handler.go#L350).
+Источники: [internal/transport/http/folder_routes.go:50](../internal/transport/http/folder_routes.go#L50), [internal/app/folders/handler.go:350](../internal/app/folders/handler.go#L350).
 
 
 <a id="api-group-9"></a>
@@ -902,7 +902,7 @@
 
 - **Ошибки:** 401 ошибочный токен; 403 обычный аккаунт/другая конференция/отклонен; 404 code; 409 завершена; 422 имя; 429
 
-Источники: [internal/transport/http/guest_routes.go:23](../internal/transport/http/guest_routes.go#L23), [internal/app/conferences/guest_handler.go:23](../internal/app/conferences/guest_handler.go#L23).
+Источники: [internal/transport/http/invitation_routes.go:47](../internal/transport/http/invitation_routes.go#L47), [internal/app/conferences/guest_handler.go:23](../internal/app/conferences/guest_handler.go#L23).
 
 
 <a id="api-group-10"></a>
@@ -921,7 +921,7 @@
 
 - **Ошибки:** 401/403
 
-Источники: [internal/transport/http/integration_routes.go:52](../internal/transport/http/integration_routes.go#L52), [internal/app/integrations/handler.go:39](../internal/app/integrations/handler.go#L39).
+Источники: [internal/transport/http/integration_routes.go:50](../internal/transport/http/integration_routes.go#L50), [internal/app/integrations/handler.go:39](../internal/app/integrations/handler.go#L39).
 
 ### `PUT /api/v1/notifications/preferences`
 
@@ -935,7 +935,7 @@
 
 - **Ошибки:** 400 JSON; 401/403
 
-Источники: [internal/transport/http/integration_routes.go:53](../internal/transport/http/integration_routes.go#L53), [internal/app/integrations/handler.go:53](../internal/app/integrations/handler.go#L53).
+Источники: [internal/transport/http/integration_routes.go:51](../internal/transport/http/integration_routes.go#L51), [internal/app/integrations/handler.go:53](../internal/app/integrations/handler.go#L53).
 
 ### `GET /api/v1/notifications/devices`
 
@@ -949,7 +949,7 @@
 
 - **Ошибки:** 401/403
 
-Источники: [internal/transport/http/integration_routes.go:54](../internal/transport/http/integration_routes.go#L54), [internal/app/integrations/handler.go:70](../internal/app/integrations/handler.go#L70).
+Источники: [internal/transport/http/integration_routes.go:52](../internal/transport/http/integration_routes.go#L52), [internal/app/integrations/handler.go:70](../internal/app/integrations/handler.go#L70).
 
 ### `POST /api/v1/notifications/devices`
 
@@ -963,7 +963,7 @@
 
 - **Ошибки:** 422 — недопустимые поля запроса; 503 push/cipher недоступны
 
-Источники: [internal/transport/http/integration_routes.go:55](../internal/transport/http/integration_routes.go#L55), [internal/app/integrations/handler.go:85](../internal/app/integrations/handler.go#L85).
+Источники: [internal/transport/http/integration_routes.go:53](../internal/transport/http/integration_routes.go#L53), [internal/app/integrations/handler.go:85](../internal/app/integrations/handler.go#L85).
 
 ### `DELETE /api/v1/notifications/devices/:deviceId`
 
@@ -977,7 +977,7 @@
 
 - **Ошибки:** 422 — неверный UUID; 404 чужое/не найдено
 
-Источники: [internal/transport/http/integration_routes.go:56](../internal/transport/http/integration_routes.go#L56), [internal/app/integrations/handler.go:102](../internal/app/integrations/handler.go#L102).
+Источники: [internal/transport/http/integration_routes.go:54](../internal/transport/http/integration_routes.go#L54), [internal/app/integrations/handler.go:102](../internal/app/integrations/handler.go#L102).
 
 ### `GET /api/v1/integrations/capabilities`
 
@@ -991,7 +991,7 @@
 
 - **Ошибки:** 401/403
 
-Источники: [internal/transport/http/integration_routes.go:58](../internal/transport/http/integration_routes.go#L58), [internal/app/integrations/handler.go:30](../internal/app/integrations/handler.go#L30).
+Источники: [internal/transport/http/integration_routes.go:56](../internal/transport/http/integration_routes.go#L56), [internal/app/integrations/handler.go:30](../internal/app/integrations/handler.go#L30).
 
 ### `GET /api/v1/integrations/calendars`
 
@@ -1005,7 +1005,7 @@
 
 - **Ошибки:** 401/403
 
-Источники: [internal/transport/http/integration_routes.go:59](../internal/transport/http/integration_routes.go#L59), [internal/app/integrations/handler.go:119](../internal/app/integrations/handler.go#L119).
+Источники: [internal/transport/http/integration_routes.go:57](../internal/transport/http/integration_routes.go#L57), [internal/app/integrations/handler.go:119](../internal/app/integrations/handler.go#L119).
 
 ### `POST /api/v1/integrations/calendars/mock`
 
@@ -1019,7 +1019,7 @@
 
 - **Ошибки:** 503 mock connect выключен
 
-Источники: [internal/transport/http/integration_routes.go:60](../internal/transport/http/integration_routes.go#L60), [internal/app/integrations/handler.go:134](../internal/app/integrations/handler.go#L134).
+Источники: [internal/transport/http/integration_routes.go:58](../internal/transport/http/integration_routes.go#L58), [internal/app/integrations/handler.go:134](../internal/app/integrations/handler.go#L134).
 
 ### `GET /api/v1/integrations/calendars/:provider/connect`
 
@@ -1033,7 +1033,7 @@
 
 - **Ошибки:** 503 иной provider/OAuth/cipher недоступны
 
-Источники: [internal/transport/http/integration_routes.go:61](../internal/transport/http/integration_routes.go#L61), [internal/app/integrations/handler.go:151](../internal/app/integrations/handler.go#L151).
+Источники: [internal/transport/http/integration_routes.go:59](../internal/transport/http/integration_routes.go#L59), [internal/app/integrations/handler.go:151](../internal/app/integrations/handler.go#L151).
 
 ### `POST /api/v1/integrations/calendars/:provider/callback`
 
@@ -1047,7 +1047,7 @@
 
 - **Ошибки:** 422 — недопустимые поля запроса/истекший или использованный state; 503 provider/cipher/обмен OAuth
 
-Источники: [internal/transport/http/integration_routes.go:62](../internal/transport/http/integration_routes.go#L62), [internal/app/integrations/handler.go:172](../internal/app/integrations/handler.go#L172).
+Источники: [internal/transport/http/integration_routes.go:60](../internal/transport/http/integration_routes.go#L60), [internal/app/integrations/handler.go:172](../internal/app/integrations/handler.go#L172).
 
 ### `DELETE /api/v1/integrations/calendars/:provider`
 
@@ -1061,7 +1061,7 @@
 
 - **Ошибки:** 422 если передать generic вместо UUID; 404 подключение
 
-Источники: [internal/transport/http/integration_routes.go:63](../internal/transport/http/integration_routes.go#L63), [internal/app/integrations/handler.go:190](../internal/app/integrations/handler.go#L190).
+Источники: [internal/transport/http/integration_routes.go:61](../internal/transport/http/integration_routes.go#L61), [internal/app/integrations/handler.go:190](../internal/app/integrations/handler.go#L190).
 
 ### `GET /api/v1/conferences/:id/calendar`
 
@@ -1075,7 +1075,7 @@
 
 - **Ошибки:** 403 нет роли/допуска; 422 — неверный UUID
 
-Источники: [internal/transport/http/integration_routes.go:66](../internal/transport/http/integration_routes.go#L66), [internal/app/integrations/handler.go:206](../internal/app/integrations/handler.go#L206).
+Источники: [internal/transport/http/integration_routes.go:64](../internal/transport/http/integration_routes.go#L64), [internal/app/integrations/handler.go:206](../internal/app/integrations/handler.go#L206).
 
 
 <a id="api-group-11"></a>
@@ -1174,7 +1174,7 @@
 
 - **Ошибки:** 422 формат/размер/изображение; 403 роль; 404
 
-Источники: [internal/transport/http/personal_asset_routes.go:41](../internal/transport/http/personal_asset_routes.go#L41), [internal/app/personal/assets_handler.go:53](../internal/app/personal/assets_handler.go#L53).
+Источники: [internal/transport/http/personal_routes.go:121](../internal/transport/http/personal_routes.go#L121), [internal/app/personal/assets_handler.go:53](../internal/app/personal/assets_handler.go#L53).
 
 ### `DELETE /api/v1/conversations/:id/avatar`
 
@@ -1188,7 +1188,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/personal_asset_routes.go:42](../internal/transport/http/personal_asset_routes.go#L42), [internal/app/personal/assets_handler.go:75](../internal/app/personal/assets_handler.go#L75).
+Источники: [internal/transport/http/personal_routes.go:122](../internal/transport/http/personal_routes.go#L122), [internal/app/personal/assets_handler.go:75](../internal/app/personal/assets_handler.go#L75).
 
 ### `GET /api/v1/conversations/:id/avatar/content`
 
@@ -1202,7 +1202,7 @@
 
 - **Ошибки:** 403; 404 отсутствует; поток может оборваться при отзыве доступа
 
-Источники: [internal/transport/http/personal_asset_routes.go:43](../internal/transport/http/personal_asset_routes.go#L43), [internal/app/personal/assets_handler.go:92](../internal/app/personal/assets_handler.go#L92).
+Источники: [internal/transport/http/personal_routes.go:123](../internal/transport/http/personal_routes.go#L123), [internal/app/personal/assets_handler.go:92](../internal/app/personal/assets_handler.go#L92).
 
 ### `GET /api/v1/conversations/:id/attachments/:attachmentId/content`
 
@@ -1216,7 +1216,7 @@
 
 - **Ошибки:** 403; 404 вложение недоступно; ошибка после начала прерывает поток
 
-Источники: [internal/transport/http/personal_asset_routes.go:44](../internal/transport/http/personal_asset_routes.go#L44), [internal/app/personal/assets_handler.go:105](../internal/app/personal/assets_handler.go#L105).
+Источники: [internal/transport/http/personal_routes.go:124](../internal/transport/http/personal_routes.go#L124), [internal/app/personal/assets_handler.go:105](../internal/app/personal/assets_handler.go#L105).
 
 
 <a id="api-group-14"></a>
@@ -1253,7 +1253,7 @@
 
 - **Ошибки:** 422 search; 403 гость
 
-Источники: [internal/transport/http/personal_routes.go:41](../internal/transport/http/personal_routes.go#L41), [internal/app/personal/handler.go:285](../internal/app/personal/handler.go#L285).
+Источники: [internal/transport/http/personal_routes.go:59](../internal/transport/http/personal_routes.go#L59), [internal/app/personal/handler.go:285](../internal/app/personal/handler.go#L285).
 
 ### `GET /api/v1/conversations`
 
@@ -1267,7 +1267,7 @@
 
 - **Ошибки:** 422 фильтры/cursor; 403
 
-Источники: [internal/transport/http/personal_routes.go:42](../internal/transport/http/personal_routes.go#L42), [internal/app/personal/handler.go:236](../internal/app/personal/handler.go#L236).
+Источники: [internal/transport/http/personal_routes.go:72](../internal/transport/http/personal_routes.go#L72), [internal/app/personal/handler.go:236](../internal/app/personal/handler.go#L236).
 
 ### `POST /api/v1/conversations/direct`
 
@@ -1281,7 +1281,7 @@
 
 - **Ошибки:** 422 — неверный UUID/сам с собой; 403/404 — адресат не найден недоступен
 
-Источники: [internal/transport/http/personal_routes.go:43](../internal/transport/http/personal_routes.go#L43), [internal/app/personal/handler.go:204](../internal/app/personal/handler.go#L204).
+Источники: [internal/transport/http/personal_routes.go:73](../internal/transport/http/personal_routes.go#L73), [internal/app/personal/handler.go:204](../internal/app/personal/handler.go#L204).
 
 ### `POST /api/v1/conversations/group`
 
@@ -1295,7 +1295,7 @@
 
 - **Ошибки:** 422 — недопустимые поля запроса; 409 ключ с другим запросом/лимит; 404 участник
 
-Источники: [internal/transport/http/personal_routes.go:44](../internal/transport/http/personal_routes.go#L44), [internal/app/personal/group_handler.go:172](../internal/app/personal/group_handler.go#L172).
+Источники: [internal/transport/http/personal_routes.go:74](../internal/transport/http/personal_routes.go#L74), [internal/app/personal/group_handler.go:172](../internal/app/personal/group_handler.go#L172).
 
 ### `GET /api/v1/conversations/:id`
 
@@ -1309,7 +1309,7 @@
 
 - **Ошибки:** 403 нет членства/скрыт; 404
 
-Источники: [internal/transport/http/personal_routes.go:45](../internal/transport/http/personal_routes.go#L45), [internal/app/personal/handler.go:267](../internal/app/personal/handler.go#L267).
+Источники: [internal/transport/http/personal_routes.go:75](../internal/transport/http/personal_routes.go#L75), [internal/app/personal/handler.go:267](../internal/app/personal/handler.go#L267).
 
 ### `GET /api/v1/conversations/:id/peer-presence`
 
@@ -1323,7 +1323,15 @@
 
 - **Ошибки:** 400 неверный id; 403 доступ/не direct
 
-Источники: [internal/transport/http/personal_routes.go:46](../internal/transport/http/personal_routes.go#L46), [internal/app/personal/peer_presence_handler.go:18](../internal/app/personal/peer_presence_handler.go#L18).
+Источники: [internal/transport/http/personal_routes.go:76](../internal/transport/http/personal_routes.go#L76), [internal/app/personal/peer_presence_handler.go:18](../internal/app/personal/peer_presence_handler.go#L18).
+
+### `POST /api/v1/conversations/:id/typing`
+
+Передаёт собеседнику в личном диалоге временный статус набора через событие
+`conversation.typing`. Тело запроса — `{"typing":true}` или `{"typing":false}`.
+Сервер определяет отправителя по сеансу. Лимит составляет 120 запросов в минуту
+на аккаунт. Успешный ответ `204` без тела не подтверждает доставку.
+В группах, скрытых диалогах и при блокировке событие не отправляется.
 
 ### `GET /api/v1/conversations/:id/profiles/:userId`
 
@@ -1362,7 +1370,7 @@
 
 - **Ошибки:** 422 поле отсутствует; 403
 
-Источники: [internal/transport/http/personal_routes.go:47](../internal/transport/http/personal_routes.go#L47), [internal/app/personal/direct_actions_handler.go:40](../internal/app/personal/direct_actions_handler.go#L40).
+Источники: [internal/transport/http/personal_routes.go:80](../internal/transport/http/personal_routes.go#L80), [internal/app/personal/direct_actions_handler.go:40](../internal/app/personal/direct_actions_handler.go#L40).
 
 ### `POST /api/v1/conversations/:id/clear-history`
 
@@ -1376,7 +1384,7 @@
 
 - **Ошибки:** 403 доступ/не direct
 
-Источники: [internal/transport/http/personal_routes.go:48](../internal/transport/http/personal_routes.go#L48), [internal/app/personal/direct_actions_handler.go:69](../internal/app/personal/direct_actions_handler.go#L69).
+Источники: [internal/transport/http/personal_routes.go:81](../internal/transport/http/personal_routes.go#L81), [internal/app/personal/direct_actions_handler.go:69](../internal/app/personal/direct_actions_handler.go#L69).
 
 ### `POST /api/v1/conversations/:id/hide`
 
@@ -1390,7 +1398,7 @@
 
 - **Ошибки:** 403 доступ/не direct
 
-Источники: [internal/transport/http/personal_routes.go:49](../internal/transport/http/personal_routes.go#L49), [internal/app/personal/direct_actions_handler.go:88](../internal/app/personal/direct_actions_handler.go#L88).
+Источники: [internal/transport/http/personal_routes.go:82](../internal/transport/http/personal_routes.go#L82), [internal/app/personal/direct_actions_handler.go:88](../internal/app/personal/direct_actions_handler.go#L88).
 
 ### `GET /api/v1/conversations/:id/pins`
 
@@ -1404,7 +1412,7 @@
 
 - **Ошибки:** 403; 422 cursor; 404
 
-Источники: [internal/transport/http/personal_routes.go:50](../internal/transport/http/personal_routes.go#L50), [internal/app/personal/pins_handler.go:18](../internal/app/personal/pins_handler.go#L18).
+Источники: [internal/transport/http/personal_routes.go:83](../internal/transport/http/personal_routes.go#L83), [internal/app/personal/pins_handler.go:18](../internal/app/personal/pins_handler.go#L18).
 
 ### `PUT /api/v1/conversations/:id/pins/:messageId`
 
@@ -1418,7 +1426,7 @@
 
 - **Ошибки:** 409 уже 20 закрепленных; 404 удалено/служебное/за границей истории; 403
 
-Источники: [internal/transport/http/personal_routes.go:51](../internal/transport/http/personal_routes.go#L51), [internal/app/personal/pins_handler.go:48](../internal/app/personal/pins_handler.go#L48).
+Источники: [internal/transport/http/personal_routes.go:84](../internal/transport/http/personal_routes.go#L84), [internal/app/personal/pins_handler.go:48](../internal/app/personal/pins_handler.go#L48).
 
 ### `DELETE /api/v1/conversations/:id/pins/:messageId`
 
@@ -1432,7 +1440,7 @@
 
 - **Ошибки:** 403; 404 сообщение недоступно
 
-Источники: [internal/transport/http/personal_routes.go:52](../internal/transport/http/personal_routes.go#L52), [internal/app/personal/pins_handler.go:48](../internal/app/personal/pins_handler.go#L48).
+Источники: [internal/transport/http/personal_routes.go:85](../internal/transport/http/personal_routes.go#L85), [internal/app/personal/pins_handler.go:48](../internal/app/personal/pins_handler.go#L48).
 
 ### `PATCH /api/v1/conversations/:id`
 
@@ -1446,7 +1454,7 @@
 
 - **Ошибки:** 403 роль; 422 — недопустимые поля запроса; 404
 
-Источники: [internal/transport/http/personal_routes.go:53](../internal/transport/http/personal_routes.go#L53), [internal/app/personal/group_handler.go:197](../internal/app/personal/group_handler.go#L197).
+Источники: [internal/transport/http/personal_routes.go:86](../internal/transport/http/personal_routes.go#L86), [internal/app/personal/group_handler.go:197](../internal/app/personal/group_handler.go#L197).
 
 ### `DELETE /api/v1/conversations/:id`
 
@@ -1460,7 +1468,7 @@
 
 - **Ошибки:** 403 роль/не группа; 404
 
-Источники: [internal/transport/http/personal_routes.go:54](../internal/transport/http/personal_routes.go#L54), [internal/app/personal/group_handler.go:368](../internal/app/personal/group_handler.go#L368).
+Источники: [internal/transport/http/personal_routes.go:87](../internal/transport/http/personal_routes.go#L87), [internal/app/personal/group_handler.go:368](../internal/app/personal/group_handler.go#L368).
 
 ### `GET /api/v1/conversations/:id/members`
 
@@ -1474,7 +1482,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/personal_routes.go:55](../internal/transport/http/personal_routes.go#L55), [internal/app/personal/group_handler.go:219](../internal/app/personal/group_handler.go#L219).
+Источники: [internal/transport/http/personal_routes.go:88](../internal/transport/http/personal_routes.go#L88), [internal/app/personal/group_handler.go:219](../internal/app/personal/group_handler.go#L219).
 
 ### `POST /api/v1/conversations/:id/members`
 
@@ -1488,7 +1496,7 @@
 
 - **Ошибки:** 403 роль; 409 лимит; 422 список; 404 пользователь
 
-Источники: [internal/transport/http/personal_routes.go:56](../internal/transport/http/personal_routes.go#L56), [internal/app/personal/group_handler.go:236](../internal/app/personal/group_handler.go#L236).
+Источники: [internal/transport/http/personal_routes.go:89](../internal/transport/http/personal_routes.go#L89), [internal/app/personal/group_handler.go:236](../internal/app/personal/group_handler.go#L236).
 
 ### `DELETE /api/v1/conversations/:id/members/:userId`
 
@@ -1502,7 +1510,7 @@
 
 - **Ошибки:** 403 владелец/недостаточная роль; 409 самоудаление (использовать leave); 404
 
-Источники: [internal/transport/http/personal_routes.go:57](../internal/transport/http/personal_routes.go#L57), [internal/app/personal/group_handler.go:262](../internal/app/personal/group_handler.go#L262).
+Источники: [internal/transport/http/personal_routes.go:90](../internal/transport/http/personal_routes.go#L90), [internal/app/personal/group_handler.go:262](../internal/app/personal/group_handler.go#L262).
 
 ### `PATCH /api/v1/conversations/:id/members/:userId`
 
@@ -1516,7 +1524,7 @@
 
 - **Ошибки:** 403 собственная роль/owner/не владелец; 422 role; 404
 
-Источники: [internal/transport/http/personal_routes.go:58](../internal/transport/http/personal_routes.go#L58), [internal/app/personal/group_handler.go:286](../internal/app/personal/group_handler.go#L286).
+Источники: [internal/transport/http/personal_routes.go:91](../internal/transport/http/personal_routes.go#L91), [internal/app/personal/group_handler.go:286](../internal/app/personal/group_handler.go#L286).
 
 ### `POST /api/v1/conversations/:id/leave`
 
@@ -1530,7 +1538,7 @@
 
 - **Ошибки:** 409 owner должен передать владение, если остаются участники; 403
 
-Источники: [internal/transport/http/personal_routes.go:59](../internal/transport/http/personal_routes.go#L59), [internal/app/personal/group_handler.go:345](../internal/app/personal/group_handler.go#L345).
+Источники: [internal/transport/http/personal_routes.go:92](../internal/transport/http/personal_routes.go#L92), [internal/app/personal/group_handler.go:345](../internal/app/personal/group_handler.go#L345).
 
 ### `POST /api/v1/conversations/:id/ownership`
 
@@ -1544,7 +1552,7 @@
 
 - **Ошибки:** 403 сам себе/не owner; 404 участник; 422 — неверный UUID
 
-Источники: [internal/transport/http/personal_routes.go:60](../internal/transport/http/personal_routes.go#L60), [internal/app/personal/group_handler.go:314](../internal/app/personal/group_handler.go#L314).
+Источники: [internal/transport/http/personal_routes.go:93](../internal/transport/http/personal_routes.go#L93), [internal/app/personal/group_handler.go:314](../internal/app/personal/group_handler.go#L314).
 
 ### `POST /api/v1/conversations/:id/read`
 
@@ -1558,7 +1566,7 @@
 
 - **Ошибки:** 403; 404 сообщение; 422 — неверный UUID
 
-Источники: [internal/transport/http/personal_routes.go:61](../internal/transport/http/personal_routes.go#L61), [internal/app/chat/handler.go:174](../internal/app/chat/handler.go#L174).
+Источники: [internal/transport/http/personal_routes.go:94](../internal/transport/http/personal_routes.go#L94), [internal/app/chat/handler.go:255](../internal/app/chat/handler.go#L255).
 
 
 <a id="api-group-15"></a>
@@ -1577,7 +1585,7 @@
 
 - **Ошибки:** 403; 422 q/cursor/limit; 404
 
-Источники: [internal/transport/http/personal_search_routes.go:36](../internal/transport/http/personal_search_routes.go#L36), [internal/app/chat/search_handler.go:51](../internal/app/chat/search_handler.go#L51).
+Источники: [internal/transport/http/personal_routes.go:142](../internal/transport/http/personal_routes.go#L142), [internal/app/chat/search_handler.go:51](../internal/app/chat/search_handler.go#L51).
 
 ### `GET /api/v1/conversations/:id/messages/:messageId/context`
 
@@ -1591,7 +1599,7 @@
 
 - **Ошибки:** 403; 404
 
-Источники: [internal/transport/http/personal_search_routes.go:37](../internal/transport/http/personal_search_routes.go#L37), [internal/app/chat/search_handler.go:72](../internal/app/chat/search_handler.go#L72).
+Источники: [internal/transport/http/personal_routes.go:143](../internal/transport/http/personal_routes.go#L143), [internal/app/chat/search_handler.go:72](../internal/app/chat/search_handler.go#L72).
 
 
 <a id="api-group-16"></a>
@@ -2040,9 +2048,9 @@
 
 - **Ошибки:** 401
 
-Источники: [internal/transport/http/platform_status_routes.go:25](../internal/transport/http/platform_status_routes.go#L25), [internal/app/platform/handler.go:44](../internal/app/platform/handler.go#L44).
+Источники: [internal/transport/http/platform_status_routes.go:28](../internal/transport/http/platform_status_routes.go#L28), [internal/app/platform/handler.go:52](../internal/app/platform/handler.go#L52).
 
-### `GET /api/v1/admin/summary`
+### `GET /api/v1/platform/summary`
 
 Операционная сводка администратора.
 
@@ -2054,7 +2062,7 @@
 
 - **Ошибки:** 401; 403 не global admin; 503 зависимости
 
-Источники: [internal/transport/http/platform_status_routes.go:27](../internal/transport/http/platform_status_routes.go#L27), [internal/app/platform/handler.go:53](../internal/app/platform/handler.go#L53).
+Источники: [internal/transport/http/platform_status_routes.go:32](../internal/transport/http/platform_status_routes.go#L32), [internal/app/platform/handler.go:61](../internal/app/platform/handler.go#L61).
 
 
 <a id="api-group-18"></a>
@@ -2094,7 +2102,7 @@
 
 - **Ошибки:** При общем drain middleware — 503
 
-Источники: [internal/transport/http/router.go:47](../internal/transport/http/router.go#L47).
+Источники: [internal/transport/http/router.go:78](../internal/transport/http/router.go#L78).
 
 
 <a id="api-group-20"></a>

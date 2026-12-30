@@ -35,6 +35,12 @@ test(
     let api = fixture([aliceId, bobId], conversation);
     const errors = [];
 
+    /**
+     * Подключает тестовый профиль пользователя к зашифрованному чату.
+     *
+     * @param userId — идентификатор пользователя.
+     * @param key — данные восстановления при подключении дополнительного устройства.
+     */
     async function connect(userId, key) {
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
@@ -81,6 +87,13 @@ test(
       return { page, recovery };
     }
 
+    /**
+     * Отправляет новое сообщение либо его зашифрованную правку.
+     *
+     * @param sender — профиль со страницей отправителя.
+     * @param text — открытый текст для шифрования.
+     * @param editing — данные редактируемого сообщения, если есть.
+     */
     const send = ({ page }, text, editing) =>
       page.evaluate(
         async ({ text, editing }) => {
@@ -95,6 +108,11 @@ test(
         },
         { text, editing },
       );
+    /**
+     * Возвращает последнее сообщение локальной истории профиля.
+     *
+     * @param profile — профиль со страницей получателя.
+     */
     const last = ({ page }) =>
       page.evaluate(async () =>
         (await chat.readHistoryPage(userId, conversation)).items.at(-1),

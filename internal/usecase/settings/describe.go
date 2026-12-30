@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package settings
 
 import (
@@ -5,11 +13,34 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/settings"
 )
 
+// describe формирует описания и допустимые диапазоны настроек для панели администратора.
+//
+// @Parameters:
+//   - v: действующие значения настроек платформы.
 func describe(v domain.Values) admin.Settings {
+	// bounds описывает числовую настройку с допустимым диапазоном и единичным шагом.
+	//
+	// @Parameters:
+	//   - key: идентификатор настройки.
+	//   - label: название в интерфейсе администратора.
+	//   - description: пояснение к настройке.
+	//   - group: раздел панели настроек.
+	//   - value: текущее значение.
+	//   - min: минимальное допустимое значение.
+	//   - max: максимальное допустимое значение.
 	bounds := func(key, label, description, group string, value, min, max int64) admin.Setting {
 		step := int64(1)
 		return admin.Setting{Key: key, Label: label, Description: description, Group: group, Type: "number", Value: value, Editable: true, Configured: true, Min: &min, Max: &max, Step: &step}
 	}
+	// setting описывает редактируемую настройку и отмечает пустую строку как незаданное значение.
+	//
+	// @Parameters:
+	//   - key: идентификатор настройки.
+	//   - label: название в интерфейсе администратора.
+	//   - description: пояснение к настройке.
+	//   - group: раздел панели настроек.
+	//   - kind: тип настройки для выбора элемента управления.
+	//   - value: текущее значение.
 	setting := func(key, label, description, group, kind string, value any) admin.Setting {
 		configured := true
 		if text, ok := value.(string); ok {

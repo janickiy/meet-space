@@ -36,6 +36,11 @@ export function useConferenceRoomControls(id: string, activeMeeting: boolean) {
   }, [showChat, focusMessageId]);
   useEffect(() => {
     if (!activeMeeting) return;
+    /**
+     * Выполняет разрешённую команду комнаты по сочетанию клавиш.
+     *
+     * @param event — Событие нажатия клавиши.
+     */
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&

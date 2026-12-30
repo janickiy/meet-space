@@ -207,6 +207,7 @@ func NewManager(options Options) (*Manager, error) {
 	settings.SetICETimeouts(o.ICEDisconnectedTimeout, o.ICEFailedTimeout, o.ICEKeepaliveInterval)
 	m := &Manager{opts: o, maxPeers: o.MaxPeers, maxRooms: o.MaxRooms, settingsReady: true, rooms: map[string]*room{}, peers: map[string]*peer{}, connections: map[string]*peer{}, roomClosures: map[string]chan struct{}{}, retiring: map[string]closingPeer{}, admissions: map[string]*pendingAdmissions{}, closed: make(chan struct{})}
 	m.negotiationPeers.Store(int64(o.MaxPeers))
+	// cleanup закрывает открытые сокеты UDP и TCP при ошибке запуска SFU.
 	cleanup := func() {
 		if m.udp != nil {
 			_ = m.udp.Close()
@@ -751,8 +752,13 @@ func supported(track *pion.TrackRemote) bool {
 		(track.Kind() == pion.RTPCodecTypeVideo && strings.EqualFold(track.Codec().MimeType, pion.MimeTypeVP8))
 }
 
-// SetAdmissionLimits changes only new admission decisions. Existing peers/rooms
-// remain alive, and their previously negotiated SDP budget never shrinks.
+// SetAdmissionLimits меняет ограничения SFU только для новых подключений, сохраняя действующие
+// комнаты и согласованный размер SDP.
+//
+// @Parameters:
+//   - peers: лимит медиаподключений.
+//   - rooms: ограничение числа одновременно активных комнат.
+//   - available: удалось ли получить актуальные настройки допуска.
 func (m *Manager) SetAdmissionLimits(peers, rooms int, available bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -765,5 +771,9 @@ func (m *Manager) SetAdmissionLimits(peers, rooms int, available bool) {
 		m.negotiationPeers.Store(int64(peers))
 	}
 }
-func (m *Manager) SettingsReady() bool       { m.mu.Lock(); defer m.mu.Unlock(); return m.settingsReady }
+
+// SettingsReady сообщает, доступны ли настройки для допуска новых подключений SFU.
+func (m *Manager) SettingsReady() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.settingsReady }
+
+// NegotiationPeerLimit возвращает лимит участников, используемый при согласовании медиасессии.
 func (m *Manager) NegotiationPeerLimit() int { return int(m.negotiationPeers.Load()) }

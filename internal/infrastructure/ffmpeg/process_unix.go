@@ -17,8 +17,11 @@ import (
 	"syscall"
 )
 
-// Группа охватывает как FFmpeg, так и процессы из настроенной обёртки.
-// После выхода обёртки завершаем оставшихся потомков, в том числе с закрытым выводом.
+// configureProcessGroup объединяет FFmpeg и его обёртку в группу процессов. После выхода обёртки
+// завершает оставшихся потомков, в том числе с закрытым выводом.
+//
+// @Parameters:
+//   - cmd: запускаемая команда FFmpeg или её обёртка.
 func configureProcessGroup(cmd *exec.Cmd) func() {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {

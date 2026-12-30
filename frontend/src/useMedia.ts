@@ -8,9 +8,10 @@ import type { useRealtime } from "./realtime";
  * useMedia связывает состояние React с клиентом WebRTC и освобождает медиа при смене конференции или отключении.
  *
  * @args
- *   - live (ReturnType<typeof useRealtime>) — входное значение live текущего шага обработки.
+ *   - live (ReturnType<typeof useRealtime>) — соединение с комнатой для отправки и получения сигналов WebRTC.
  *   - conferenceId (string) — идентификатор конференции и области данных.
  *   - policy (MediaPolicy) — актуальные ограничения модерации источников.
+ *   - protection — требования шифрования и идентификаторы участника.
  *
  * @returns состояние, данные или действия React-хука; ресурсы освобождаются при изменении зависимостей.
  */
@@ -38,9 +39,6 @@ export function useMedia(
   liveRef.current = live;
   /**
    * stop закрывает WebRTC, останавливает принадлежащие клиенту дорожки и очищает таймеры и состояние.
-   *
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   const stop = () => {
     controller.current?.stop();
@@ -149,20 +147,16 @@ export function useMedia(
   );
   live.onEvent.current =
     /**
-     * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+     * Передаёт событие комнаты текущему контроллеру медиа.
      *
-     * @args
-     *   - event — проверенный конверт события комнаты.
-     *
-     * @returns вычисленное значение: controller.current?.handle(event).
+     * @param event — Входящее событие комнаты.
      */ (event) => controller.current?.handle(event);
   /**
    * start подготавливает медиа-соединение и при явном разрешении захватывает устройства пользователя.
    *
    * @args
    *   - captureDevices — разрешает первоначальный захват устройств после явного действия пользователя (по умолчанию true).
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+   *   - options — настройки захвата и передачи медиаданных.
    */
   const start = (captureDevices = true, options?: MediaStartOptions) => {
     const connectionId = liveRef.current.state?.connectionId;
@@ -170,13 +164,10 @@ export function useMedia(
     stop();
     const next = new ConferenceMediaClient(
       /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Отправляет команду для действующего подключения к комнате.
        *
-       * @args
-       *   - type — машинный тип события.
-       *   - data — нагрузка события, проверяемая перед чтением.
-       *
-       * @returns вычисленное значение: liveRef.current.send(type, data).
+       * @param type — Тип команды сигналинга.
+       * @param data — Данные команды.
        */
       (type, data) => {
         if (liveRef.current.state?.connectionId !== connectionId)
@@ -184,12 +175,9 @@ export function useMedia(
         return liveRef.current.send(type, data);
       },
       /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Обновляет представление для активного медиаконтроллера.
        *
-       * @args
-       *   - state — новое состояние источников медиа.
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+       * @param state — Текущее состояние аудио и видео.
        */
       (state) => {
         if (mounted.current && controller.current === next) {
@@ -202,6 +190,11 @@ export function useMedia(
         userId: protection.userId,
         clientId: protection.clientId,
         required: protection.required,
+        /**
+         * Проверяет допуск участника к медиасеансу.
+         *
+         * @param id — Идентификатор участника конференции.
+         */
         admitted: (id) =>
           id === protection.userId ||
           (protection.directPeer
@@ -220,6 +213,11 @@ export function useMedia(
     if (options) void next.start(captureDevices, options);
     else void next.start(captureDevices);
   };
+  /**
+   * Применяет параметры к текущему медиаконтроллеру.
+   *
+   * @param options — Настройки захвата и передачи медиаданных.
+   */
   const configure = useCallback(
     (options: MediaStartOptions) => controller.current?.configure(options),
     [],
@@ -237,7 +235,7 @@ export function useMedia(
      *   - enabled (boolean) — разрешает выполнение запроса или подключение при выполненных условиях доступа.
      *   - deviceId (string) — идентификатор выбранного пользователем устройства (необязательный параметр).
      *
-     * @returns вычисленное значение: controller.current?.changeSource("microphone", enabled, deviceId).
+     * @returns Результат смены источника звука или undefined до создания контроллера.
      */
     microphone: (enabled: boolean, deviceId?: string) =>
       controller.current?.changeSource("microphone", enabled, deviceId),
@@ -248,22 +246,20 @@ export function useMedia(
      *   - enabled (boolean) — разрешает выполнение запроса или подключение при выполненных условиях доступа.
      *   - deviceId (string) — идентификатор выбранного пользователем устройства (необязательный параметр).
      *
-     * @returns вычисленное значение: controller.current?.changeSource("camera", enabled, deviceId).
+     * @returns Результат смены источника видео или undefined до создания контроллера.
      */
     camera: (enabled: boolean, deviceId?: string) =>
       controller.current?.changeSource("camera", enabled, deviceId),
     /**
      * startScreen по действию пользователя запрашивает демонстрацию экрана и публикует разрешённые дорожки.
      *
-     *
-     * @returns вычисленное значение: controller.current?.startScreen().
+     * @returns Результат запуска демонстрации или undefined до создания контроллера.
      */
     startScreen: () => controller.current?.startScreen(),
     /**
      * stopScreen останавливает принадлежащие клиенту дорожки экрана и согласует снятие публикации.
      *
-     *
-     * @returns вычисленное значение: controller.current?.stopScreen().
+     * @returns Результат остановки демонстрации или undefined до создания контроллера.
      */
     stopScreen: () => controller.current?.stopScreen(),
   };

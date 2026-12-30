@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package users
 
 import (
@@ -19,6 +27,10 @@ type UpdateProfileRequest struct {
 	Bio         *string `json:"bio,omitempty"`
 }
 
+// UnmarshalJSON разбирает только разрешённые поля частичного обновления профиля.
+//
+// @Parameters:
+//   - data: JSON с полями для обновления профиля.
 func (r *UpdateProfileRequest) UnmarshalJSON(data []byte) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
@@ -43,8 +55,10 @@ func (r *UpdateProfileRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NormalizeBio keeps multiline plain text, counting Unicode code points rather
-// than UTF-8 bytes. CRLF input is normalized to a single line feed.
+// NormalizeBio приводит переводы строк CRLF к LF и проверяет длину описания в символах Unicode.
+//
+// @Parameters:
+//   - value: текст раздела профиля о себе.
 func NormalizeBio(value string) (string, error) {
 	if !utf8.ValidString(value) {
 		return "", apperrors.New(apperrors.ErrInvalidInput, "bio must contain valid Unicode text")
@@ -61,6 +75,7 @@ func NormalizeBio(value string) (string, error) {
 	return value, nil
 }
 
+// Normalized проверяет и нормализует переданные пользователем поля профиля.
 func (r UpdateProfileRequest) Normalized() (UpdateProfileRequest, error) {
 	var normalized UpdateProfileRequest
 	if r.DisplayName == nil && r.Bio == nil {

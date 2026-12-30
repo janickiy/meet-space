@@ -8,6 +8,13 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium } = require("../../../admin/tests/browser/harness.cjs");
 
+/**
+ * Проверяет подпись объединённых полей тестового сообщения.
+ *
+ * @param key — открытый ключ подписанта.
+ * @param signature — подпись сообщения.
+ * @param parts — поля сообщения в порядке подписания.
+ */
 function signed(key, signature, ...parts) {
   return verify(
     null,
@@ -57,9 +64,19 @@ test(
       plugins: [
         {
           name: "qr-login-fixture",
+          /**
+           * Подставляет виртуальный модуль страницы входа по QR-коду.
+           *
+           * @param id — имя импортируемого модуля.
+           */
           resolveId(id) {
             if (id === "/fixture.js") return fixture;
           },
+          /**
+           * Возвращает код тестового модуля для сканирования и подтверждения QR-кода.
+           *
+           * @param id — идентификатор запрошенного модуля.
+           */
           load(id) {
             if (id === fixture)
               return `
@@ -126,6 +143,11 @@ test(
       pending = new Map();
     let tamper = "",
       completed = 0;
+    /**
+     * Создаёт профиль доверенного или подключаемого браузера.
+     *
+     * @param trusted — признак уже подтверждённого устройства.
+     */
     async function connect(trusted) {
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
@@ -146,8 +168,15 @@ test(
         const path = url.pathname.slice("/api/v1".length);
         const body = req.postDataJSON() || {};
         if (req.postData()) transmissions.push(req.postData());
+        /**
+         * Завершает перехваченный запрос API подключения.
+         *
+         * @param json — данные для ответа в формате JSON.
+         * @param status — код HTTP ответа.
+         */
         const send = (json = {}, status = 200) =>
           route.fulfill({ json, status });
+        /** Регистрирует неожиданный запрос и возвращает отказ в доступе. */
         const fail = () => {
           errors.push(req.method() + " " + path);
           return send({}, 403);
@@ -374,6 +403,7 @@ test(
           fingerprint: attempt.fingerprint,
         };
       }, invite);
+      /** Сканирует код на доверенной стороне и получает запрос для сверки. */
       const compare = () =>
         trusted.evaluate(async (image) => {
           window.scanned = await fixture.scan(image);
@@ -392,6 +422,7 @@ test(
           ),
         ),
       );
+      /** Читает адрес аккаунта из предварительного подтверждения на новом устройстве. */
       const preview = () =>
         fresh.evaluate(async () => {
           window.approved = await qr.previewLogin(attempt, signal);
@@ -427,6 +458,7 @@ test(
           .getQueryData(["e2ee-transfer", user.id])
           ?.includes("прерван"),
       );
+      /** Читает тексты подтверждённых сообщений в профиле нового устройства. */
       const records = () =>
         fresh.evaluate(async () =>
           Object.values((await backup.confirmedHistory(user.id)).records).map(

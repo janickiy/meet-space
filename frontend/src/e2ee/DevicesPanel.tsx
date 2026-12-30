@@ -1,20 +1,22 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import {
   Clock3,
   Globe,
   Laptop,
+  LogOut,
   Monitor,
   QrCode,
-  RefreshCw,
   ShieldCheck,
   Smartphone,
   Tablet,
-  CircleMinus,
 } from "lucide-react";
 import { Button } from "../components/ui";
-import { deviceInfo } from "./deviceInfo";
+import { defaultLabel } from "./bootstrap";
+import { deviceInfo, deviceVersion } from "./deviceInfo";
 import { revoke, type Authority, type Device } from "./devices";
 import type { Operation } from "./EncryptionPanel";
+import { ApprovePairing, ShowPairing } from "./Pairing";
+import { SecurityRow } from "./SecurityRow";
 import "./devices.css";
 
 const icons = {
@@ -33,6 +35,16 @@ const loginDate = new Intl.DateTimeFormat("ru-RU", {
   minute: "2-digit",
 });
 
+/**
+ * Показывает сведения о сеансе и действие завершения.
+ *
+ * @param device — Данные устройства.
+ * @param info — Подписи и версия клиента для строки устройства.
+ * @param current — Относится ли запись к текущему браузеру.
+ * @param duplicate — Есть ли другое устройство с таким же названием.
+ * @param disabled — Заблокировано ли действие.
+ * @param onRevoke — Запрос завершения сеанса устройства.
+ */
 function DeviceRow({
   device,
   info,
@@ -48,11 +60,10 @@ function DeviceRow({
   disabled: boolean;
   onRevoke?: () => void;
 }) {
-  const { title, os, browser, icon, ip, lastLoginAt } = info;
+  const { title, icon, ip, lastLoginAt } = info;
   const Icon = icons[icon];
-  const version = [os, browser].filter(Boolean).join(" · ");
   const revokeLabel =
-    "Отозвать доступ у устройства «" +
+    "Завершить сеанс на устройстве «" +
     title +
     "»" +
     (duplicate ? " " + device.deviceId.slice(0, 8) : "");
@@ -76,21 +87,8 @@ function DeviceRow({
             </span>
           )}
         </div>
-        <p>{version || "Версия ОС и браузера неизвестна"}</p>
+        <p>{deviceVersion(info)}</p>
       </div>
-      {onRevoke && (
-        <button
-          type="button"
-          className="icon-button device-revoke"
-          title={revokeLabel}
-          aria-label={revokeLabel}
-          disabled={disabled}
-          onClick={onRevoke}
-        >
-          <CircleMinus size={18} aria-hidden="true" />
-          <span>Отозвать</span>
-        </button>
-      )}
       <dl className="linked-device-meta">
         <div>
           <dt>
@@ -128,34 +126,62 @@ function DeviceRow({
           </dd>
         </div>
       </dl>
+      {onRevoke && (
+        <button
+          type="button"
+          className="icon-button device-revoke"
+          title={revokeLabel}
+          aria-label={revokeLabel}
+          disabled={disabled}
+          onClick={onRevoke}
+        >
+          <LogOut size={18} aria-hidden="true" />
+          <span>Завершить сеанс</span>
+        </button>
+      )}
     </li>
   );
 }
 
+/**
+ * Показывает подключённые устройства, ограничения и варианты подключения.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param active — Список действующих устройств.
+ * @param currentId — Идентификатор устройства этого браузера.
+ * @param auth — Локальные полномочия для управления устройствами.
+ * @param busy — Признак выполняющейся операции.
+ * @param onOpenEncryption — Открытие раздела восстановления доступа.
+ * @param run — Функция запуска действия с обработкой результата.
+ */
 export function DevicesPanel({
   userId,
+  rootKey,
   active,
   currentId,
   auth,
   busy,
-  refreshing,
-  onRefresh,
   onOpenEncryption,
   run,
 }: {
   userId: string;
+  rootKey: string;
   active: Device[];
   currentId?: string;
   auth?: Authority;
   busy: boolean;
-  refreshing: boolean;
-  onRefresh: () => void;
   onOpenEncryption?: () => void;
   run: Operation;
 }) {
+  const [label, setLabel] = useState(defaultLabel);
+  const full = active.length >= 5;
+  const pairingLink =
+    location.hash.startsWith("#ms-request=") ||
+    location.hash.startsWith("#ms-pair=");
   const entries = active.map((device) => ({
     device,
-    info: deviceInfo(device),
+    info: deviceInfo(device, device.deviceId === currentId),
   }));
   const titles = entries.map(({ info }) => info.title);
   const ordered = entries.sort(({ device: a }, { device: b }) => {
@@ -167,6 +193,11 @@ export function DevicesPanel({
       (Date.parse(a.lastLoginAt || "") || 0)
     );
   });
+  /**
+   * Подтверждает отзыв доступа выбранного устройства.
+   *
+   * @param device — Данные устройства.
+   */
   function disconnect(device: Device) {
     if (!auth) return;
     const warning =
@@ -176,39 +207,69 @@ export function DevicesPanel({
     if (
       !window.confirm(
         warning +
-          "Отозвать доступ к новым сообщениям у устройства «" +
-          deviceInfo(device).title +
+          "Завершить сеанс шифрования на устройстве «" +
+          deviceInfo(device, device.deviceId === currentId).title +
           "» (" +
           device.deviceId.slice(0, 8) +
-          ")? Сеанс входа останется активным. Ранее полученные сообщения останутся на устройстве.",
+          ")? Оно перестанет получать новые зашифрованные сообщения. Вход в аккаунт и ранее полученные сообщения сохранятся.",
       )
     )
       return;
     void run(async () => {
       await revoke(userId, auth.rootKey, auth.code, device.deviceId);
-      return "Доступ к новым сообщениям отозван.";
+      return "Сеанс шифрования завершён.";
     });
   }
 
   return (
     <>
-      <div className="linked-devices-bar">
-        <p>Подключено {active.length} из 5</p>
-        <button
-          type="button"
-          className="icon-button"
-          title="Обновить список"
-          aria-label="Обновить список"
-          disabled={busy || refreshing}
-          onClick={onRefresh}
-        >
-          <RefreshCw
-            size={17}
-            className={refreshing ? "spin" : ""}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
+      {!full && (auth || !currentId) && (
+        <div className="security-group">
+          <SecurityRow
+            icon={QrCode}
+            title="Подключить устройство по QR-коду"
+            description="Вход и перенос истории сообщений"
+            initiallyOpen={pairingLink || !currentId}
+          >
+            {auth ? (
+              <ApprovePairing
+                userId={userId}
+                rootKey={rootKey}
+                code={auth.code}
+              />
+            ) : (
+              <>
+                <label>
+                  Название устройства
+                  <input
+                    maxLength={50}
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                  />
+                </label>
+                <p>
+                  Покажите QR-код доверенному устройству, чтобы подключить этот
+                  браузер и перенести историю.
+                </p>
+                {!busy && (
+                  <ShowPairing
+                    userId={userId}
+                    rootKey={rootKey}
+                    label={label}
+                    onConnected={() =>
+                      run(
+                        async () =>
+                          "Браузер подключён. Доступная история загрузится автоматически.",
+                      )
+                    }
+                  />
+                )}
+              </>
+            )}
+          </SecurityRow>
+        </div>
+      )}
+      <p className="linked-devices-count">Подключено {active.length} из 5</p>
       {ordered.length ? (
         <ul
           className="linked-devices"
@@ -232,20 +293,15 @@ export function DevicesPanel({
         <p>Нет устройств с доступом к переписке.</p>
       )}
       <p className="security-description">
-        {!auth
-          ? "Управлять устройствами можно после восстановления доступа или с доверенного устройства."
-          : active.length >= 5
-            ? "Чтобы подключить ещё одно устройство, отзовите доступ у одного из пяти."
-            : "Если вы не узнаёте устройство, отзовите у него доступ к новым сообщениям."}
+        {full
+          ? "Подключено пять устройств. Чтобы подключить новое, завершите один из сеансов с доверенного устройства."
+          : !auth
+            ? "Управлять устройствами можно после восстановления доступа или с доверенного устройства."
+            : "Если вы не узнаёте устройство, завершите на нём сеанс шифрования."}
       </p>
-      {onOpenEncryption && (!auth || active.length < 5) && (
+      {onOpenEncryption && !auth && (
         <Button type="button" disabled={busy} onClick={onOpenEncryption}>
-          <QrCode size={18} aria-hidden="true" />
-          {auth
-            ? "Подключить устройство"
-            : currentId
-              ? "Восстановить доступ"
-              : "Подключить этот браузер"}
+          Восстановить доступ
         </Button>
       )}
     </>

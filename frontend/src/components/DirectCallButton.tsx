@@ -2,7 +2,14 @@ import { Phone } from "lucide-react";
 import { useAuth } from "../auth";
 import { useDirectCalls } from "./DirectCalls";
 
-/** Одна точка входа для приватного вызова из заголовков чата и профилей участников. */
+/**
+ * Одна точка входа для приватного вызова из заголовков чата и профилей участников.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param name — Отображаемое имя пользователя.
+ * @param label — Подпись элемента.
+ * @param onStart — Обработчик начала звонка.
+ */
 export function DirectCallButton({
   userId,
   name,

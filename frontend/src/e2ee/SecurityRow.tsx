@@ -1,7 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 
+/**
+ * Выводит раскрываемую карточку с описанием и доступными действиями.
+ *
+ * @param className — Дополнительные классы оформления.
+ * @param icon — Значок в заголовке карточки (локальное имя Icon).
+ * @param title — Заголовок элемента.
+ * @param description — Пояснение под заголовком.
+ * @param initiallyOpen — Развернуть карточку при первом показе.
+ * @param onClose — Обработчик закрытия.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function SecurityRow({
+  className,
   icon: Icon,
   title,
   description,
@@ -9,6 +21,7 @@ export function SecurityRow({
   onClose,
   children,
 }: {
+  className?: string;
   icon: LucideIcon;
   title: string;
   description: string;
@@ -19,7 +32,7 @@ export function SecurityRow({
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <details
-      className="security-row"
+      className={className ? `security-row ${className}` : "security-row"}
       open={open}
       onToggle={(event) => {
         const expanded = event.currentTarget.open;

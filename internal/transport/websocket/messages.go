@@ -9,6 +9,7 @@
 package websocket
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,10 @@ func (c *client) handleMessage(raw []byte) bool {
 		return false
 	}
 	operations.WSMessage(event.Type)
+	if event.Type == "hand.set" {
+		c.handleHand(event)
+		return true
+	}
 	if strings.HasPrefix(event.Type, "media.") {
 		c.handleMedia(event)
 		return true
@@ -67,10 +72,87 @@ func (c *client) handleMessage(raw []byte) bool {
 		c.Stop("broker_unavailable")
 		return false
 	}
+	c.acknowledge(event)
+	return true
+}
+
+// acknowledge подтверждает получение команды WebSocket, связывая ответ с исходным событием.
+//
+// @Parameters:
+//   - event: исходная команда участника конференции.
+func (c *client) acknowledge(event domain.Envelope) {
 	ack := domain.Event("ack", c.session.ConferenceID, map[string]string{"type": event.Type})
 	ack.ReplyTo = event.ID
 	c.Offer(ack)
-	return true
+}
+
+// handleHand принимает только намерение участника. Сеанс, роль и время поднятия руки определяет
+// сервер.
+//
+// @Parameters:
+//   - event: исходная команда участника конференции.
+func (c *client) handleHand(event domain.Envelope) {
+	change, valid := decodeHand(event.Data)
+	if !valid {
+		c.failure(event.ID, "invalid_hand")
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, 3*time.Second)
+	defer cancel()
+	err := c.handler.hub.SetHand(ctx, c.session, change)
+	switch {
+	case err == nil:
+		c.acknowledge(event)
+	case errors.Is(err, apperrors.ErrInvalidInput):
+		c.failure(event.ID, "invalid_hand")
+	case errors.Is(err, apperrors.ErrForbidden), errors.Is(err, apperrors.ErrUnauthorized), errors.Is(err, apperrors.ErrNotFound):
+		c.failure(event.ID, "hand_forbidden")
+	default:
+		c.failure(event.ID, "hand_unavailable")
+	}
+}
+
+// decodeHand принимает объект из проверенного JSON-конверта. Читаем поля по одному, чтобы отвергать
+// повторные ключи и отличать false от null.
+//
+// @Parameters:
+//   - raw: JSON с параметрами изменения состояния руки.
+func decodeHand(raw json.RawMessage) (domain.HandChange, bool) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return domain.HandChange{}, false
+	}
+	var change domain.HandChange
+	seen := map[string]bool{}
+	for d.More() {
+		key, err := d.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || seen[name] {
+			return domain.HandChange{}, false
+		}
+		seen[name] = true
+		value, err := d.Token()
+		if err != nil {
+			return domain.HandChange{}, false
+		}
+		switch name {
+		case "raised":
+			change.Raised, ok = value.(bool)
+		case "all":
+			change.All, ok = value.(bool)
+		case "participantId":
+			id, _ := value.(string)
+			target, err := uuid.Parse(id)
+			ok = err == nil && target != uuid.Nil
+			change.ParticipantID = target.String()
+		default:
+			return domain.HandChange{}, false
+		}
+		if !ok {
+			return domain.HandChange{}, false
+		}
+	}
+	return change, seen["raised"]
 }
 
 // handleMedia отправляет медиакоманду, привязанную к аутентифицированному сеансу WebSocket.

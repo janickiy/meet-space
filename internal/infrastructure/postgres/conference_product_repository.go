@@ -212,6 +212,13 @@ func (r *ConferenceRepository) Timeline(ctx context.Context, userID string, quer
 	return rows, 0, err
 }
 
+// filteredConferenceTimeline строит запрос ленты доступных пользователю встреч с заданными
+// фильтрами.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - query: условия отбора и сортировки встреч.
 func filteredConferenceTimeline(db *gorm.DB, userID string, query conferences.TimelineQuery) *gorm.DB {
 	q := db.Model(&conferences.Conference{}).
 		Where("conferences.kind = 'meeting'").

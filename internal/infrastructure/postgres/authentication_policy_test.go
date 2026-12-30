@@ -25,6 +25,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestAuthenticationModeSwitchRevokesUserSessionsAndPreservesAdmin проверяет отзыв пользовательских
+// сессий и сохранение административной при смене способа входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthenticationModeSwitchRevokesUserSessionsAndPreservesAdmin(t *testing.T) {
 	db, _, ctx, actor, _ := settingsFixture(t)
 	repo, sessions := NewUserRepository(db), NewAuthSessionRepository(db)
@@ -32,6 +37,9 @@ func TestAuthenticationModeSwitchRevokesUserSessionsAndPreservesAdmin(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// newSession формирует локальную сессию с актуальным хешем пароля и версией данных авторизации
+	// пользователя.
 	newSession := func() users.AuthSession {
 		return users.AuthSession{ID: uuid.NewString(), UserID: user.ID, TokenHash: strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""), CreatedAt: time.Now().UTC(), ExpectedAuthSource: "local", ExpectedPasswordHash: user.PasswordHash, ExpectedAuthVersion: user.AuthVersion}
 	}
@@ -86,6 +94,11 @@ func TestAuthenticationModeSwitchRevokesUserSessionsAndPreservesAdmin(t *testing
 	}
 }
 
+// TestAuthenticationModeGuardsLocalRegistrationAndRecoveryTransactions проверяет учёт способа входа
+// в транзакциях регистрации и восстановления пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthenticationModeGuardsLocalRegistrationAndRecoveryTransactions(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -150,16 +163,30 @@ func TestAuthenticationModeGuardsLocalRegistrationAndRecoveryTransactions(t *tes
 	}
 }
 
-// Одновременный выход по старому JWT и смена режима раньше брали legacy/SID
-// в обратном порядке. Удерживаем SID, чтобы воспроизвести конфликт без случайных задержек.
+// TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock проверяет отсутствие взаимной
+// блокировки при смене режима входа и выходе по прежнему JWT. Для воспроизведения конфликта
+// порядка блокировок тест удерживает SID.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthenticationModeSwitchAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 	testRevocationAndLegacyLogout(t, false)
 }
 
+// TestAccountBlockAndLegacyLogoutDoNotDeadlock проверяет отсутствие взаимной блокировки при
+// одновременной блокировке аккаунта и выходе по прежнему токену.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAccountBlockAndLegacyLogoutDoNotDeadlock(t *testing.T) {
 	testRevocationAndLegacyLogout(t, true)
 }
 
+// testRevocationAndLegacyLogout запускает выход по прежнему токену одновременно с отзывом доступа.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - blockUser: При true блокируется пользователь, иначе меняется режим входа.
 func testRevocationAndLegacyLogout(t *testing.T, blockUser bool) {
 	t.Helper()
 	db, _, baseCtx, actor, _ := settingsFixture(t)
@@ -267,6 +294,14 @@ func testRevocationAndLegacyLogout(t *testing.T, blockUser bool) {
 	}
 }
 
+// waitAuthenticationDatabaseLock ждёт появления ожидающей блокировки у
+// заданного процесса PostgreSQL.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - pid: Идентификатор серверного процесса PostgreSQL.
 func waitAuthenticationDatabaseLock(t *testing.T, ctx context.Context, db *gorm.DB, pid int) {
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)

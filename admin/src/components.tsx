@@ -11,6 +11,13 @@ import {
 } from "lucide-react";
 import { count, initials } from "./format";
 
+/**
+ * Выводит заголовок раздела и его действия.
+ *
+ * @param title — Заголовок элемента.
+ * @param subtitle — Пояснение под заголовком.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function Heading({
   title,
   subtitle,
@@ -30,6 +37,12 @@ export function Heading({
     </div>
   );
 }
+/**
+ * Показывает компактную метку с заданной окраской.
+ *
+ * @param children — Вложенное содержимое компонента.
+ * @param kind — Вариант оформления метки.
+ */
 export function Badge({
   children,
   kind = "neutral",
@@ -44,6 +57,11 @@ export function Badge({
     </span>
   );
 }
+/**
+ * Оформляет статус записи в виде метки.
+ *
+ * @param status — Текущее состояние записи.
+ */
 export function StatusBadge({ status }: { status: string | null | undefined }) {
   const labels: Record<string, [string, "good" | "bad" | "warn" | "neutral"]> =
     {
@@ -88,6 +106,12 @@ export function StatusBadge({ status }: { status: string | null | undefined }) {
   ];
   return <Badge kind={kind}>{text}</Badge>;
 }
+/**
+ * Показывает имя и дополнительные сведения о пользователе.
+ *
+ * @param name — Отображаемое имя пользователя.
+ * @param description — Пояснение под заголовком.
+ */
 export function Person({
   name,
   description,
@@ -105,6 +129,14 @@ export function Person({
     </div>
   );
 }
+/**
+ * Выводит значение показателя на панели.
+ *
+ * @param label — Подпись элемента.
+ * @param value — Отображаемое значение.
+ * @param icon — Значок элемента интерфейса.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function Metric({
   label,
   value,
@@ -133,6 +165,13 @@ export function Metric({
     </article>
   );
 }
+/**
+ * Объясняет отсутствие данных и предлагает дальнейшие действия.
+ *
+ * @param title — Заголовок элемента.
+ * @param message — Пояснение для пустого списка.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function EmptyState({
   title = "Нет данных",
   message = "Здесь появятся данные платформы.",
@@ -153,6 +192,12 @@ export function EmptyState({
     </div>
   );
 }
+/**
+ * Предлагает повторить загрузку после ошибки.
+ *
+ * @param error — Ошибка операции.
+ * @param retry — Обработчик повторной загрузки.
+ */
 export function ErrorState({
   error,
   retry,
@@ -178,6 +223,11 @@ export function ErrorState({
     </div>
   );
 }
+/**
+ * Отображает строки-заполнители во время загрузки.
+ *
+ * @param rows — Количество строк заполнителя.
+ */
 export function Skeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="skeleton-panel" role="status" aria-label="Загрузка данных">
@@ -187,6 +237,15 @@ export function Skeleton({ rows = 5 }: { rows?: number }) {
     </div>
   );
 }
+/**
+ * Объединяет заголовок, действия и содержимое раздела.
+ *
+ * @param title — Заголовок элемента.
+ * @param subtitle — Пояснение под заголовком.
+ * @param actions — Команды, доступные в меню.
+ * @param children — Вложенное содержимое компонента.
+ * @param className — Дополнительные классы оформления.
+ */
 export function Panel({
   title,
   subtitle,
@@ -215,6 +274,12 @@ export function Panel({
     </section>
   );
 }
+/**
+ * Выводит таблицу с заданными заголовками.
+ *
+ * @param headings — Заголовки столбцов таблицы.
+ * @param children — Вложенное содержимое компонента.
+ */
 export function Table({
   headings,
   children,
@@ -239,6 +304,15 @@ export function Table({
     </div>
   );
 }
+/**
+ * Управляет номером страницы и количеством строк.
+ *
+ * @param page — Номер текущей страницы.
+ * @param pageSize — Количество строк на странице.
+ * @param total — Общее количество элементов.
+ * @param setPage — Обработчик выбора страницы.
+ * @param setPageSize — Обработчик смены количества строк.
+ */
 export function Pagination({
   page,
   pageSize,
@@ -296,6 +370,13 @@ export function Pagination({
     </div>
   );
 }
+/**
+ * Выводит поле поиска с текущим запросом.
+ *
+ * @param value — Строка поиска.
+ * @param onChange — Обработчик изменения значения.
+ * @param placeholder — Подсказка пустого поля.
+ */
 export function SearchBox({
   value,
   onChange,
@@ -317,6 +398,12 @@ export function SearchBox({
     </label>
   );
 }
+/**
+ * Показывает пояснение со значком.
+ *
+ * @param children — Вложенное содержимое компонента.
+ * @param icon — Значок элемента интерфейса.
+ */
 export function Note({
   children,
   icon,
@@ -331,6 +418,15 @@ export function Note({
     </div>
   );
 }
+/**
+ * Открывает модальное окно панели администратора.
+ *
+ * @param title — Заголовок элемента.
+ * @param children — Вложенное содержимое компонента.
+ * @param footer — Действия в нижней части диалога.
+ * @param close — Обработчик закрытия окна.
+ * @param busy — Признак выполняющейся операции.
+ */
 export function Modal({
   title,
   children,
@@ -359,6 +455,11 @@ export function Modal({
     ref.current
       ?.querySelector<HTMLElement>("input, button, select, textarea")
       ?.focus();
+    /**
+     * Обрабатывает клавиатурную навигацию в диалоге.
+     *
+     * @param event — Событие нажатия клавиши.
+     */
     function keydown(event: KeyboardEvent) {
       if (event.key === "Escape" && !busyRef.current) closeRef.current();
       if (event.key !== "Tab" || !ref.current) return;

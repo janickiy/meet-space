@@ -33,7 +33,9 @@ interface AccountPreferences {
 const DEFAULT_PREFERENCES: Preferences = { theme: "light", textSize: 100 };
 const Context = createContext<Appearance>({
   ...DEFAULT_PREFERENCES,
+  /** Оставляет тему без изменений вне провайдера оформления. */
   setTheme: () => {},
+  /** Оставляет размер текста без изменений вне провайдера. */
   setTextSize: () => {},
   persistenceError: false,
 });

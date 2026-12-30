@@ -137,9 +137,13 @@ func RunRecordWorker() error {
 	return errors.Join(runErr, ops.WaitMaintenance(shutdown), composites.WaitContext(shutdown))
 }
 
-// serveWorkerHTTP serves operational endpoints without recording-control routes.
-// ctx controls shutdown, port selects the internal listener, and ops provides
-// readiness, metrics, version, and graceful-drain endpoints.
+// serveWorkerHTTP запускает служебный HTTP-сервер обработчика записей без маршрутов управления
+// записью.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - port: внутренний порт служебного HTTP-сервера.
+//   - ops: служебные обработчики и метрики процесса.
 func serveWorkerHTTP(ctx context.Context, port int, ops *operations.Runtime) error {
 	server := &http.Server{
 		Addr: fmt.Sprintf(":%d", port), Handler: newRecordWorkerHandler(ops), ReadHeaderTimeout: 5 * time.Second,
@@ -189,8 +193,11 @@ func sampleRecorder(ctx context.Context, service *recorder.CompositeService) {
 	}
 }
 
-// newRecordWorkerHandler creates the operational HTTP surface for ops.
-// Recording commands are consumed from PostgreSQL; removed /records routes return 404.
+// newRecordWorkerHandler настраивает служебные маршруты обработчика записей. Команды поступают из
+// PostgreSQL, а прежние маршруты /records возвращают 404.
+//
+// @Parameters:
+//   - ops: служебные обработчики и метрики процесса.
 func newRecordWorkerHandler(ops *operations.Runtime) http.Handler {
 	mux := http.NewServeMux()
 	ops.Register(mux)

@@ -27,6 +27,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// ldapAuditDatabase подготавливает изолированную базу с активной авторизацией через LDAP.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
 func ldapAuditDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := auditDatabase(t)
@@ -35,6 +39,12 @@ func ldapAuditDatabase(t *testing.T) *gorm.DB {
 	}
 	return db
 }
+
+// ldapAuditNow получает текущее время с сервера PostgreSQL.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func ldapAuditNow(t *testing.T, db *gorm.DB) time.Time {
 	t.Helper()
 	var now time.Time
@@ -43,6 +53,12 @@ func ldapAuditNow(t *testing.T, db *gorm.DB) time.Time {
 	}
 	return now
 }
+
+// ldapAuditLogin начинает проверку входа по LDAP и возвращает зафиксированное состояние.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func ldapAuditLogin(t *testing.T, db *gorm.DB) directory.LoginObservation {
 	t.Helper()
 	observation, err := NewDirectoryRepository(db).BeginLDAPLogin(t.Context())
@@ -51,15 +67,25 @@ func ldapAuditLogin(t *testing.T, db *gorm.DB) directory.LoginObservation {
 	}
 	return observation
 }
+
+// ldapAuditEntry создаёт тестовую запись LDAP с уникальным внешним идентификатором.
 func ldapAuditEntry() directory.Entry {
 	return directory.Entry{ExternalID: uuid.NewString(), Login: "alice", Email: "alice@example.invalid", DisplayName: "Алиса"}
 }
+
+// ldapAuditSession формирует тестовую сессию для пользователя каталога.
+//
+// @Parameters:
+//   - user: Пользователь, которому принадлежит сессия.
 func ldapAuditSession(user users.User) users.AuthSession {
 	return users.AuthSession{ID: uuid.NewString(), UserID: user.ID, TokenHash: strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""), CreatedAt: time.Now().UTC(), ExpectedAuthSource: "ldap", ExpectedAuthVersion: user.AuthVersion, ExpectedLDAPRevision: 1}
 }
 
-// A deleted local account and an active LDAP identity both may have no local
-// password; deleted_at, rather than an empty password, controls visibility.
+// TestLDAPAccountLifecycleDistinguishesDeletedLocalAndLDAP проверяет видимость удалённого
+// локального и действующего LDAP-аккаунта по deleted_at при отсутствии локального пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPAccountLifecycleDistinguishesDeletedLocalAndLDAP(t *testing.T) {
 	db := auditDatabase(t)
 	local, deleted := uuid.NewString(), uuid.NewString()
@@ -83,7 +109,11 @@ func TestLDAPAccountLifecycleDistinguishesDeletedLocalAndLDAP(t *testing.T) {
 	}
 }
 
-// Привязка сохраняет UUID, не объединяет совпадающие email и атомарно откатывает конфликтующий снимок.
+// TestLDAPIdentityAndAtomicCollision проверяет сохранение UUID при привязке LDAP и атомарный откат
+// снимка при конфликте адресов почты без слияния аккаунтов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPIdentityAndAtomicCollision(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
@@ -128,7 +158,11 @@ func TestLDAPIdentityAndAtomicCollision(t *testing.T) {
 	}
 }
 
-// Удаление из каталога отзывает SID; возвращение в каталог не снимает ручную блокировку.
+// TestLDAPRevocationAndManualBlock проверяет отзыв сессии при удалении из каталога и сохранение
+// ручной блокировки при возвращении.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPRevocationAndManualBlock(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
@@ -188,7 +222,11 @@ func TestLDAPRevocationAndManualBlock(t *testing.T) {
 	}
 }
 
-// Устаревшие снимки, арендованные задания и старые настройки не могут изменять актуальную авторизацию.
+// TestLDAPStaleScanAndSessionGuards проверяет защиту актуальных прав от устаревших
+// снимков, аренд и настроек LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPStaleScanAndSessionGuards(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
@@ -231,11 +269,21 @@ func TestLDAPStaleScanAndSessionGuards(t *testing.T) {
 
 type ldapAuditProvider struct{ user users.User }
 
+// Authenticate возвращает заранее заданного пользователя при тестовом входе через каталог.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Логин в каталоге.
+//   - arg3: Пароль для входа.
 func (p ldapAuditProvider) Authenticate(context.Context, string, string) (users.User, error) {
 	return p.user, nil
 }
 
-// LDAP использует обычные SID и запрещает обход через локальный пароль, изменение имени и удаление аккаунта.
+// TestLDAPAuthLocalBoundary проверяет штатные сессии LDAP и запрет локального входа по паролю,
+// переименования и удаления аккаунта.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPAuthLocalBoundary(t *testing.T) {
 	db := ldapAuditDatabase(t)
 	ctx := context.Background()
@@ -304,6 +352,13 @@ type bindDuringSyncClient struct {
 	duringBind func()
 }
 
+// Authenticate вызывает тестовую синхронизацию во время привязки и возвращает запись LDAP.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Параметры подключения к каталогу.
+//   - arg3: Имя пользователя.
+//   - arg4: Пароль пользователя.
 func (c bindDuringSyncClient) Authenticate(context.Context, directory.Config, string, string) (directory.Entry, error) {
 	c.duringBind()
 	return c.entry, nil
@@ -311,10 +366,19 @@ func (c bindDuringSyncClient) Authenticate(context.Context, directory.Config, st
 
 type bindDuringSyncSettings struct{}
 
+// LDAP возвращает тестовую конфигурацию LDAP с ограниченным временем запроса.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (bindDuringSyncSettings) LDAP(context.Context) (directory.Config, error) {
 	return directory.Config{Enabled: true, Revision: 1, TimeoutSeconds: 10}, nil
 }
 
+// TestLDAPBindOrderingWithRevokingSnapshot проверяет, что после одновременного применения снимка,
+// отзывающего доступ, вход требует нового чтения каталога.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPBindOrderingWithRevokingSnapshot(t *testing.T) {
 	for _, order := range []string{"earlier snapshot committed during bind", "snapshot committed during bind", "snapshot committed after bind"} {
 		t.Run(order, func(t *testing.T) {
@@ -326,6 +390,9 @@ func TestLDAPBindOrderingWithRevokingSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			scanStarted := ldapAuditNow(t, db)
+
+			// applyRevocation применяет пустой снимок каталога LDAP, чтобы отозвать доступ
+			// пользователя.
 			applyRevocation := func() {
 				t.Helper()
 				if _, err := repo.ApplyLDAPSnapshot(ctx, nil, 1, scanStarted); err != nil {

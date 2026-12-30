@@ -9,7 +9,6 @@
 package integrations
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -279,8 +278,13 @@ type Repository interface {
 	//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	FailCalendars(context.Context, jobs.Job, string) error
-	// WithCalendar сериализует синхронизацию конференции и передаёт репозиторий
-	// на том же соединении до завершения операции.
+	// WithCalendar сериализует синхронизацию конференции и передаёт репозиторий на том же
+	// соединении до завершения операции.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор конференции.
+	//   - arg3: функция синхронизации на соединении с блокировкой конференции.
 	WithCalendar(context.Context, string, func(Repository) error) error
 	// Fanout создаёт задания по доставке с дедупликацией для получателей, разрешённых
 	// сохранёнными настройками.
@@ -322,6 +326,10 @@ type Repository interface {
 	//   передачи данных или сохранения.
 	Delivery(context.Context, jobs.Job) (Delivery, error)
 	// DeliveryOutcome проверяет аренду и считывает итог предыдущей попытки доставки.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание очереди с данными действующей аренды.
 	DeliveryOutcome(context.Context, jobs.Job) (status, code string, err error)
 	// CompleteDelivery записывает результат доставки только для текущего арендованного задания.
 	//
@@ -809,62 +817,11 @@ func (s *Service) FailJob(ctx context.Context, job jobs.Job, code string) error 
 	return nil
 }
 
-// templateData содержит только минимальное безопасное представление событий.
-type templateData struct{ Subject, Title, Body, URL string }
-
-// RenderEmail создает экранированный HTML и текстовое уведомление по электронной почте на
-// основе версионного шаблона и доверенной ссылки UI.
-//
-// @Parameters:
-//   - key: Хранилище, кэш или криптографический ключ, используемый в ходе операции.
-//   - to: Конечное состояние или получатель операции.
-//   - kind: Подтвержденное событие, задание, категория медиаданных или ресурсов.
-//   - title: Подтвержденное название конференции или уведомления.
-//   - link: Доверенная ссылка на внешний интерфейс, созданная приложением.
-//
-// @returns:
-//   - result1: Результирующее электронное письмо.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
-func (s *Service) RenderEmail(key, to, kind, title, link string) (d.EmailMessage, error) {
-	body := eventText(kind)
-	data := templateData{Subject: body, Title: title, Body: body, URL: link}
-	var h, t bytes.Buffer
-	if err := s.html.Execute(&h, data); err != nil {
-		return d.EmailMessage{}, err
-	}
-	if err := s.text.Execute(&t, data); err != nil {
-		return d.EmailMessage{}, err
-	}
-	return d.EmailMessage{IdempotencyKey: key, To: to, Subject: body, HTML: h.String(), Text: t.String()}, nil
-}
-
-// eventText создает текст события с привязкой к календарю на основе сохраненных данных о
-// конференции.
-//
-// @Parameters:
-//   - kind: Подтвержденное событие, задание, категория медиаданных или ресурсов.
-//
-// @returns:
-//   - result1: Текст события с привязкой к внешнему календарю.
-func eventText(kind string) string {
-	switch kind {
-	case "conference.invited":
-		return "Приглашение на встречу"
-	case "conference.rescheduled":
-		return "Время встречи изменилось"
-	case "conference.cancelled":
-		return "Встреча отменена"
-	case "conference.soon":
-		return "Встреча скоро начнётся"
-	case "recording.ready":
-		return "Запись встречи готова"
-	default:
-		return "Обновление встречи"
-	}
-}
-
 // RecoverDelivery возвращает сохранённый результат без обращения к провайдеру.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (s *Service) RecoverDelivery(ctx context.Context, job jobs.Job) error {
 	if job.Kind == "integrations.invitation" {
 		return s.deliverInvitation(ctx, job, true)
@@ -876,6 +833,11 @@ func (s *Service) RecoverDelivery(ctx context.Context, job jobs.Job) error {
 	return jobs.Error{Code: "attempts_exhausted"}
 }
 
+// deliveryOutcome получает сохранённый результат доставки фонового задания.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (s *Service) deliveryOutcome(ctx context.Context, job jobs.Job) (bool, error) {
 	status, code, err := s.repo.DeliveryOutcome(ctx, job)
 	if err != nil {
@@ -884,6 +846,12 @@ func (s *Service) deliveryOutcome(ctx context.Context, job jobs.Job) (bool, erro
 	return persistedDeliveryResult(status, code)
 }
 
+// persistedDeliveryResult преобразует сохранённый статус и код доставки в признак завершённости и
+// ошибку.
+//
+// @Parameters:
+//   - status: сохранённое состояние доставки.
+//   - code: сохранённый код результата доставки.
 func persistedDeliveryResult(status, code string) (bool, error) {
 	switch status {
 	case "delivered", "sent":
@@ -998,6 +966,12 @@ func (s *Service) syncCalendar(ctx context.Context, job jobs.Job) error {
 	})
 }
 
+// syncLockedCalendar синхронизирует актуальную версию конференции с календарём под блокировкой.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - repo: репозиторий на соединении, удерживающем блокировку календаря.
+//   - job: задание с идентификатором и версией конференции.
 func (s *Service) syncLockedCalendar(ctx context.Context, repo Repository, job jobs.Job) error {
 	conference, err := repo.Conference(ctx, job.ConferenceID)
 	if err != nil {

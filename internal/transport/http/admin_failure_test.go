@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -18,6 +26,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestAdminFailureDependencyClassification проверяет классификацию отказов внешних
+// зависимостей панели администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminFailureDependencyClassification(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg, err := pgconn.ParseConfig("host=127.0.0.1 port=1 user=audit dbname=audit sslmode=disable")

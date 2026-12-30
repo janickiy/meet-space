@@ -19,6 +19,12 @@ export type WrappedKey = { userId: string; deviceId: string; data: string };
 
 // The meeting's ephemeral MLS state is destroyed on leave. Use a separate
 // device-bound encryption key for playback after the meeting.
+/**
+ * Загружает открытый ключ устройства для получения записей.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param deviceId — Идентификатор устройства.
+ */
 export async function recordingPublicKey(userId: string, deviceId: string) {
   return withVault(userId, async (vault) => {
     if ((await vault.get<LocalDevice>("device"))?.deviceId !== deviceId)
@@ -38,9 +44,22 @@ export async function recordingPublicKey(userId: string, deviceId: string) {
   });
 }
 
+/**
+ * Связывает передачу ключа с записью и получателем.
+ *
+ * @param id — Идентификатор защищённой записи.
+ * @param target — Идентификаторы пользователя и устройства получателя.
+ */
 function binding(id: string, target: Pick<Target, "userId" | "deviceId">) {
   return utf8(JSON.stringify([id, target.userId, target.deviceId])).buffer;
 }
+/**
+ * Защищает ключ записи для конкретного устройства.
+ *
+ * @param id — Идентификатор защищённой записи.
+ * @param key — Ключ защищённой записи.
+ * @param target — Устройство-получатель и его ключевые данные.
+ */
 export async function wrapRecordingKey(
   id: string,
   key: Uint8Array<ArrayBuffer>,
@@ -60,6 +79,12 @@ export async function wrapRecordingKey(
     data: base64(result),
   };
 }
+/**
+ * Открывает ключ записи на устройстве получателя.
+ *
+ * @param id — Идентификатор защищённой записи.
+ * @param target — Устройство-получатель и его ключевые данные.
+ */
 export async function unwrapRecordingKey(id: string, target: WrappedKey) {
   const keys = await withVault(target.userId, async (vault) => {
     if ((await vault.get<LocalDevice>("device"))?.deviceId === target.deviceId)

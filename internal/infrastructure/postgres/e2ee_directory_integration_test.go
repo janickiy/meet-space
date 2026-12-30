@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -20,6 +28,10 @@ type testEncryptionDevice struct {
 	root, signer      ed25519.PrivateKey
 }
 
+// testEncryptionPackages создаёт набор тестовых пакетов ключей.
+//
+// @Parameters:
+//   - count: Число пакетов в наборе.
 func testEncryptionPackages(count int) []personal.KeyPackage {
 	out := make([]personal.KeyPackage, count)
 	for i := range out {
@@ -28,6 +40,13 @@ func testEncryptionPackages(count int) []personal.KeyPackage {
 	return out
 }
 
+// newEncryptionDevice регистрирует устройство в тестовой базе для работы с шифрованием.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - userID: Идентификатор пользователя.
+//   - root: Корневой ключ аккаунта или nil для создания нового.
 func newEncryptionDevice(t *testing.T, db *gorm.DB, userID string, root ed25519.PrivateKey) testEncryptionDevice {
 	t.Helper()
 	device, req := deviceRegistration(t, userID, root)
@@ -37,6 +56,12 @@ func newEncryptionDevice(t *testing.T, db *gorm.DB, userID string, root ed25519.
 	return device
 }
 
+// deviceRegistration готовит ключи устройства и подписанный запрос регистрации.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - userID: Идентификатор пользователя.
+//   - root: Корневой ключ аккаунта или nil для создания нового.
 func deviceRegistration(t *testing.T, userID string, root ed25519.PrivateKey) (testEncryptionDevice, personal.DeviceRegistration) {
 	t.Helper()
 	var err error
@@ -59,6 +84,14 @@ func deviceRegistration(t *testing.T, userID string, root ed25519.PrivateKey) (t
 	return testEncryptionDevice{account: userID, deviceID: id, root: root, signer: signer}, req
 }
 
+// testSessionRequest создаёт запрос на открытие зашифрованной сессии по
+// текущему каталогу устройств.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - conversationID: Идентификатор переписки.
+//   - actor: Устройство инициатора сессии.
 func testSessionRequest(t *testing.T, db *gorm.DB, conversationID string, actor testEncryptionDevice) personal.SessionRequest {
 	t.Helper()
 	directory, err := NewPersonalRepository(db).EncryptionDirectory(context.Background(), actor.account, conversationID)
@@ -81,6 +114,15 @@ func testSessionRequest(t *testing.T, db *gorm.DB, conversationID string, actor 
 	return req
 }
 
+// setupE2EEConversation регистрирует устройства двух пользователей и
+// подготавливает шифрование их переписки.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - conversationID: Идентификатор переписки.
+//   - ownerID: Идентификатор владельца.
+//   - peerID: Идентификатор собеседника.
 func setupE2EEConversation(t *testing.T, db *gorm.DB, conversationID, ownerID, peerID string) (deviceID, sessionID string) {
 	t.Helper()
 	owner := newEncryptionDevice(t, db, ownerID, nil)
@@ -92,6 +134,11 @@ func setupE2EEConversation(t *testing.T, db *gorm.DB, conversationID, ownerID, p
 	return owner.deviceID, request.SessionID
 }
 
+// TestAuditE2EEDirectory проверяет доступ к каталогу ключей и полноту списка
+// устройств при включении шифрования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEDirectory(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -134,6 +181,12 @@ func TestAuditE2EEDirectory(t *testing.T) {
 	if err := repo.CreateEncryptionSession(ctx, owner, group.ID, req); !errors.Is(err, apperrors.ErrConflict) {
 		t.Fatalf("duplicate session: %v", err)
 	}
+
+	// verifyCurrent сверяет текущий сеанс шифрования и проверяет, какие сведения об устройствах
+	// скрыты в каталоге.
+	//
+	// @Parameters:
+	//   - expected: Идентификатор ожидаемого сеанса или пустая строка при его отсутствии.
 	verifyCurrent := func(expected string) {
 		t.Helper()
 		directory, err := repo.EncryptionDirectory(ctx, owner, group.ID)
@@ -170,6 +223,12 @@ func TestAuditE2EEDirectory(t *testing.T) {
 		t.Fatalf("package count: %+v %v", devices, err)
 	}
 
+	// guard в одной транзакции проверяет доступ к чату и право устройства отправить зашифрованное
+	// сообщение.
+	//
+	// @Parameters:
+	//   - deviceID: Идентификатор устройства отправителя.
+	//   - sessionID: Идентификатор сеанса шифрования.
 	guard := func(deviceID, sessionID string) error {
 		return db.Transaction(func(tx *gorm.DB) error {
 			if err := authorizeDirect(tx, owner, group.ID, true); err != nil {
@@ -207,6 +266,11 @@ func TestAuditE2EEDirectory(t *testing.T) {
 	if err := guard(a.deviceID, req.SessionID); !errors.Is(err, apperrors.ErrConflict) {
 		t.Fatalf("exhausted session: %v", err)
 	}
+
+	// rekey создаёт новый сеанс шифрования группы и проверяет его активацию.
+	//
+	// @Parameters:
+	//   - actor: Устройство, инициирующее смену ключей.
 	rekey := func(actor testEncryptionDevice) personal.SessionRequest {
 		t.Helper()
 		req := testSessionRequest(t, db, group.ID, actor)
@@ -260,6 +324,11 @@ func TestAuditE2EEDirectory(t *testing.T) {
 	}
 }
 
+// TestAuditE2EEDevicePackages проверяет подпись и однократное использование пакетов ключей, а также
+// запрет пополнения отозванным устройством.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEDevicePackages(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -303,6 +372,11 @@ func TestAuditE2EEDevicePackages(t *testing.T) {
 	newEncryptionDevice(t, db, userID, device.root)
 }
 
+// TestAuditE2EECompetingSessions проверяет атомарное создание одной сессии шифрования
+// при конкурирующих запросах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EECompetingSessions(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -356,6 +430,11 @@ func TestAuditE2EECompetingSessions(t *testing.T) {
 	}
 }
 
+// TestAuditE2EEConcurrentEnrollment проверяет включение нового устройства в каталог при
+// одновременной регистрации и запуске шифрования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEConcurrentEnrollment(t *testing.T) {
 	db := auditDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -409,6 +488,11 @@ func TestAuditE2EEConcurrentEnrollment(t *testing.T) {
 	}
 }
 
+// TestAuditE2EEAccountErasure проверяет удаление ключевых данных аккаунта и запрет
+// регистрации устройств после удаления.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEAccountErasure(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

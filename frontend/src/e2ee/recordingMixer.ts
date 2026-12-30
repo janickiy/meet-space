@@ -2,6 +2,11 @@ import type { MediaView } from "../media";
 
 // Use only the tracks already available to this participant. Do not request
 // extra device permissions, unmute tracks or stop tracks owned by the call.
+/**
+ * Объединяет аудио и видео участников в поток для записи.
+ *
+ * @param view — Источник медиапотоков участников.
+ */
 export function recordingMixer(view: () => MediaView) {
   const mime = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(
     (type) => globalThis.MediaRecorder?.isTypeSupported(type),
@@ -25,9 +30,17 @@ export function recordingMixer(view: () => MediaView) {
   stream.addTrack(destination.stream.getAudioTracks()[0]);
   const videos = new Map<MediaStreamTrack, HTMLVideoElement>();
   const sources = new Map<MediaStreamTrack, MediaStreamAudioSourceNode>();
+  /** Синхронизирует входы микшера с составом встречи. */
   function sync() {
     const state = view();
     const tracks = new Set<MediaStreamTrack>();
+    /**
+     * Добавляет выбранные дорожки участника в микшер.
+     *
+     * @param s — Входной поток участника.
+     * @param video — Признак видеопотока.
+     * @param sound — Добавлять ли звуковую дорожку.
+     */
     const include = (s: MediaStream | null, video = true, sound = true) => {
       for (const track of s?.getTracks() ?? [])
         if (
@@ -68,6 +81,7 @@ export function recordingMixer(view: () => MediaView) {
       }
     }
   }
+  /** Отрисовывает текущий кадр общей записи. */
   function draw() {
     sync();
     ctx!.fillStyle = "#201525";
@@ -100,6 +114,7 @@ export function recordingMixer(view: () => MediaView) {
     });
   }
   let timer: number;
+  /** Освобождает дорожки и звуковые ресурсы микшера. */
   function close() {
     clearInterval(timer);
     for (const video of videos.values()) video.srcObject = null;
@@ -117,9 +132,15 @@ export function recordingMixer(view: () => MediaView) {
       mime,
       recorder,
       close,
+      /** Возобновляет обработку звука. */
       async resume() {
         await audio.resume();
       },
+      /**
+       * Начинает захват смешанного потока.
+       *
+       * @param onError — Обработчик ошибки записи.
+       */
       start(onError: () => void) {
         draw();
         timer = window.setInterval(() => {

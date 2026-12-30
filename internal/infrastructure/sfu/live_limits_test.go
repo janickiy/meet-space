@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package sfu
 
 import (
@@ -10,6 +18,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
+// TestLiveLimitsPreserveCallsAndGateAdmissions проверяет применение новых лимитов к допуску без
+// прерывания текущих звонков.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLiveLimitsPreserveCallsAndGateAdmissions(t *testing.T) {
 	m := newLifecycleManager(t)
 	ctx := context.Background()
@@ -56,6 +69,11 @@ func TestLiveLimitsPreserveCallsAndGateAdmissions(t *testing.T) {
 	}
 }
 
+// TestLiveLimitsConcurrentUpdatesAndJoins проверяет одновременное изменение лимитов
+// SFU и подключение участников.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLiveLimitsConcurrentUpdatesAndJoins(t *testing.T) {
 	m := newLifecycleManager(t)
 	var wait sync.WaitGroup

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -10,8 +18,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// SaveAvatar atomically replaces actor's thumbnail and public version.
-// Nil data deletes the photo; the account row lock serializes deletion/replacement.
+// SaveAvatar заменяет фотографию и её версию под блокировкой аккаунта. Значение nil удаляет снимок.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - data: миниатюра в формате JPEG или nil для удаления.
+//   - expectedAuthVersion: версия данных доступа на момент первоначальной проверки аккаунта.
 func (r *UserRepository) SaveAvatar(ctx context.Context, actor string, data []byte, expectedAuthVersion int64) (users.User, error) {
 	if len(data) > avatar.MaxStoredBytes {
 		return users.User{}, apperrors.ErrInvalidInput
@@ -41,8 +54,12 @@ func (r *UserRepository) SaveAvatar(ctx context.Context, actor string, data []by
 	return user, err
 }
 
-// ReadAvatar returns only the target's bounded thumbnail, never credentials.
-// Both actor and target must still be registered, non-deleted accounts.
+// ReadAvatar возвращает только миниатюру, если оба аккаунта зарегистрированы и не удалены.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - actor: идентификатор пользователя, инициировавшего операцию.
+//   - target: идентификатор владельца запрашиваемого профиля.
 func (r *UserRepository) ReadAvatar(ctx context.Context, actor, target string) ([]byte, error) {
 	var row struct{ Data []byte }
 	result := r.db.WithContext(ctx).Raw(`SELECT a.data FROM user_avatars a JOIN users u ON u.id=a.user_id

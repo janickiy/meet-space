@@ -20,6 +20,11 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/settings"
 )
 
+// TestLDAPBindPasswordEncryptedAndWriteOnly проверяет шифрование пароля служебной учётной записи
+// LDAP и его отсутствие в ответе.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPBindPasswordEncryptedAndWriteOnly(t *testing.T) {
 	repo := &testRepository{state: domain.State{Overrides: json.RawMessage(`{}`)}}
 	svc := NewService(repo, testDefaults(), "", testCipher(t))
@@ -58,6 +63,11 @@ func TestLDAPBindPasswordEncryptedAndWriteOnly(t *testing.T) {
 	}
 }
 
+// TestLDAPCAStoresAndReturnsOnlyCertificates проверяет сохранение и выдачу только
+// сертификатов в цепочке доверия LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPCAStoresAndReturnsOnlyCertificates(t *testing.T) {
 	server := httptest.NewTLSServer(nil)
 	defer server.Close()
@@ -103,6 +113,12 @@ func TestLDAPCAStoresAndReturnsOnlyCertificates(t *testing.T) {
 	}
 }
 
+// assertPublicCA сверяет общедоступное поле LDAP с исходной цепочкой сертификатов.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - view: Административное представление настроек.
+//   - want: Ожидаемая цепочка сертификатов.
 func assertPublicCA(t *testing.T, view admin.Settings, want string) {
 	t.Helper()
 	for _, item := range view.Items {

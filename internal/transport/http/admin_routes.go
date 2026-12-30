@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -24,8 +32,26 @@ import (
 
 // AdminResources keeps privileged metadata separate from account authentication and public routes.
 type AdminResources interface {
+	// Query выбирает источник данных для запрошенного раздела панели администратора.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: имя раздела или сводки панели администратора.
+	//   - arg3: параметры отбора, сортировки и пагинации.
 	Query(context.Context, string, domain.Query) (any, error)
+	// DeleteRecording удаляет запись от имени администратора и уведомляет о результате.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор записи конференции.
+	//   - arg3: сведения об инициаторе и запросе для журнала аудита.
 	DeleteRecording(context.Context, string, domain.AuditInput) error
+	// UpdateSettings применяет изменения настроек через панель администратора.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: JSON с ожидаемой ревизией и изменениями настроек.
+	//   - arg3: сведения об инициаторе и запросе для журнала аудита.
 	UpdateSettings(context.Context, json.RawMessage, domain.AuditInput) (any, error)
 }
 
@@ -36,7 +62,14 @@ type adminHandler struct {
 	onUserBlocked func(context.Context, string) error
 }
 
-// NewAdminRouter must only be served by the separate, unpublished internal administrative listener.
+// NewAdminRouter создаёт маршрутизатор для отдельного внутреннего порта административного
+// интерфейса.
+//
+// @Parameters:
+//   - service: служба входа и управления администраторами.
+//   - cfg: параметры изолированного административного интерфейса.
+//   - resources: источники данных для административной панели.
+//   - onUserBlocked: обработчик завершения соединений заблокированного пользователя.
 func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resources AdminResources, onUserBlocked func(context.Context, string) error) (*gin.Engine, error) {
 	r := gin.New()
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
@@ -186,6 +219,15 @@ func NewAdminRouter(service *adminusecase.Service, cfg config.AdminConfig, resou
 	})
 	return r, nil
 }
+
+// resourcesReviewSafetyReport передаёт отметку о рассмотрении жалобы поддерживающей эту операцию
+// службе.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - resources: источники данных для административной панели.
+//   - id: идентификатор рассматриваемой жалобы.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func resourcesReviewSafetyReport(ctx context.Context, resources AdminResources, id string, audit domain.AuditInput) error {
 	reviewer, ok := resources.(interface {
 		ReviewSafetyReport(context.Context, string, domain.AuditInput) error
@@ -196,11 +238,21 @@ func resourcesReviewSafetyReport(ctx context.Context, resources AdminResources, 
 	return reviewer.ReviewSafetyReport(ctx, id, audit)
 }
 
+// adminQuery извлекает и нормализует параметры сортировки, отбора и пагинации.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func adminQuery(c *gin.Context) domain.Query {
 	p, _ := strconv.Atoi(c.Query("page"))
 	size, _ := strconv.Atoi(c.Query("pageSize"))
 	return (domain.Query{Page: p, PageSize: size, Q: c.Query("q"), Status: c.Query("status"), Sort: c.Query("sort"), Order: c.Query("order"), Action: c.Query("action"), ObjectType: c.Query("objectType")}).Normalized()
 }
+
+// adminDecode разбирает JSON административного запроса и сообщает клиенту об ошибке ввода.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - v: указатель на получателя полей запроса.
 func adminDecode(c *gin.Context, v any) bool {
 	d := json.NewDecoder(c.Request.Body)
 	d.DisallowUnknownFields()
@@ -215,6 +267,12 @@ func adminDecode(c *gin.Context, v any) bool {
 	}
 	return true
 }
+
+// adminFailure преобразует ошибку административной операции в безопасный HTTP-ответ.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - err: ошибка обрабатываемой операции.
 func adminFailure(c *gin.Context, err error) {
 	status := 500
 	message := "Не удалось выполнить запрос"
@@ -264,6 +322,13 @@ func adminFailure(c *gin.Context, err error) {
 	}
 	c.AbortWithStatusJSON(status, gin.H{"error": code, "message": message})
 }
+
+// adminResult отправляет результат административной операции или формирует ответ с ошибкой.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - v: результат административной операции.
+//   - err: ошибка обрабатываемой операции.
 func adminResult(c *gin.Context, v any, err error) {
 	if err != nil {
 		adminFailure(c, err)
@@ -271,6 +336,11 @@ func adminResult(c *gin.Context, v any, err error) {
 	}
 	c.JSON(200, v)
 }
+
+// audit собирает сведения об администраторе и клиенте для события аудита.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) audit(c *gin.Context) domain.AuditInput {
 	input := domain.AuditInput{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()}
 	if v, ok := c.Get("administrator"); ok {
@@ -281,9 +351,11 @@ func (h *adminHandler) audit(c *gin.Context) domain.AuditInput {
 	return input
 }
 
-// Rejected mutations must remain visible even when their transaction rolls back
-// or their request is cancelled. Never copy payloads, query strings, errors, or
-// credentials into this separate, bounded audit write.
+// auditFailure отдельно регистрирует отклонённое изменение даже при отмене запроса или откате. Не
+// сохраняет тело, строку запроса, сведения для входа и текст ошибки.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) auditFailure(c *gin.Context) {
 	if c.Writer.Status() < 400 {
 		return
@@ -328,6 +400,12 @@ func (h *adminHandler) auditFailure(c *gin.Context) {
 		slog.Error("admin failure audit unavailable", "action", action, "httpStatus", c.Writer.Status())
 	}
 }
+
+// cookie устанавливает cookie административного сеанса или удаляет её при пустом токене.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - token: токен сеанса или пустая строка для удаления cookie.
 func (h *adminHandler) cookie(c *gin.Context, token string) {
 	maxAge := int(domain.SessionTTL.Seconds())
 	if token == "" {
@@ -335,6 +413,11 @@ func (h *adminHandler) cookie(c *gin.Context, token string) {
 	}
 	http.SetCookie(c.Writer, &http.Cookie{Name: domain.CookieName, Value: token, Path: domain.CookiePath, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
 }
+
+// authenticate проверяет административный сеанс и защищает операции изменения от CSRF.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) authenticate(c *gin.Context) {
 	token, err := c.Cookie(domain.CookieName)
 	if err != nil {
@@ -354,6 +437,11 @@ func (h *adminHandler) authenticate(c *gin.Context) {
 	c.Request = c.Request.WithContext(domain.WithAuthorization(c.Request.Context(), a.ID, adminusecase.HashToken(token)))
 	c.Next()
 }
+
+// login обрабатывает вход администратора и устанавливает cookie сеанса.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) login(c *gin.Context) {
 	var input struct {
 		Username string `json:"username"`
@@ -371,6 +459,11 @@ func (h *adminHandler) login(c *gin.Context) {
 	h.cookie(c, result.Token)
 	c.JSON(200, result)
 }
+
+// logout отзывает административный сеанс и удаляет cookie входа.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) logout(c *gin.Context) {
 	token, _ := c.Cookie(domain.CookieName)
 	if err := h.service.Logout(c.Request.Context(), token, h.audit(c)); err != nil {
@@ -380,6 +473,11 @@ func (h *adminHandler) logout(c *gin.Context) {
 	h.cookie(c, "")
 	c.Status(http.StatusNoContent)
 }
+
+// create принимает запрос на создание администратора.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) create(c *gin.Context) {
 	var input domain.CreateRequest
 	if !adminDecode(c, &input) {
@@ -393,6 +491,11 @@ func (h *adminHandler) create(c *gin.Context) {
 	}
 	c.JSON(201, a)
 }
+
+// update применяет изменения профиля выбранного администратора.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) update(c *gin.Context) {
 	var input domain.UpdateRequest
 	if !adminDecode(c, &input) {
@@ -401,6 +504,11 @@ func (h *adminHandler) update(c *gin.Context) {
 	a, err := h.service.Update(c.Request.Context(), c.Param("id"), input, h.audit(c))
 	adminResult(c, a, err)
 }
+
+// remove обрабатывает удаление выбранного администратора.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) remove(c *gin.Context) {
 	if err := h.service.Delete(c.Request.Context(), c.Param("id"), h.audit(c)); err != nil {
 		adminFailure(c, err)
@@ -408,6 +516,11 @@ func (h *adminHandler) remove(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+// password принимает запрос администратора на смену пароля.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) password(c *gin.Context) {
 	var input struct {
 		CurrentPassword string `json:"currentPassword"`
@@ -434,6 +547,11 @@ func (h *adminHandler) password(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+// userStatus обрабатывает блокировку или восстановление доступа пользовательского аккаунта.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *adminHandler) userStatus(c *gin.Context) {
 	var input struct {
 		Status string `json:"status"`

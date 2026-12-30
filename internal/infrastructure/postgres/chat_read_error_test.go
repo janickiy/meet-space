@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -12,6 +20,11 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 )
 
+// TestChatReadError проверяет преобразование ошибок транзакции и прерванной записи при отмене
+// чтения чата без сокрытия других ошибок базы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestChatReadError(t *testing.T) {
 	live := context.Background()
 	canceled, cancel := context.WithCancel(live)

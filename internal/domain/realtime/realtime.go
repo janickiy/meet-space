@@ -30,6 +30,8 @@ type Session struct {
 	ConnectedAt    time.Time  `json:"connectedAt"`
 	DisconnectedAt *time.Time `json:"disconnectedAt,omitempty"`
 	LastSeenAt     time.Time  `json:"lastSeenAt"`
+	// HandRaisedAt — время запроса слова в мс Unix, существует только в присутствии Redis.
+	HandRaisedAt int64 `json:"handRaisedAt,omitempty" gorm:"-"`
 }
 
 // TableName возвращает явное имя таблицы базы данных, чтобы GORM не преобразовывала его в
@@ -81,6 +83,14 @@ type Presence struct {
 	Online        bool     `json:"online"`
 	Connections   int      `json:"connections"`
 	ConnectionIDs []string `json:"connectionIds"`
+	HandRaisedAt  int64    `json:"handRaisedAt,omitempty"`
+}
+
+// HandChange меняет состояние руки. Без цели команда относится к отправителю.
+type HandChange struct {
+	Raised        bool
+	ParticipantID string
+	All           bool
 }
 
 // State содержит начальные данные конференции и список видимых участников для комнаты.

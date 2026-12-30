@@ -19,6 +19,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/media"
 )
 
+// TestSignalFailureClosesOnlyItsPeer проверяет закрытие только затронутого
+// подключения при сбое сигнализации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSignalFailureClosesOnlyItsPeer(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		name := "active"
@@ -30,6 +35,14 @@ func TestSignalFailureClosesOnlyItsPeer(t *testing.T) {
 			started, fail := make(chan struct{}), make(chan struct{})
 			release := sync.OnceFunc(func() { close(fail) })
 			t.Cleanup(release)
+
+			// publish задерживает доставку события смены медиаполитики и имитирует ошибку
+			// отправки.
+			//
+			// @Parameters:
+			//   - arg1: Привязка подключения, которая не проверяется в тесте.
+			//   - kind: Тип отправляемого события.
+			//   - arg3: Данные события, которые не проверяются в тесте.
 			publish := func(_ media.Binding, kind string, _ any) error {
 				if kind == "media.policy" {
 					close(started)
@@ -79,6 +92,12 @@ func TestSignalFailureClosesOnlyItsPeer(t *testing.T) {
 	}
 }
 
+// waitForPeerRemoval ожидает удаления медиаподключения из реестра SFU.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - m: Менеджер подключений.
+//   - id: Идентификатор подключения.
 func waitForPeerRemoval(t *testing.T, m *Manager, id string) {
 	t.Helper()
 	until := time.Now().Add(time.Second)

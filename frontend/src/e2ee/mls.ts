@@ -52,17 +52,39 @@ export type Group = {
   name: string;
 };
 
+/**
+ * Определяет путь сеанса MLS в переписке.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param id — Идентификатор сеанса MLS.
+ */
 function sessionPath(conversation: string, id: string) {
   return "session/" + conversation + "/" + id;
 }
+/**
+ * Формирует подписываемое описание сеанса.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param s — Данные сеанса MLS.
+ */
 function signatureText(
   conversation: string,
   s: Pick<Session, "sessionId" | "deviceId" | "welcome">,
 ) {
   return `meetspace/session/v1\n${conversation}\n${s.sessionId}\n${s.deviceId}\n${s.welcome}`;
 }
+/**
+ * Сериализует состояние группы для хранения.
+ *
+ * @param state — Состояние подключения к комнате.
+ */
 export const encodeState = (state: ClientState) =>
   base64(encode(clientStateEncoder, state));
+/**
+ * Читает данные текущего устройства из хранилища.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ */
 export async function localDevice(vault: Vault) {
   const device = await vault.get<LocalDevice>("device");
   if (!device)
@@ -70,6 +92,15 @@ export async function localDevice(vault: Vault) {
   return device;
 }
 
+/**
+ * Создаёт сеанс MLS для проверенного состава переписки.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param conversation — Идентификатор переписки.
+ * @param local — Данные локального устройства.
+ * @param members — Проверенный состав участников.
+ * @param keys — Пакеты ключей участников группы.
+ */
 async function newGroup(
   vault: Vault,
   conversation: string,
@@ -108,6 +139,15 @@ async function newGroup(
 // archive is checked independently, before the session lookup.
 const unavailable = new Map<string, number>();
 
+/**
+ * Открывает сохранённый сеанс и сверяет его участников.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param conversation — Идентификатор переписки.
+ * @param id — Идентификатор сеанса MLS.
+ * @param local — Данные локального устройства.
+ * @param expected — Ожидаемые данные для сверки.
+ */
 export async function loadGroup(
   vault: Vault,
   conversation: string,
@@ -172,6 +212,13 @@ export async function loadGroup(
   return { id, name, state, context };
 }
 
+/**
+ * Проверяет актуальность состава перед началом сеанса.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param user — Идентификатор локального пользователя.
+ * @param roster — Реестр участников и их устройств.
+ */
 async function confirmRoster(
   conversation: string,
   user: string,
@@ -191,6 +238,16 @@ async function confirmRoster(
     throw new Error("Состав чата изменился. Проверьте участников.");
 }
 
+/**
+ * Выбирает или создаёт группу для отправки сообщений.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Идентификатор переписки.
+ * @param local — Данные локального устройства.
+ * @param activate — Разрешить включение шифрования при создании сеанса.
+ * @param verified — Проверенные ключи участников.
+ */
 export async function sendingGroup(
   vault: Vault,
   userId: string,
@@ -217,6 +274,13 @@ export async function sendingGroup(
   return newGroup(vault, conversation, local, roster.members, keys);
 }
 
+/**
+ * Включает защиту чата для проверенного состава участников.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param conversation — Идентификатор переписки.
+ * @param verified — Проверенные ключи участников.
+ */
 export async function activateChat(
   userId: string,
   conversation: string,
@@ -234,6 +298,12 @@ export async function activateChat(
   });
 }
 
+/**
+ * Шифрует сообщение текущей группы MLS.
+ *
+ * @param group — Состояние группы MLS.
+ * @param content — Содержимое сообщения до шифрования.
+ */
 export async function encrypt(group: Group, content: Uint8Array) {
   const result = await createApplicationMessage({
     context: group.context,
@@ -245,6 +315,13 @@ export async function encrypt(group: Group, content: Uint8Array) {
   return base64(encode(mlsMessageEncoder, result.message));
 }
 
+/**
+ * Открывает сообщение группы и проверяет отправителя.
+ *
+ * @param group — Состояние группы MLS.
+ * @param ciphertext — Зашифрованные данные.
+ * @param sender — Ожидаемый отправитель сообщения.
+ */
 export async function decrypt(
   group: Group,
   ciphertext: string,

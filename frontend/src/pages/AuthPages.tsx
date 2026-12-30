@@ -67,8 +67,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
    *
    * @args
    *   - event (SubmitEvent<HTMLFormElement>) — событие отправки формы.
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -364,7 +362,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 }
 /**
  * RegistrationSuccess показывает результат регистрации и переход в приложение.
- *
  *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */

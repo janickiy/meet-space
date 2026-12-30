@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -19,6 +27,10 @@ type attachmentSettings struct {
 	err   error
 }
 
+// Snapshot возвращает тестовый лимит вложений и заданную ошибку чтения политики.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (s *attachmentSettings) Snapshot(context.Context) (settings.Values, error) {
 	return settings.Values{AttachmentMaxBytes: s.limit}, s.err
 }
@@ -29,23 +41,72 @@ type attachmentPolicyRepo struct {
 	aborted, initialized bool
 }
 
+// InitAttachment отмечает инициализацию вложения и возвращает его заявленный размер.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - request: Метаданные загружаемого вложения.
 func (r *attachmentPolicyRepo) InitAttachment(_ context.Context, _, _ string, request domain.InitRequest) (domain.Attachment, bool, error) {
 	r.initialized = true
 	return domain.Attachment{Size: request.Size}, true, nil
 }
+
+// ClaimUpload возвращает тестовое вложение для начала загрузки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
+//   - arg5: Токен попытки загрузки.
 func (r *attachmentPolicyRepo) ClaimUpload(context.Context, string, string, string, string) (domain.Attachment, error) {
 	return r.attachment, nil
 }
+
+// AbortUpload отмечает вызов отмены загрузки вложения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор вложения.
+//   - arg3: Токен отменяемой попытки.
 func (r *attachmentPolicyRepo) AbortUpload(context.Context, string, string) error {
 	r.aborted = true
 	return nil
 }
+
+// CompleteUpload возвращает тестовое вложение после имитации завершения загрузки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
+//   - arg5: Токен попытки загрузки.
+//   - arg6: Контрольная сумма файла.
 func (r *attachmentPolicyRepo) CompleteUpload(context.Context, string, string, string, string, string) (domain.Attachment, error) {
 	return r.attachment, nil
 }
+
+// AttachmentForFinalize возвращает метаданные вложения для окончательной проверки загрузки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
 func (r *attachmentPolicyRepo) AttachmentForFinalize(context.Context, string, string, string) (domain.Attachment, error) {
 	return r.attachment, nil
 }
+
+// DownloadAttachment возвращает тестовое вложение для проверки права скачивания.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
 func (r *attachmentPolicyRepo) DownloadAttachment(context.Context, string, string, string) (domain.Attachment, error) {
 	return r.attachment, nil
 }
@@ -56,6 +117,15 @@ type attachmentPolicyStorage struct {
 	size   int64
 }
 
+// PutAttachment вычитывает поток и сверяет число полученных байтов с заявленным размером.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ файла.
+//   - r: Поток данных вложения.
+//   - size: Ожидаемое число байтов.
+//   - arg5: Тип содержимого.
+//   - arg6: Контрольная сумма файла.
 func (s *attachmentPolicyStorage) PutAttachment(_ context.Context, _ string, r io.Reader, size int64, _, _ string) error {
 	n, err := io.Copy(io.Discard, r)
 	if err != nil {
@@ -67,9 +137,23 @@ func (s *attachmentPolicyStorage) PutAttachment(_ context.Context, _ string, r i
 	s.writes++
 	return nil
 }
+
+// StatAttachment имитирует чтение размера и MIME-типа текстового объекта.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ объекта.
 func (s *attachmentPolicyStorage) StatAttachment(context.Context, string) (int64, string, string, error) {
 	return s.size, "text/plain", "", nil
 }
+
+// AttachmentDownloadURL возвращает тестовую ссылку скачивания вложения.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ объекта.
+//   - arg3: Имя файла для скачивания.
+//   - arg4: Срок действия ссылки.
 func (s *attachmentPolicyStorage) AttachmentDownloadURL(context.Context, string, string, time.Duration) (string, error) {
 	return "https://example.invalid/signed", nil
 }
@@ -80,19 +164,49 @@ type failedForwardUpload struct {
 	token, abortedID, abortedToken string
 }
 
+// InitAttachment возвращает подготовленное вложение для пересылки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор целевой конференции.
+//   - arg4: Метаданные копии вложения.
 func (r *failedForwardUpload) InitAttachment(context.Context, string, string, domain.InitRequest) (domain.Attachment, bool, error) {
 	return r.attachment, true, nil
 }
 
+// ClaimUpload сохраняет токен захвата загрузки для последующей сверки при отмене.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
+//   - token: Токен попытки загрузки.
 func (r *failedForwardUpload) ClaimUpload(_ context.Context, _, _, _, token string) (domain.Attachment, error) {
 	r.token = token
 	return r.attachment, nil
 }
 
+// CompleteUpload имитирует истечение срока фиксации загрузки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор конференции.
+//   - arg4: Идентификатор вложения.
+//   - arg5: Токен попытки загрузки.
+//   - arg6: Контрольная сумма файла.
 func (r *failedForwardUpload) CompleteUpload(context.Context, string, string, string, string, string) (domain.Attachment, error) {
 	return domain.Attachment{}, context.DeadlineExceeded
 }
 
+// AbortUpload запоминает вложение и токен освобождённой попытки загрузки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор вложения.
+//   - token: Токен отменяемой попытки.
 func (r *failedForwardUpload) AbortUpload(_ context.Context, id, token string) error {
 	r.abortedID, r.abortedToken = id, token
 	return nil
@@ -100,8 +214,19 @@ func (r *failedForwardUpload) AbortUpload(_ context.Context, id, token string) e
 
 type forwardCopyStorage struct{ Storage }
 
+// CopyAttachment имитирует успешное копирование вложения в хранилище.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ исходного объекта.
+//   - arg3: Ключ копии.
 func (forwardCopyStorage) CopyAttachment(context.Context, string, string) error { return nil }
 
+// TestForwardReleasesClaimOnUploadCommitFailure проверяет освобождение исходного захвата загрузки
+// при ошибке фиксации пересланного вложения.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestForwardReleasesClaimOnUploadCommitFailure(t *testing.T) {
 	dest := domain.Attachment{ID: uuid.NewString(), Status: "pending"}
 	repo := &failedForwardUpload{attachment: dest}
@@ -116,6 +241,11 @@ func TestForwardReleasesClaimOnUploadCommitFailure(t *testing.T) {
 	}
 }
 
+// TestLiveAttachmentPolicyMetadataBodyAndExistingDownload проверяет применение текущего лимита к
+// метаданным и телу загрузки с сохранением доступа к ранее загруженным файлам.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLiveAttachmentPolicyMetadataBodyAndExistingDownload(t *testing.T) {
 	ctx := context.Background()
 	policy := &attachmentSettings{limit: 20 << 20}

@@ -16,6 +16,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 )
 
+// TestScheduleYearMustFitRFC3339AfterUTCConversion проверяет допустимость года по RFC 3339
+// после перевода расписания в UTC.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestScheduleYearMustFitRFC3339AfterUTCConversion(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -36,6 +41,10 @@ func TestScheduleYearMustFitRFC3339AfterUTCConversion(t *testing.T) {
 	}
 }
 
+// TestNormalizeTitleRejectsNUL проверяет отклонение заголовка конференции с нулевым символом.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestNormalizeTitleRejectsNUL(t *testing.T) {
 	if _, err := NormalizeTitle("Раз\x00два"); !errors.Is(err, apperrors.ErrInvalidInput) {
 		t.Fatalf("title with NUL: got %v, expected validation error", err)

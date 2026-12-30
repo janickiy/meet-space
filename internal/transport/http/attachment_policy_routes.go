@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -11,15 +19,15 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/settings"
 )
 
-// RegisterAttachmentPolicyRoutes exposes only the current size limit to signed-in
-// users and conference guests. Upload endpoints remain authoritative.
+// RegisterAttachmentPolicyRoutes открывает авторизованным пользователям и гостям текущий лимит
+// вложений. Окончательная проверка выполняется при загрузке.
+//
+// @Parameters:
+//   - router: маршрутизатор Gin для регистрации обработчиков.
+//   - reader: источник текущего лимита вложений.
+//   - authentication: обработчик проверки подлинности запроса.
 func RegisterAttachmentPolicyRoutes(router gin.IRouter, reader settings.Reader, authentication gin.HandlerFunc) {
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	router.GET(APIV1Prefix+"/attachments/policy", private, authentication, func(c *gin.Context) {
+	router.GET(APIV1Prefix+"/attachments/policy", privateResponse, authentication, func(c *gin.Context) {
 		if reader == nil {
 			httpresponse.Fail(c, apperrors.ErrUnavailable)
 			return

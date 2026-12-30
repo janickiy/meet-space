@@ -21,6 +21,16 @@ import (
 // APIV1Prefix — это основная версия префикса REST API.
 const APIV1Prefix = "/api/v1"
 
+// privateResponse запрещает кэширование ответа и автоматическое определение MIME-типа браузером.
+//
+// @Parameters:
+//   - c: контекст Gin для установки заголовков перед вызовом следующих обработчиков.
+func privateResponse(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Next()
+}
+
 // NewRouter создает маршрутизатор с зависимостями и ограничениями, необходимыми для HTTP.
 //
 // @Parameters:

@@ -16,6 +16,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/directory"
 )
 
+// TestDirectorySyncProductMetrics проверяет формирование метрик заданий синхронизации каталога.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDirectorySyncProductMetrics(t *testing.T) {
 	r := New("product-worker", "fixture", config.OperationsConfig{}, nil)
 	ProductQueue(directory.SyncJobKind, "queued", 2)

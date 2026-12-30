@@ -87,6 +87,13 @@ type Repository interface {
 	//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
 	//   передачи данных или сохранения.
 	List(context.Context, string, string, int, int) ([]records.Record, error)
+	// ListPlayable выбирает страницу доступных для воспроизведения записей конференции.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: идентификатор конференции.
+	//   - arg4: условия отбора, порядок и границы страницы записей.
 	ListPlayable(context.Context, string, string, records.PlayablePageQuery) ([]records.Record, int64, error)
 	// Delete удаляет запрошенную запись конференции, используя область видимости вызывающей
 	// стороны и правила управления жизненным циклом ресурсов.
@@ -333,7 +340,14 @@ func (s *Service) List(ctx context.Context, userID, conferenceID string, limit, 
 	return s.recordCards(ctx, rows)
 }
 
-// ListPlayable returns the filtered total and signs the artifacts on the requested page.
+// ListPlayable возвращает общее число доступных записей по фильтру и подписывает ссылки текущей
+// страницы.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conferenceID: идентификатор конференции.
+//   - query: условия отбора, порядок и границы страницы записей.
 func (s *Service) ListPlayable(ctx context.Context, userID, conferenceID string, query records.PlayablePageQuery) ([]records.RecordCard, int64, error) {
 	rows, total, err := s.repo.ListPlayable(ctx, userID, conferenceID, query)
 	if err != nil {
@@ -343,6 +357,11 @@ func (s *Service) ListPlayable(ctx context.Context, userID, conferenceID string,
 	return items, total, err
 }
 
+// recordCards преобразует строки записей в карточки с временными ссылками на файлы.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - rows: строки записей, отобранные для текущей страницы.
 func (s *Service) recordCards(ctx context.Context, rows []records.Record) ([]records.RecordCard, error) {
 	if batch, ok := s.reader.(interface {
 		// ReadComposites загружает авторизованные карточки с составными записями в ограниченном

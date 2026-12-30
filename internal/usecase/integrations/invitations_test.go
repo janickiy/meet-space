@@ -16,6 +16,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/integrations"
 )
 
+// TestInvitationEmailVariants проверяет метаданные, HTML и текст
+// приглашений с расписанием и без даты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestInvitationEmailVariants(t *testing.T) {
 	const (
 		key       = "test-invitation-1"

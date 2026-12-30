@@ -3,6 +3,12 @@ import { useAuth } from "../auth";
 import type { DirectCallHistory } from "../types";
 import "./call-history.css";
 
+/**
+ * Подбирает подпись результата звонка с учётом направления.
+ *
+ * @param call — Сведения о личном звонке.
+ * @param outgoing — Исходящее направление звонка.
+ */
 export function callHistoryResult(call: DirectCallHistory, outgoing: boolean) {
   switch (call.status) {
     case "ringing":
@@ -23,7 +29,11 @@ export function callHistoryResult(call: DirectCallHistory, outgoing: boolean) {
   }
 }
 
-/** Входящие и исходящие данные зависят от пользователя; обновление статуса никогда не приводит к дублированию строк. */
+/**
+ * Входящие и исходящие данные зависят от пользователя; обновление статуса никогда не приводит к дублированию строк.
+ *
+ * @param call — Сведения о личном звонке.
+ */
 export function CallHistoryMessage({ call }: { call: DirectCallHistory }) {
   const { user } = useAuth();
   const outgoing = call.callerUserId === user?.id;

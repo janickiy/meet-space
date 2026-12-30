@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package users
 
 import (
@@ -6,6 +14,11 @@ import (
 	"testing"
 )
 
+// TestProfilePatchOmissionClearAndValidation проверяет пропуск, очистку и
+// валидацию отдельных полей профиля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfilePatchOmissionClearAndValidation(t *testing.T) {
 	for _, tc := range []struct {
 		raw       string
@@ -38,6 +51,12 @@ func TestProfilePatchOmissionClearAndValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestBioUnicodeLengthAndPlainMultilineText проверяет подсчёт символов Unicode и поддержку обычного
+// многострочного текста в описании.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestBioUnicodeLengthAndPlainMultilineText(t *testing.T) {
 	for _, value := range []string{"", strings.Repeat("я", 1000), strings.Repeat("🙂", 1000), "  Не обрезать пробелы  ", "Первая\n\tВторая", "<b>plain text</b>"} {
 		got, err := NormalizeBio(value)

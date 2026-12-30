@@ -287,6 +287,10 @@ func (c *Client) RemovePrefix(ctx context.Context, prefix string) error {
 	// сохранять горутины, отвечающие за вывод списка или результатов, до тех пор, пока при
 	// удалении не возникнет первая ошибка.
 	var listingErr error
+	// objects перечисляет все версии объектов с заданным префиксом и сохраняет ошибку обхода.
+	//
+	// @Parameters:
+	//   - yield: обработчик очередного объекта, возвращающий false для остановки обхода.
 	objects := func(yield func(minio.ObjectInfo) bool) {
 		for object := range c.minio.ListObjectsIter(ctx, c.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true, WithVersions: true}) {
 			// Итератор массового удаления не распространяет ошибку ObjectInfo.Err.

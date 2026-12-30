@@ -34,22 +34,51 @@ export type DeviceList = {
   loginChallenge?: string;
 };
 
+/**
+ * Запрашивает устройства текущей учётной записи.
+ *
+ * @param signal — Сигнал отмены операции.
+ */
 export const devices = (signal?: AbortSignal) =>
   request<DeviceList>("/e2ee/devices", { signal });
+/**
+ * Загружает реестр ключей участников переписки.
+ *
+ * @param conversation — Идентификатор переписки.
+ * @param signal — Сигнал отмены операции.
+ */
 export const directory = (conversation: string, signal?: AbortSignal) =>
   request<Directory>(
     `/conversations/${encodeURIComponent(conversation)}/e2ee`,
     { signal },
   );
+/**
+ * Формирует подписываемый текст сертификата устройства.
+ *
+ * @param device — Данные устройства.
+ */
 export const certText = (
   device: Pick<Device, "deviceId" | "userId" | "publicKey">,
 ) =>
   `meetspace/device/v1\n${device.userId}\n${device.deviceId}\n${device.publicKey}`;
+/**
+ * Подписывает текст закрытым ключом.
+ *
+ * @param secret — Закрытый ключ.
+ * @param text — Подписываемый текст.
+ */
 export async function sign(secret: string, text: string) {
   return base64(
     await (await suite()).signature.sign(bytes(secret), utf8(text)),
   );
 }
+/**
+ * Проверяет подпись текста по открытому ключу.
+ *
+ * @param key — Открытый ключ отправителя.
+ * @param text — Исходный текст.
+ * @param signature — Подпись для проверки.
+ */
 export async function verify(key: string, text: string, signature: string) {
   if (
     !(await (
@@ -61,6 +90,13 @@ export async function verify(key: string, text: string, signature: string) {
 
 // Only an unbound session supplies a challenge. Login time, client and IP
 // come from the authenticated session, never from a page load or this POST.
+/**
+ * Привязывает подтверждение устройства к текущему входу.
+ *
+ * @param device — Данные устройства.
+ * @param challenge — Одноразовый запрос сервера для привязки сеанса.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function associateLogin(
   device: LocalDevice,
   challenge?: string,
@@ -95,12 +131,19 @@ export async function associateLogin(
   }
 }
 
+/** Создаёт новый набор данных восстановления. */
 export async function newRecoveryKey() {
   const pair = await (await suite()).signature.keygen();
   return { rootKey: base64(pair.publicKey), code: base64(pair.signKey) };
 }
 
 // Only an encrypted local vault or a user-controlled recovery method holds the account secret.
+/**
+ * Проверяет соответствие резервного кода корневому ключу.
+ *
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Код восстановления доступа.
+ */
 export async function requireRecovery(rootKey: string, code: string) {
   try {
     const challenge = crypto.randomUUID();
@@ -110,6 +153,12 @@ export async function requireRecovery(rootKey: string, code: string) {
   }
 }
 
+/**
+ * Подготавливает набор пакетов ключей MLS для устройства.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param device — Данные устройства.
+ */
 async function makeBatch(vault: Vault, device: LocalDevice) {
   const { packages, secrets } = await prepare({
     kind: "packages",
@@ -119,12 +168,22 @@ async function makeBatch(vault: Vault, device: LocalDevice) {
   return packages;
 }
 
+/**
+ * Читает локальное устройство пользователя.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function currentDevice(userId: string) {
   return withVault(userId, (vault) => vault.get<LocalDevice>("device"));
 }
 
 export type Authority = { deviceId: string; rootKey: string; code: string };
 
+/**
+ * Возвращает доступные полномочия по управлению устройствами.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function authority(userId: string) {
   return withVault(userId, async (vault) => {
     const local = await vault.get<LocalDevice>("device");
@@ -139,6 +198,14 @@ export function authority(userId: string) {
 }
 
 // An existing v1 or QR-linked device needs an explicit recovery to manage other devices.
+/**
+ * Проверяет и сохраняет права управления в браузере.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Код восстановления доступа.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function rememberAuthority(
   userId: string,
   rootKey: string,
@@ -168,6 +235,12 @@ export async function rememberAuthority(
   });
 }
 
+/**
+ * Подготавливает устройство, ожидающее подтверждения.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ */
 export async function pendingDevice(userId: string, rootKey: string) {
   return withVault(userId, async (vault) => {
     const pending = await vault.get<LocalDevice>("pending");
@@ -187,9 +260,21 @@ export async function pendingDevice(userId: string, rootKey: string) {
 
 // Transfer only public information between browsers. A certificate can authorize
 // exactly the pending device named in the transfer request.
+/**
+ * Создаёт запрос на подтверждение устройства.
+ *
+ * @param d — Данные устройства и его ключей.
+ */
 export const pairingRequest = (d: LocalDevice) =>
   d.deviceId + "." + d.publicKey;
 
+/**
+ * Выпускает сертификат для проверенного запроса.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param code — Резервный код восстановления доступа.
+ * @param pairing — Запрос привязки нового устройства.
+ */
 export async function approveDevice(
   userId: string,
   code: string,
@@ -214,6 +299,16 @@ export async function approveDevice(
   return sign(code.trim(), certText({ userId, deviceId, publicKey }));
 }
 
+/**
+ * Регистрирует устройство с резервным ключом или выданным сертификатом.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param label — Отображаемое название устройства.
+ * @param code — Резервный код восстановления доступа.
+ * @param certificate — Сертификат подключаемого устройства.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function register(
   userId: string,
   rootKey: string,
@@ -316,6 +411,13 @@ export async function register(
   return pending.deviceId;
 }
 
+/**
+ * Пополняет запас пакетов ключей текущего устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param signal — Сигнал отмены операции.
+ * @param known — Уже загруженный реестр устройств.
+ */
 export async function replenish(
   userId: string,
   signal?: AbortSignal,
@@ -348,6 +450,14 @@ export async function replenish(
   });
 }
 
+/**
+ * Подписывает отзыв доступа указанного устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param code — Резервный код восстановления доступа.
+ * @param deviceId — Идентификатор устройства.
+ */
 export async function revoke(
   userId: string,
   rootKey: string,
@@ -366,6 +476,12 @@ export async function revoke(
   await forgetDevice(userId, deviceId);
 }
 
+/**
+ * Удаляет локальные данные отключённого устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param deviceId — Идентификатор устройства.
+ */
 export async function forgetDevice(userId: string, deviceId: string) {
   await withVault(userId, async (vault) => {
     if ((await vault.get<LocalDevice>("device"))?.deviceId === deviceId) {
@@ -388,9 +504,19 @@ export async function forgetDevice(userId: string, deviceId: string) {
   });
 }
 
+/**
+ * Скрывает напоминание о настройке восстановления.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export async function dismissRecoveryReminder(userId: string) {
   return withVault(userId, (vault) => vault.save({}, ["remindRecovery"]));
 }
+/**
+ * Проверяет, нужно ли напомнить о восстановлении.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export function recoveryReminder(userId: string) {
   return withVault(
     userId,
@@ -398,6 +524,11 @@ export function recoveryReminder(userId: string) {
   );
 }
 
+/**
+ * Форматирует отпечаток открытого ключа для ручной сверки.
+ *
+ * @param publicKey — Открытый ключ для проверки.
+ */
 export async function fingerprint(publicKey: string) {
   const hash = await digest("meetspace/root/v1\n" + publicKey);
   return Array.from(bytes(hash).slice(0, 20), (b) =>
@@ -408,6 +539,13 @@ export async function fingerprint(publicKey: string) {
     .join(" ");
 }
 
+/**
+ * Проверяет ключи участников и их связь с доверенными устройствами.
+ *
+ * @param vault — Локальное хранилище аккаунта.
+ * @param members — Проверенный состав участников.
+ * @param local — Данные локального устройства.
+ */
 export async function checkMembers(
   vault: Vault,
   members: Member[],

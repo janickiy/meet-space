@@ -68,6 +68,10 @@ func (r *NotificationRepository) List(ctx context.Context, userID string, query 
 	if err != nil {
 		return page, err
 	}
+	// list загружает страницу доступных уведомлений и подсчитывает непрочитанные.
+	//
+	// @Parameters:
+	//   - db: сеанс GORM для выборки уведомлений и подсчёта итогов.
 	list := func(db *gorm.DB) error {
 		visible := db.Model(&domain.Notification{}).Where("user_id = ?", userID).
 			Where(notificationVisibilitySQL("notifications")).Session(&gorm.Session{})

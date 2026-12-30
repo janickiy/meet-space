@@ -354,9 +354,12 @@ func (r *ChatRepository) List(ctx context.Context, userID, conferenceID, cursor 
 	return page, chatReadError(ctx, err)
 }
 
-// chatReadError keeps the cancellation cause when database/sql rolls
-// back before Commit or pgx interrupts a pending write via SetDeadline.
-// Only use this for reads. A write can have an uncertain commit outcome.
+// chatReadError сохраняет причину отмены при откате database/sql или прерывании запроса pgx.
+// Применяется только при чтении, поскольку результат фиксации записи может быть неизвестен.
+//
+// @Parameters:
+//   - ctx: контекст исходного запроса к БД.
+//   - err: ошибка при обращении к PostgreSQL.
 func chatReadError(ctx context.Context, err error) error {
 	if ctx.Err() != context.Canceled || err == nil {
 		return err

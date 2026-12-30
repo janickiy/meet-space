@@ -70,8 +70,13 @@ func (b *NotificationBus) Subscribe(ctx context.Context, userID string) (*goredi
 	return subscribe(ctx, b.client, b.prefix+userID)
 }
 
-// Отмена запроса во время ожидания подтверждения должна прервать чтение из сокета.
-// После успешного подключения временем жизни подписки управляет её владелец.
+// subscribe открывает подписку на канал Redis и прерывает чтение сокета при отмене до подтверждения
+// подключения. После подключения подпиской управляет её владелец.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - client: подключение к Redis.
+//   - channel: имя канала уведомлений Redis.
 func subscribe(ctx context.Context, client *goredis.Client, channel string) (*goredis.PubSub, error) {
 	sub := client.Subscribe(ctx)
 	stop := context.AfterFunc(ctx, func() { _ = sub.Close() })

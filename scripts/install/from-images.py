@@ -26,6 +26,11 @@ MAX_RELEASE_PAGES = 10
 SERVICE_INVENTORY_VERSION = 3
 
 
+# require прерывает установку при нарушении условий проверки релиза или архива.
+#
+# @args
+#   - condition: обязательное условие.
+#   - message: сообщение при нарушении условия.
 def require(condition, message):
     """Reject invalid release metadata or unsafe archive entries before execution."""
     if not condition:
@@ -35,6 +40,15 @@ def require(condition, message):
 class SecureRedirect(urllib.request.HTTPRedirectHandler):
     """Allow GitHub's signed asset redirects only over HTTPS, without credentials."""
 
+    # redirect_request проверяет адрес перенаправления перед продолжением загрузки по HTTPS.
+    #
+    # @args
+    #   - request: исходный запрос HTTP.
+    #   - response: ответ сервера.
+    #   - code: код перенаправления HTTP.
+    #   - message: текст статуса HTTP.
+    #   - headers: заголовки ответа.
+    #   - target: новый адрес запроса.
     def redirect_request(self, request, response, code, message, headers, target):
         parsed = urllib.parse.urlsplit(target)
         require(parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password,
@@ -42,6 +56,10 @@ class SecureRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, response, code, message, headers, target)
 
 
+# response открывает ресурс HTTPS с проверкой сертификата и ограничением времени.
+#
+# @args
+#   - url: адрес загружаемого ресурса.
 def response(url):
     """Open an HTTPS resource with a bounded socket timeout and normal TLS validation."""
     require(url.startswith('https://'), 'Требуется HTTPS.')
@@ -53,6 +71,10 @@ def response(url):
     return urllib.request.build_opener(SecureRedirect()).open(request, timeout=60)
 
 
+# read_json загружает JSON с метаданными релиза и ограничивает размер ответа.
+#
+# @args
+#   - url: адрес файла метаданных.
 def read_json(url):
     """Read bounded JSON release metadata without evaluating its contents as code."""
     with response(url) as stream:
@@ -61,6 +83,12 @@ def read_json(url):
     return json.loads(raw)
 
 
+# select_archive выбирает архив и сверяет версию, ревизию, платформу и адрес загрузки.
+#
+# @args
+#   - index: индекс готовых сборок.
+#   - release: запрошенный тег релиза.
+#   - platform: целевая платформа Docker.
 def select_archive(index, release, platform):
     """Validate the requested version, source commit, platform and immutable asset URL."""
     require(isinstance(index, dict), 'Манифест готовых образов должен быть JSON-объектом.')
@@ -85,6 +113,11 @@ def select_archive(index, release, platform):
     return artifact
 
 
+# release_assets находит полный набор установочных файлов для выбранной платформы.
+#
+# @args
+#   - release: описание опубликованного релиза GitHub.
+#   - platform: целевая платформа Docker.
 def release_assets(release, platform):
     """Return a published release's complete installer assets for platform, or None.
 
@@ -125,6 +158,11 @@ def release_assets(release, platform):
     return selected
 
 
+# resolve_release находит совместимый релиз по тегу либо выбирает последнюю доступную сборку.
+#
+# @args
+#   - requested: тег релиза или latest.
+#   - platform: целевая платформа Docker.
 def resolve_release(requested, platform):
     """Resolve latest once, or validate an explicit tag, without starting an installation.
 
@@ -184,6 +222,11 @@ def resolve_release(requested, platform):
                        'Автоматическая сборка не запускалась.')
 
 
+# download загружает архив с индикацией прогресса и проверкой контрольной суммы.
+#
+# @args
+#   - artifact: метаданные архива с адресом и контрольной суммой.
+#   - destination: путь нового локального файла.
 def download(artifact, destination):
     """Stream a release asset to disk, reporting progress and checking its full checksum."""
     total, last, hasher = 0, -1, hashlib.sha256()
@@ -201,6 +244,11 @@ def download(artifact, destination):
             'Контрольная сумма/размер пакета не совпадают. Пакет не запущен.')
 
 
+# extract распаковывает обычные файлы и каталоги, отклоняя ссылки и выход из каталога назначения.
+#
+# @args
+#   - archive: путь загруженного архива.
+#   - destination: каталог распаковки.
 def extract(archive, destination):
     """Extract only regular bundle files/directories, rejecting traversal and every link."""
     with tarfile.open(archive, 'r:gz') as source:
@@ -229,6 +277,12 @@ def extract(archive, destination):
     return destination / 'bundle'
 
 
+# validate_bundle сверяет распакованный комплект и манифест образов с выбранным релизом.
+#
+# @args
+#   - bundle: каталог распаковки.
+#   - index: метаданные выбранного релиза.
+#   - platform: целевая платформа Docker.
 def validate_bundle(bundle, index, platform):
     """Check that the extracted wizard and image bundle match the selected GitHub release."""
     info = json.loads((bundle / 'bundle.json').read_text())
@@ -252,6 +306,10 @@ def validate_bundle(bundle, index, platform):
                 'Контрольная сумма инструментов установки не совпадает: ' + name)
 
 
+# start_wizard запускает мастер установки для проверенного комплекта готовых образов.
+#
+# @args
+#   - bundle: каталог проверенного комплекта.
 def start_wizard(bundle):
     """Run this pinned installer's wizard against the unmodified, verified image bundle.
 
@@ -269,6 +327,7 @@ def start_wizard(bundle):
     subprocess.run(['python3', '-I', str(wizard), str(bundle)], check=True)
 
 
+# main загружает и проверяет опубликованный комплект для архитектуры сервера.
 def main():
     """Fetch the chosen architecture's published bundle; never silently start a source build."""
     parser = argparse.ArgumentParser(description=__doc__)

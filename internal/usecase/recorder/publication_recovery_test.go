@@ -30,11 +30,23 @@ type artifactFixture struct {
 	commit, lookupOffline bool
 }
 
+// UploadFile отмечает загрузку файла и возвращает сведения о тестовом объекте.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - key: Ключ объекта.
+//   - arg3: Локальный путь к файлу.
+//   - arg4: Тип содержимого.
 func (f *artifactFixture) UploadFile(_ context.Context, key, _, _ string) (s3storage.UploadedObject, error) {
 	f.stored[key] = true
 	return s3storage.UploadedObject{Bucket: "fixture", ObjectKey: key}, nil
 }
 
+// RemovePrefix удаляет из тестового хранилища ключи с указанным префиксом.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - prefix: Начало ключа удаляемых объектов.
 func (f *artifactFixture) RemovePrefix(_ context.Context, prefix string) error {
 	for key := range f.stored {
 		if strings.HasPrefix(key, prefix) {
@@ -44,6 +56,16 @@ func (f *artifactFixture) RemovePrefix(_ context.Context, prefix string) error {
 	return nil
 }
 
+// SaveCompositeArtifacts имитирует потерю ответа при публикации с
+// настраиваемой фиксацией результата.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - arg3: Токен аренды.
+//   - final: Итоговый файл.
+//   - arg5: Необязательная обложка.
+//   - arg6: Опубликованные сегменты.
 func (f *artifactFixture) SaveCompositeArtifacts(_ context.Context, _, _ string, final records.RecordFile, _ *records.RecordFile, _ []records.RecordSegment) error {
 	if f.commit {
 		f.finalKey = final.ObjectKey
@@ -51,6 +73,13 @@ func (f *artifactFixture) SaveCompositeArtifacts(_ context.Context, _, _ string,
 	return io.ErrUnexpectedEOF
 }
 
+// CompositeArtifactsCommitted проверяет наличие ключа итогового файла с возможностью
+// имитировать недоступность базы.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - key: Ключ итогового объекта.
 func (f *artifactFixture) CompositeArtifactsCommitted(_ context.Context, _, key string) (bool, error) {
 	if f.lookupOffline {
 		return false, io.ErrUnexpectedEOF
@@ -58,6 +87,11 @@ func (f *artifactFixture) CompositeArtifactsCommitted(_ context.Context, _, key 
 	return key == f.finalKey, nil
 }
 
+// TestRecordingCommitResponseLoss проверяет сохранение или удаление загруженных файлов при потере
+// ответа о фиксации публикации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingCommitResponseLoss(t *testing.T) {
 	for _, tc := range []struct {
 		name                        string
@@ -87,27 +121,69 @@ type recordingLifecycleFixture struct {
 	releases int
 }
 
+// FindByUUID сообщает о начале чтения записи и ожидает отмены контекста.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Идентификатор записи.
 func (f *recordingLifecycleFixture) FindByUUID(ctx context.Context, _ string) (records.Record, error) {
 	close(f.entered)
 	<-ctx.Done()
 	return records.Record{}, ctx.Err()
 }
 
+// ClaimComposite имитирует получение аренды на обработку записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Исходная запись.
+//   - arg3: Токен аренды.
+//   - arg4: Идентификатор обработчика.
+//   - arg5: Срок аренды.
 func (f *recordingLifecycleFixture) ClaimComposite(context.Context, records.Record, string, string, time.Duration) (bool, error) {
 	return true, nil
 }
+
+// ReleaseComposite подсчитывает освобождения аренды обработки записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - arg3: Токен аренды.
 func (f *recordingLifecycleFixture) ReleaseComposite(context.Context, string, string) error {
 	f.releases++
 	return nil
 }
+
+// TransitionComposite запоминает целевое состояние записи и возвращает тестовую
+// ошибку для остановки обработки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - arg3: Токен аренды.
+//   - status: Новое состояние.
+//   - arg5: Причина перехода при ошибке.
 func (f *recordingLifecycleFixture) TransitionComposite(_ context.Context, _, _, status string, _ error) error {
 	f.status = status
 	return errors.New("stop test")
 }
+
+// MarkStopping имитирует смену состояния записи до установки признака остановки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - arg3: Причина остановки.
 func (f *recordingLifecycleFixture) MarkStopping(context.Context, string, string) error {
 	return records.ErrRecordStateChanged
 }
 
+// TestWorkerShutdownKeepsFinalizationRecoverable проверяет возможность продолжить завершение записи
+// после остановки обработчика.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestWorkerShutdownKeepsFinalizationRecoverable(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	record.Status = records.StatusFinalizing
@@ -131,6 +207,11 @@ func TestWorkerShutdownKeepsFinalizationRecoverable(t *testing.T) {
 	}
 }
 
+// TestRepeatedStopDoesNotPublishAnOldTransition проверяет отсутствие повторного уведомления о
+// переходе состояния при повторной команде остановки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRepeatedStopDoesNotPublishAnOldTransition(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	record.Status = records.StatusRecording
@@ -149,14 +230,31 @@ func TestRepeatedStopDoesNotPublishAnOldTransition(t *testing.T) {
 
 type unavailableConferenceLock struct{}
 
+// Acquire имитирует занятость блокировки конференции другой записью.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
+//   - arg3: Идентификатор записи.
 func (unavailableConferenceLock) Acquire(context.Context, string, string) (bool, error) {
 	return false, nil
 }
 
+// Release прерывает тест при попытке освободить чужую блокировку конференции.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
+//   - arg3: Идентификатор записи.
 func (unavailableConferenceLock) Release(context.Context, string, string) error {
 	panic("cannot release another recording's conference lock")
 }
 
+// TestRecordingCommandWaitsForWorkerAndConference проверяет ожидание свободного обработчика и
+// блокировки конференции до подтверждения команды.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingCommandWaitsForWorkerAndConference(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	f := &recordingLifecycleFixture{}
@@ -183,6 +281,11 @@ func TestRecordingCommandWaitsForWorkerAndConference(t *testing.T) {
 	s.Wait()
 }
 
+// TestFullWorkerAnnouncesAutomaticStopOnly проверяет публикацию только автоматической остановки при
+// полностью занятом обработчике.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestFullWorkerAnnouncesAutomaticStopOnly(t *testing.T) {
 	record := sfuTestRecord(records.ModeComposite)
 	record.Status = records.StatusStopping

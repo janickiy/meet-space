@@ -11,10 +11,15 @@ const telemetryFlag = process.env.VITE_CLIENT_TELEMETRY_ENABLED || "false";
 if (!["true", "false"].includes(telemetryFlag))
   throw new Error("VITE_CLIENT_TELEMETRY_ENABLED must be true or false");
 
-/** Match the production server's public documents and neutral private fallback. */
+/** Настраивает предпросмотр публичных документов и общую страницу закрытых маршрутов. */
 function publicPreviewPlugin(): Plugin {
   return {
     name: "public-static-preview",
+    /**
+     * Подключает обработчик статических страниц к серверу предпросмотра Vite.
+     *
+     * @param server — сервер предпросмотра.
+     */
     configurePreviewServer(server) {
       const output = resolve(server.config.root, server.config.build.outDir);
       server.middlewares.use(async (request, response, next) => {

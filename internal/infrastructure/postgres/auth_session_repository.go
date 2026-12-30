@@ -105,6 +105,11 @@ func (r *AuthSessionRepository) Create(ctx context.Context, session users.AuthSe
 	})
 }
 
+// createAuthSession сохраняет сеанс входа в транзакции с проверкой аккаунта.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - session: создаваемый сеанс входа пользователя.
 func createAuthSession(tx *gorm.DB, session users.AuthSession) error {
 	if session.ExpectedAuthSource == "ldap" {
 		if err := lockLDAPSettings(tx, session.ExpectedLDAPRevision); err != nil {
@@ -246,8 +251,15 @@ func (r *AuthSessionRepository) Bootstrap(ctx context.Context, candidate users.A
 	return session, err
 }
 
-// Serialize session creation with administrator blocks, so a concurrent login
-// cannot leave a usable session after the block transaction commits.
+// lockSessionAccount согласует создание сеанса с блокировкой аккаунта, исключая выдачу действующего
+// сеанса после запрета входа.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - id: идентификатор пользовательского аккаунта.
+//   - created: время создания проверяемого сеанса.
+//   - legacy: используется ли токен без идентификатора сеанса.
+//   - expected: сведения о ранее проверенной аутентификации или nil.
 func lockSessionAccount(tx *gorm.DB, id string, created time.Time, legacy bool, expected *users.AuthSession) error {
 	ldapOnly, err := lockAuthenticationMode(tx)
 	if err != nil {
@@ -282,16 +294,17 @@ func lockSessionAccount(tx *gorm.DB, id string, created time.Time, legacy bool, 
 	return nil
 }
 
-// RevokeLegacy создает неизменяемый маркер, даже если параллельное обновление еще не запущено.
+// RevokeLegacy создаёт неизменяемый маркер отзыва старого токена даже до начала параллельного
+// обновления.
 //
 // @Parameters:
-//   - ctx: Контекст, контролирующий отмену, сроки и продолжительность выполнения операции.
-//   - hash: Ранее вычисленный дайджест, используемый для проверки подлинности или целостности.
-//   - userID: Идентификатор действующего аккаунта, используемый для ограничения доступа.
+//   - ctx: контекст отмены и предельного времени операции.
+//   - hash: хеш отзываемого токена старого формата.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - expiresAt: момент окончания срока действия отозванного токена.
 //
 // @returns:
-//   - result1: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
+//   - result1: nil в случае успеха или ошибка сохранения маркера отзыва.
 func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID string, expiresAt time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Смена режима отзывает SID раньше legacy-токенов. Сначала блокируем настройки,
@@ -331,8 +344,11 @@ func (r *AuthSessionRepository) RevokeLegacy(ctx context.Context, hash, userID s
 	})
 }
 
-// PruneExpiredRevocations очищает один пакет. Несколько реплик могут выполнять
-// запрос одновременно. Строки со сроком, неизвестным до миграции, сохраняются.
+// PruneExpiredRevocations очищает один пакет. Несколько реплик могут выполнять запрос одновременно.
+// Строки со сроком, неизвестным до миграции, сохраняются.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *AuthSessionRepository) PruneExpiredRevocations(ctx context.Context) error {
 	if err := r.db.WithContext(ctx).Exec(`DELETE FROM auth_qr_requests WHERE id IN (
 		SELECT id FROM auth_qr_requests WHERE expires_at <= now()

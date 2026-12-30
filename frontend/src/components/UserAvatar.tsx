@@ -6,7 +6,14 @@ import { initials } from "../utils";
 import { loadPrivateImage } from "../groupAvatarLoader";
 import "./avatar.css";
 
-/** Render an authenticated profile photo with a fallback and owned object URL. */
+/**
+ * Показывает фото с авторизацией или инициалы и освобождает временный URL.
+ *
+ * @param id — Идентификатор пользователя.
+ * @param name — Отображаемое имя пользователя.
+ * @param version — Версия сеанса авторизации.
+ * @param className — Дополнительные классы оформления.
+ */
 export function UserAvatar({
   id,
   name,
@@ -23,6 +30,11 @@ export function UserAvatar({
   const avatar = useQuery({
     queryKey: ["user-avatar", user?.id, id, version],
     enabled: !!id && !!user && !user.guestConferenceId,
+    /**
+     * Загружает изображение профиля для аватара.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) => {
       try {
         return await loadPrivateImage(

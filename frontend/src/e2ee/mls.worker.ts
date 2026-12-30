@@ -1,5 +1,10 @@
 import type { Job } from "./background";
 import { executeJob } from "./mlsJobs";
+/**
+ * Выполняет фоновое задание MLS и отправляет результат клиенту.
+ *
+ * @param data — Задание и параметры его выполнения.
+ */
 self.onmessage = async ({ data }: { data: Job }) => {
   try {
     self.postMessage({

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -10,8 +18,11 @@ import (
 	"github.com/janickiy/meet-space/internal/operations"
 )
 
-// TestRecordWorkerHasNoDirectRecordingRoutes verifies removed endpoints stay
-// unavailable even when the caller supplies the operational bearer secret.
+// TestRecordWorkerHasNoDirectRecordingRoutes проверяет недоступность удалённых маршрутов записи
+// даже с действующим служебным токеном.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordWorkerHasNoDirectRecordingRoutes(t *testing.T) {
 	secret := strings.Repeat("x", 32)
 	ops := operations.New("record-worker", "route-test", config.OperationsConfig{MetricsSecret: secret}, nil)

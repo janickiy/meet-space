@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { PAST_CONFERENCES_PATH } from "../conferenceNavigation";
+import { PAST_CONFERENCES_PATH } from "../navigation";
 import { formatDate, initials } from "../utils";
 import type {
   Conference,
@@ -42,11 +42,17 @@ const EncryptedRecordingList = lazy(
 const peopleLabel = new Intl.PluralRules("ru-RU");
 const numberLabel = new Intl.NumberFormat("ru-RU");
 
+/**
+ * Склоняет подпись числа участников.
+ *
+ * @param count — Количество отображаемых элементов.
+ */
 function participantLabel(count: number) {
   const form = peopleLabel.select(count);
   return `${numberLabel.format(count)} ${form === "one" ? "участник" : form === "few" ? "участника" : "участников"}`;
 }
 
+/** Рисует звуковую волну на обложке записи. */
 function CoverWave() {
   return (
     <span className="recordings-cover-wave" aria-hidden="true">
@@ -228,6 +234,13 @@ export function RecordingsPage() {
   const meetingFilters = { view: meetingView, q: term };
   const meetingPagination = useListPagination({
     queryKey: ["conferences", user?.id, "numbered", meetingFilters],
+    /**
+     * Загружает страницу встреч по фильтрам раздела записей.
+     *
+     * @param offset — Число пропускаемых элементов.
+     * @param limit — Максимальное число элементов страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     load: (offset, limit, signal) =>
       api.myConferencesPage(meetingFilters, offset, limit, signal),
     enabled: !!user,
@@ -248,6 +261,11 @@ export function RecordingsPage() {
   }, [conferenceId, firstConferenceId, setParams]);
   const conference = useQuery({
     queryKey: ["recording-conference", user?.id, conferenceId],
+    /**
+     * Запрашивает сведения о выбранной встрече.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.conference(conferenceId, signal),
     enabled: !!user && !!conferenceId,
     retry: false,
@@ -258,6 +276,11 @@ export function RecordingsPage() {
       : undefined;
   const history = useQuery({
     queryKey: ["recording-conference-history", user?.id, conferenceId],
+    /**
+     * Загружает историю выбранной встречи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.history(conferenceId, signal),
     enabled:
       !!user &&
@@ -268,6 +291,13 @@ export function RecordingsPage() {
   });
   const recordPagination = useListPagination({
     queryKey: ["conference-recording-pages", user?.id, conferenceId],
+    /**
+     * Запрашивает страницу доступных записей встречи.
+     *
+     * @param offset — Число пропускаемых элементов.
+     * @param limit — Максимальное число элементов страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     load: (offset, limit, signal) =>
       api.playableRecordingsPage(
         conferenceId,
@@ -277,6 +307,7 @@ export function RecordingsPage() {
         signal,
       ),
     enabled: !!user && !!selected && !conference.isError,
+    /** Обновляет представление при переходе между страницами. */
     onPageChange: () => {
       recordsHeading.current?.focus({ preventScroll: true });
       recordsHeading.current?.scrollIntoView({ block: "start" });

@@ -6,6 +6,11 @@ type SwitchProps = Omit<
   "type" | "role" | "className"
 >;
 
+/**
+ * Выводит переключатель со свойствами поля ввода.
+ *
+ * @param props — Атрибуты переключателя и обработчик изменения.
+ */
 export function Switch(props: SwitchProps) {
   return (
     <span className="ui-switch">

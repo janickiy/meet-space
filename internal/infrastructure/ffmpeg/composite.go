@@ -33,6 +33,12 @@ type OutputValidation struct {
 }
 
 // concat публикует объединённые сегменты после проверки ошибок FFmpeg и контейнера.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - listPath: путь к перечню сегментов для FFmpeg.
+//   - finalPath: путь к готовому медиафайлу.
+//   - includeVideo: включать ли видеодорожку в итоговую запись.
 func (p *PostProcessor) concat(ctx context.Context, listPath, finalPath string, includeVideo bool) (OutputValidation, error) {
 	dir, err := os.MkdirTemp(filepath.Dir(finalPath), ".concat-*")
 	if err != nil {

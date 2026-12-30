@@ -19,6 +19,12 @@ afterEach(() => {
 
 test("notification history requests ten items independently of the unread total", async () => {
   const controller = new AbortController();
+  /**
+   * Проверяет адрес, размер страницы и параметры загрузки уведомлений.
+   *
+   * @param input — адрес запроса к API.
+   * @param init — параметры HTTP-запроса.
+   */
   globalThis.fetch = async (input, init) => {
     const url = new URL(input, "https://synthetic.invalid");
     assert.equal(url.pathname, "/api/v1/notifications");
@@ -48,6 +54,11 @@ test("demo history returns fifteen unique notifications across two pages", () =>
 
 test("notification pagination preserves opaque cursor bytes", async () => {
   const cursor = "opaque+/=& cursor";
+  /**
+   * Проверяет передачу курсора при загрузке следующей страницы уведомлений.
+   *
+   * @param input — адрес запроса к API.
+   */
   globalThis.fetch = async (input) => {
     const url = new URL(input, "https://synthetic.invalid");
     assert.equal(url.searchParams.get("cursor"), cursor);
@@ -59,6 +70,11 @@ test("notification pagination preserves opaque cursor bytes", async () => {
 });
 
 test("notification callers without an explicit size keep the previous default", async () => {
+  /**
+   * Проверяет использование стандартного лимита в 30 уведомлений.
+   *
+   * @param input — адрес запроса к API.
+   */
   globalThis.fetch = async (input) => {
     assert.equal(
       new URL(input, "https://synthetic.invalid").searchParams.get("limit"),

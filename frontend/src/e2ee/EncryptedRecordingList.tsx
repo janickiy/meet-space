@@ -13,6 +13,12 @@ import {
 } from "./encryptedRecordings";
 import "./encrypted-recordings.css";
 
+/**
+ * Показывает защищённую запись с доступными действиями.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param item — Сведения о зашифрованной записи.
+ */
 function Recording({
   userId,
   item,
@@ -34,6 +40,7 @@ function Recording({
     },
     [source],
   );
+  /** Загружает и открывает запись для воспроизведения. */
   async function play() {
     const controller = new AbortController();
     job.current = controller;
@@ -60,6 +67,7 @@ function Recording({
       setPending(false);
     }
   }
+  /** Запрашивает подтверждение удаления записи. */
   async function erase() {
     setError("");
     setPending(true);
@@ -164,16 +172,32 @@ function Recording({
   );
 }
 
+/**
+ * Выводит доступные зашифрованные записи.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export default function EncryptedRecordingList({ userId }: { userId: string }) {
   const local = useQuery({
     queryKey: ["encrypted-recordings", userId, "local"],
+    /** Читает список локальных записей. */
     queryFn: () => listLocalRecordings(userId),
     retry: false,
   });
   const query = useQuery({
     queryKey: ["encrypted-recordings", userId],
+    /**
+     * Загружает список записей с сервера.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => listRecordings(signal),
     retry: false,
+    /**
+     * Включает опрос, пока запись ещё идёт.
+     *
+     * @param state — Запрос списка записей с последними данными.
+     */
     refetchInterval: (state) =>
       state.state.data?.some((item) => item.status === "recording")
         ? 5000

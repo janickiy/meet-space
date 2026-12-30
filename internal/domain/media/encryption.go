@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package media
 
 import (
@@ -82,18 +90,49 @@ type EncryptedRecording struct {
 }
 
 type EncryptedStorage interface {
+	// PutEncryptedPart сохраняет зашифрованную часть записи по ключу объекта.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ключ объекта в хранилище.
+	//   - arg3: зашифрованные байты части записи.
 	PutEncryptedPart(context.Context, string, []byte) error
+	// ReadEncryptedPart читает зашифрованную часть записи из объектного хранилища.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ключ объекта в хранилище.
 	ReadEncryptedPart(context.Context, string) ([]byte, error)
+	// RemovePrefix удаляет объекты записи с заданным префиксом.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: префикс ключей удаляемых объектов.
 	RemovePrefix(context.Context, string) error
 }
 
+// ValidID проверяет, что идентификатор записан как ненулевой UUID в каноническом формате.
+//
+// @Parameters:
+//   - id: строка с проверяемым UUID.
 func ValidID(id string) bool {
 	parsed, err := uuid.Parse(id)
 	return err == nil && parsed != uuid.Nil && id == parsed.String()
 }
 
+// encoded кодирует байты в стандартной записи Base64 с дополнением.
+//
+// @Parameters:
+//   - data: байты для кодирования.
 func encoded(data []byte) string { return base64.StdEncoding.EncodeToString(data) }
 
+// verify проверяет подпись устройства над полями медиаоперации в указанной конференции.
+//
+// @Parameters:
+//   - sig: проверяемая подпись устройства.
+//   - label: метка вида подписываемой операции.
+//   - conferenceID: идентификатор конференции.
+//   - fields: поля сообщения в порядке их подписания.
 func (d Device) verify(sig []byte, label, conferenceID string, fields ...string) bool {
 	if len(d.PublicKey) != ed25519.PublicKeySize {
 		return false
@@ -102,20 +141,41 @@ func (d Device) verify(sig []byte, label, conferenceID string, fields ...string)
 	return ed25519.Verify(d.PublicKey, []byte(strings.Join(lines, "\n")), sig)
 }
 
+// VerifyRegistration проверяет подпись и поля регистрации участника защищённой комнаты.
+//
+// @Parameters:
+//   - room: идентификатор конференции или комнаты звонка.
+//   - p: данные регистрации медиаподключения.
 func (d Device) VerifyRegistration(room string, p PeerRegistration) bool {
 	return d.DeviceID == p.DeviceID && ValidID(p.PeerID) && len(p.Ephemeral) >= 32 && len(p.Ephemeral) <= 4096 &&
 		d.verify(p.Signature, "peer", room, p.PeerID, encoded(p.Ephemeral))
 }
 
+// VerifyLeave проверяет подпись запроса устройства на выход из комнаты.
+//
+// @Parameters:
+//   - room: идентификатор конференции или комнаты звонка.
+//   - signature: подпись запроса на выход из комнаты.
 func (p EncryptedPeer) VerifyLeave(room string, signature []byte) bool {
 	return p.verify(signature, "leave", room, p.PeerID)
 }
 
+// VerifyEnvelope проверяет версию, размер и подпись конверта с ключом для участников комнаты.
+//
+// @Parameters:
+//   - room: идентификатор конференции или комнаты звонка.
+//   - e: подписанный конверт с данными ключа.
 func (p EncryptedPeer) VerifyEnvelope(room string, e Envelope) bool {
 	return p.PeerID == e.PeerID && ValidID(e.Version) && len(e.Data) > 0 && len(e.Data) <= MaxEnvelopeSize &&
 		p.verify(e.Signature, "envelope", room, p.PeerID, e.Version, encoded(e.Data))
 }
 
+// VerifyRecording проверяет подпись заголовка при открытии или завершении зашифрованной записи.
+//
+// @Parameters:
+//   - room: идентификатор конференции или комнаты звонка.
+//   - h: подписанный заголовок записи.
+//   - finish: true для завершения записи, false для её открытия.
 func (d Device) VerifyRecording(room string, h RecordingHeader, finish bool) bool {
 	if !ValidID(h.ID) || h.DeviceID != d.DeviceID || len(h.Data) == 0 || len(h.Data) > MaxEnvelopeSize || len(d.PublicKey) != ed25519.PublicKeySize {
 		return false

@@ -10,8 +10,11 @@ package operations
 
 import "golang.org/x/sys/unix"
 
-// Счётчики блоков Linux выражены во фрагментах. Размер блока ввода-вывода
-// служит запасным значением для файловых систем без отдельного размера фрагмента.
+// diskBlockUnit определяет размер фрагмента для счётчиков диска Linux, используя размер блока
+// ввода-вывода как запасной вариант.
+//
+// @Parameters:
+//   - stat: статистика файловой системы, полученная через statfs.
 func diskBlockUnit(stat unix.Statfs_t) uint64 {
 	if stat.Frsize > 0 {
 		return uint64(stat.Frsize)

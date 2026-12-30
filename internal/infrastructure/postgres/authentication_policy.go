@@ -21,8 +21,11 @@ const accountAuthenticationModeSQL = `EXISTS(SELECT 1 FROM platform_settings ps 
 const localAuthenticationModeSQL = `EXISTS(SELECT 1 FROM platform_settings ps WHERE ps.singleton
  AND NOT COALESCE((ps.values->>'ldapEnabled')::boolean,false))`
 
-// Блокируем настройки раньше пользователя: смена режима не может завершиться
-// между проверкой политики и созданием аккаунта, сессии или сменой пароля.
+// lockAuthenticationMode блокирует режим входа до блокировки аккаунта. Изменение политики не может
+// завершиться между проверкой и созданием аккаунта, сеанса или сменой пароля.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
 func lockAuthenticationMode(tx *gorm.DB) (bool, error) {
 	var enabled bool
 	result := tx.Raw("SELECT COALESCE((values->>'ldapEnabled')::boolean,false) FROM platform_settings WHERE singleton FOR SHARE").Scan(&enabled)
@@ -35,6 +38,10 @@ func lockAuthenticationMode(tx *gorm.DB) (bool, error) {
 	return enabled, nil
 }
 
+// requireLocalAuthentication проверяет под блокировкой, разрешён ли локальный вход.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
 func requireLocalAuthentication(tx *gorm.DB) error {
 	ldapOnly, err := lockAuthenticationMode(tx)
 	if err != nil {

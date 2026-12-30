@@ -21,21 +21,74 @@ import (
 )
 
 type Settings interface {
+	// LDAP возвращает конфигурацию подключения к LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	LDAP(context.Context) (domain.Config, error)
 }
 
 type Accounts interface {
+	// BeginLDAPLogin фиксирует начало проверки учётной записи в каталоге.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	BeginLDAPLogin(context.Context) (domain.LoginObservation, error)
+	// UpsertLDAP создаёт или обновляет аккаунт по подтверждённой записи LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: сведения о пользователе из каталога LDAP.
+	//   - arg3: ожидаемая версия настроек каталога.
+	//   - arg4: версия и время начала проверки пользователя в каталоге.
 	UpsertLDAP(context.Context, domain.Entry, int64, domain.LoginObservation) (users.User, error)
-	// При наличии аренды успешный результат сохраняется в одной транзакции со снимком.
+	// ApplyLDAPSnapshot применяет полный снимок каталога. При наличии аренды успешный результат
+	// сохраняется в одной транзакции со снимком.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: полный проверенный набор пользователей каталога.
+	//   - arg3: ожидаемая версия настроек каталога.
+	//   - arg4: время начала получения снимка каталога.
 	ApplyLDAPSnapshot(context.Context, []domain.Entry, int64, time.Time) (domain.LDAPApplyResult, error)
 }
 
 type Queue interface {
+	// Enqueue планирует синхронизацию каталога с учётом интервала, ручного запуска и текущего
+	// задания.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ожидаемая версия настроек каталога.
+	//   - arg3: интервал между запланированными синхронизациями.
+	//   - arg4: инициирована ли синхронизация вручную.
+	//   - arg5: сведения об инициаторе и запросе для журнала аудита.
 	Enqueue(context.Context, int64, time.Duration, bool, admin.AuditInput) (bool, error)
+	// Succeeded проверяет, завершилась ли предыдущая попытка выполнения задания успешно.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание очереди с данными действующей аренды.
 	Succeeded(context.Context, jobs.Job) (bool, error)
+	// Begin отмечает начало синхронизации и возвращает время запуска по часам БД.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание очереди с данными действующей аренды.
 	Begin(context.Context, jobs.Job) (time.Time, error)
+	// Complete завершает синхронизацию каталога с сохранением счётчиков и кода результата.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: задание очереди с данными действующей аренды.
+	//   - arg3: счётчики результатов применения снимка каталога.
+	//   - arg4: общее число записей в снимке каталога.
+	//   - arg5: код ошибки синхронизации или пустая строка при успехе.
 	Complete(context.Context, jobs.Job, domain.LDAPApplyResult, int, string) error
+	// Status возвращает состояние последней синхронизации каталога.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	Status(context.Context) (domain.SyncStatus, error)
 }
 
@@ -47,10 +100,21 @@ type Service struct {
 	queue    Queue
 }
 
+// New создаёт службу проверки учётных данных и синхронизации каталога.
+//
+// @Parameters:
+//   - settings: источник конфигурации LDAP.
+//   - client: клиент каталога LDAP.
+//   - accounts: хранилище аккаунтов и их привязок к каталогу.
+//   - queue: очередь синхронизации каталога.
 func New(settings Settings, client domain.Client, accounts Accounts, queue Queue) *Service {
 	return &Service{settings: settings, client: client, accounts: accounts, queue: queue}
 }
 
+// Enabled сообщает, включён ли вход через LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) Enabled(ctx context.Context) (bool, error) {
 	if reader, ok := s.settings.(interface {
 		LDAPEnabled(context.Context) (bool, error)
@@ -61,15 +125,34 @@ func (s *Service) Enabled(ctx context.Context) (bool, error) {
 	return cfg.Enabled, err
 }
 
+// Authenticate проверяет логин и пароль через LDAP и возвращает связанный аккаунт.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - login: значение для поиска пользователя в каталоге.
+//   - password: пароль пользователя.
 func (s *Service) Authenticate(ctx context.Context, login, password string) (users.User, error) {
 	return s.authenticate(ctx, login, password, false)
 }
 
 // AuthenticateEmail использует почтовый атрибут для входа, сохраняя отдельный LDAP логин профиля.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - email: адрес электронной почты пользователя.
+//   - password: пароль пользователя.
 func (s *Service) AuthenticateEmail(ctx context.Context, email, password string) (users.User, error) {
 	return s.authenticate(ctx, email, password, true)
 }
 
+// authenticate ищет пользователя по выбранному идентификатору и связывает успешный вход с локальным
+// аккаунтом.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - identifier: значение атрибута логина или электронной почты.
+//   - password: пароль пользователя.
+//   - byEmail: искать ли пользователя по адресу почты вместо логина.
 func (s *Service) authenticate(ctx context.Context, identifier, password string, byEmail bool) (users.User, error) {
 	cfg, err := s.settings.LDAP(ctx)
 	if err != nil {
@@ -110,8 +193,13 @@ func (s *Service) authenticate(ctx context.Context, identifier, password string,
 	return user, nil
 }
 
-// RecheckQRAccount only revalidates a previously linked principal. No password,
-// new directory binding or local-password fallback is involved.
+// RecheckQRAccount повторно проверяет уже привязанный аккаунт без пароля, создания привязки и
+// перехода к локальному входу.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - email: адрес электронной почты пользователя.
+//   - externalID: неизменяемый идентификатор пользователя в корпоративном каталоге.
 func (s *Service) RecheckQRAccount(ctx context.Context, email, externalID string) (int64, error) {
 	cfg, err := s.settings.LDAP(ctx)
 	if err != nil {
@@ -141,6 +229,11 @@ func (s *Service) RecheckQRAccount(ctx context.Context, email, externalID string
 	return cfg.Revision, nil
 }
 
+// Test проверяет подключение к каталогу для указанной версии настроек.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - revision: ожидаемая версия настроек каталога.
 func (s *Service) Test(ctx context.Context, revision int64) (domain.TestResult, error) {
 	cfg, err := s.settings.LDAP(ctx)
 	if err != nil {
@@ -165,11 +258,21 @@ func (s *Service) Test(ctx context.Context, revision int64) (domain.TestResult, 
 	return result, nil
 }
 
+// Status возвращает состояние синхронизации с каталогом LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) Status(ctx context.Context) (domain.SyncStatus, error) {
 	return s.queue.Status(ctx)
 }
 
 // Enqueue синхронизирует запросы админки и таймеров всех экземпляров через одну строку БД.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - manual: инициирована ли синхронизация вручную.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
+//   - expectedRevision: необязательная ожидаемая версия настроек при ручном запуске.
 func (s *Service) Enqueue(ctx context.Context, manual bool, audit admin.AuditInput, expectedRevision ...int64) error {
 	cfg, err := s.settings.LDAP(ctx)
 	if err != nil {
@@ -188,6 +291,11 @@ func (s *Service) Enqueue(ctx context.Context, manual bool, audit admin.AuditInp
 	return err
 }
 
+// Handle выполняет задание на полную синхронизацию пользователей из LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (s *Service) Handle(ctx context.Context, job jobs.Job) error {
 	if job.Kind != domain.SyncJobKind {
 		return jobs.ErrSkip
@@ -223,6 +331,12 @@ func (s *Service) Handle(ctx context.Context, job jobs.Job) error {
 	return nil
 }
 
+// failed фиксирует неудачную попытку синхронизации и определяет возможность повтора.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
+//   - cause: причина сбоя синхронизации.
 func (s *Service) failed(ctx context.Context, job jobs.Job, cause error) error {
 	code, retry := failureCode(cause)
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -237,11 +351,20 @@ func (s *Service) failed(ctx context.Context, job jobs.Job, cause error) error {
 }
 
 // Fail завершает отображаемое состояние после исчерпания повторов или аварии обработчика.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
+//   - code: код ошибки синхронизации или пустая строка при успехе.
 func (s *Service) Fail(ctx context.Context, job jobs.Job, code string) error {
 	return s.queue.Complete(ctx, job, domain.LDAPApplyResult{}, 0, code)
 }
 
 // RecoverSync проверяет сохранённый результат без нового обращения к LDAP.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - job: задание очереди с данными действующей аренды.
 func (s *Service) RecoverSync(ctx context.Context, job jobs.Job) error {
 	succeeded, err := s.queue.Succeeded(ctx, job)
 	if err != nil || succeeded {
@@ -250,6 +373,10 @@ func (s *Service) RecoverSync(ctx context.Context, job jobs.Job) error {
 	return jobs.Error{Code: "attempts_exhausted"}
 }
 
+// failureCode сопоставляет ошибке каталога безопасный код и признак возможности повтора.
+//
+// @Parameters:
+//   - err: причина сбоя при работе с каталогом.
 func failureCode(err error) (string, bool) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
@@ -267,6 +394,10 @@ func failureCode(err error) (string, bool) {
 	}
 }
 
+// publicError заменяет внутреннюю ошибку каталога безопасным сообщением для клиента.
+//
+// @Parameters:
+//   - err: причина сбоя при работе с каталогом.
 func publicError(err error) error {
 	if err == nil {
 		return nil

@@ -12,6 +12,11 @@ package operations
 
 import "golang.org/x/sys/unix"
 
+// diskBlockUnit возвращает размер блока файловой системы для пересчёта дискового пространства в
+// байты.
+//
+// @Parameters:
+//   - stat: статистика файловой системы, полученная через statfs.
 func diskBlockUnit(stat unix.Statfs_t) uint64 {
 	return uint64(stat.Bsize)
 }

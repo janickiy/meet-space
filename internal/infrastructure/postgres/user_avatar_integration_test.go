@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -11,8 +19,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
-// TestAuditProfileAvatars covers persistence, replacement, deletion and erasure
-// in the same empty disposable database guard as other audit regressions.
+// TestAuditProfileAvatars проверяет сохранение, замену, удаление и полную очистку
+// аватара в пустой временной базе.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditProfileAvatars(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -68,6 +79,11 @@ func TestAuditProfileAvatars(t *testing.T) {
 	}
 }
 
+// TestAvatarRechecksAccountAccess проверяет повторный контроль доступа к
+// аккаунту при работе с аватаром.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAvatarRechecksAccountAccess(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

@@ -24,6 +24,11 @@ type Response = {
 
 // Each job gets a short-lived worker. No account recovery key, access token or
 // network requests are needed to prepare a batch or the initial MLS commit.
+/**
+ * Выполняет подготовку данных MLS в отдельном рабочем потоке.
+ *
+ * @param job — Задание для фонового потока MLS.
+ */
 export async function prepare<T extends Job>(
   job: T,
 ): Promise<Response[T["kind"]]> {
@@ -32,8 +37,14 @@ export async function prepare<T extends Job>(
   });
   try {
     return await new Promise<Response[T["kind"]]>((resolve, reject) => {
+      /**
+       * Возвращает результат задачи MLS или передаёт ошибку вызывающему коду.
+       *
+       * @param data — Ответ рабочего потока.
+       */
       worker.onmessage = ({ data }) =>
         data.error ? reject(new Error(data.error)) : resolve(data.value);
+      /** Отклоняет задачу при ошибке рабочего потока или его сообщения. */
       worker.onerror = worker.onmessageerror = () =>
         reject(new Error("Браузер не смог запустить шифрование."));
       worker.postMessage(job);

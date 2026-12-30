@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -9,6 +17,15 @@ import (
 	middleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 )
 
+// RegisterChatSafetyRoutes регистрирует операции блокировки пользователей и подачи жалоб с
+// проверкой доступа и ограничением частоты.
+//
+// @Parameters:
+//   - router: маршрутизатор Gin для регистрации обработчиков.
+//   - handler: обработчик блокировок и жалоб.
+//   - auth: обработчик проверки подлинности запроса.
+//   - accountOnly: обработчик, разрешающий доступ только зарегистрированным пользователям.
+//   - limiter: ограничитель частоты запросов.
 func RegisterChatSafetyRoutes(router gin.IRouter, handler *chatapp.SafetyHandler, auth, accountOnly gin.HandlerFunc, limiter middleware.Limiter) {
 	const base = APIV1Prefix + "/safety"
 	const blocks = "/blocks/:userId"
@@ -19,12 +36,7 @@ func RegisterChatSafetyRoutes(router gin.IRouter, handler *chatapp.SafetyHandler
 		{Method: http.MethodDelete, Path: base + blocks, Scope: "user_block_remove", Limit: 30, Window: time.Minute, Key: middleware.UserID},
 		{Method: http.MethodPost, Path: base + reports, Scope: "safety_report", Limit: 10, Window: time.Minute, Key: middleware.UserID},
 	}
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	g := router.Group(base, private, auth, accountOnly, middleware.RateLimit(limiter, middleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	g := router.Group(base, privateResponse, auth, accountOnly, middleware.RateLimit(limiter, middleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
 	g.GET(blocks, handler.Block)
 	g.PUT(blocks, handler.Block)
 	g.DELETE(blocks, handler.Block)

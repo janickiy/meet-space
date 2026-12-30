@@ -169,6 +169,10 @@ func (e *egress) endTrack(t *publishedTrack) {
 }
 
 // packet сериализует RTP только для действующей записи. Очередь владеет полученной копией.
+//
+// @Parameters:
+//   - t: исходная опубликованная медиадорожка.
+//   - packet: пакет RTP исходной дорожки.
 func (e *egress) packet(t *publishedTrack, packet *rtp.Packet) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

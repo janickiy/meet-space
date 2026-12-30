@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -14,7 +22,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// NewAdminServer is intentionally independent of the public router. Its port must not be published.
+// NewAdminServer создаёт отдельный HTTP-сервер администрирования. Его порт нельзя публиковать
+// вместе с общедоступным API.
+//
+// @Parameters:
+//   - cfg: параметры изолированного административного интерфейса.
+//   - db: подключение к PostgreSQL через GORM.
+//   - resources: источники данных для административной панели.
+//   - onUserBlocked: обработчик завершения соединений заблокированного пользователя.
 func NewAdminServer(cfg config.AdminConfig, db *gorm.DB, resources httptransport.AdminResources, onUserBlocked func(context.Context, string) error) (*http.Server, error) {
 	if !cfg.Enabled {
 		return nil, nil

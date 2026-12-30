@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -73,6 +81,11 @@ const historicalSchemaChecksum = "4d89a246529aa8d002a95edd282538d76da791aca682f8
 // flag must still match. Never normalize arbitrary expressions to admit drift.
 const historicalRestoredSchemaChecksum = "01e128490741780f961c3b182d1a8137461c125c27425e779a594167f71c3d61"
 
+// allowedHistoricalSchemaChecksum проверяет, соответствует ли сумма одной из поддерживаемых
+// исторических схем.
+//
+// @Parameters:
+//   - checksum: контрольная сумма снимка схемы.
 func allowedHistoricalSchemaChecksum(checksum string) bool {
 	switch checksum {
 	case historicalSchemaChecksum, historicalRestoredSchemaChecksum:
@@ -138,8 +151,12 @@ var historicalTableNames = []string{
 	"users",
 }
 
-// Only numbered entries 1 through 49 belong to this compatibility domain;
-// baseline and per-table upgrade identities are validated by their own engine.
+// validateHistoricalLedger проверяет журнал старых миграций с номерами от 1 до 49. Базовая схема и
+// обновления таблиц проверяются отдельно.
+//
+// @Parameters:
+//   - applied: зарегистрированные имена миграций и контрольные суммы.
+//   - requireComplete: требовать ли наличия всех исторических миграций.
 func validateHistoricalLedger(applied map[string]string, requireComplete bool) error {
 	present := make(map[int]bool)
 	for name, checksum := range applied {
@@ -209,8 +226,12 @@ SELECT definition FROM (
  WHERE s.relnamespace=to_regnamespace(quote_ident(current_schema()))
 ) schema_definitions ORDER BY definition`
 
-// PostgreSQL emits qualified names for indexes/functions even when constraints
-// use unqualified visible names. Normalize only this schema's quoted identifier.
+// historicalSchemaSnapshot строит снимок исторической схемы PostgreSQL, нормализуя только
+// заключённое в кавычки имя текущей схемы.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - tableNames: имена таблиц, включённых в проверку старой схемы.
 func historicalSchemaSnapshot(db *gorm.DB, tableNames []string) ([]string, error) {
 	var namespace struct{ Name, Quoted string }
 	if err := db.Raw("SELECT current_schema() AS name, quote_ident(current_schema()) AS quoted").Scan(&namespace).Error; err != nil {
@@ -230,8 +251,12 @@ func historicalSchemaSnapshot(db *gorm.DB, tableNames []string) ([]string, error
 	return definitions, nil
 }
 
-// Adoption is metadata-only. A complete ledger alone must not bless a missing
-// column, disabled integrity trigger, invalid index or modified function body.
+// validateHistoricalSchema сверяет фактические столбцы, триггеры, индексы и функции перед
+// признанием старой схемы без изменения её данных.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
+//   - tableNames: имена таблиц, включённых в проверку старой схемы.
 func validateHistoricalSchema(db *gorm.DB, tableNames []string) error {
 	provided := make(map[string]bool, len(tableNames))
 	for _, name := range tableNames {

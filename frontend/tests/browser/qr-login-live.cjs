@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 // The test registers two users and creates one encrypted direct conversation.
 const origin = process.env.MEETSPACE_QR_TEST_ORIGIN;
 test(
-  "Live browser QR login and encrypted history in both directions",
+  "Live browser QR login, encrypted history and direct typing in both directions",
   { skip: !origin, timeout: 90000 },
   async (t) => {
     const url = new URL(origin);
@@ -25,6 +25,9 @@ test(
     t.after(() => browser.close());
     const marker = "QR encrypted history " + randomUUID();
     const errors = [];
+    /**
+     * Открывает изолированный браузерный профиль с проверкой запросов входа по QR-коду.
+     */
     async function page() {
       const ctx = await browser.newContext({ serviceWorkers: "block" });
       const p = await ctx.newPage();
@@ -44,6 +47,13 @@ test(
       );
       return p;
     }
+    /**
+     * Повторяет проверку на странице до успеха или истечения тайм-аута.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param cb — функция проверки в контексте страницы.
+     * @param arg — значение для функции проверки.
+     */
     async function until(page, cb, arg) {
       const begin = Date.now();
       do {
@@ -54,12 +64,23 @@ test(
         "Local device or encrypted history did not become available in time",
       );
     }
+    /**
+     * Создаёт тестовый аккаунт для проверки входа и синхронизации по QR-коду.
+     *
+     * @param label — метка участника теста.
+     */
     async function account(label) {
       const p = await page();
       const body = {
         email: "qr-" + randomUUID() + "@example.invalid",
         password: randomUUID() + "u!A",
       };
+      /**
+       * Отправляет на стенд запрос регистрации или входа.
+       *
+       * @param action — название операции авторизации.
+       * @param data — поля запроса.
+       */
       async function post(action, data) {
         const r = await p.request.post(origin + "/api/v1/auth/" + action, {
           headers: { Origin: origin },
@@ -106,11 +127,65 @@ test(
       { uid: trusted.user.id, peer: peer.user.id, marker },
     );
 
+    // Both clients have real sessions and a shared encrypted conversation.
+    /**
+     * Ожидает статус «Онлайн» в заголовке открытого чата.
+     *
+     * @param tab — вкладка с перепиской.
+     */
+    const online = (tab) =>
+      tab
+        .locator(".personal-header")
+        .getByText("Онлайн", { exact: true })
+        .waitFor();
+    await Promise.all(
+      [p, peer.p].map((tab) => tab.goto(origin + "/personal/" + cid)),
+    );
+    await Promise.all([online(p), online(peer.p)]);
+    for (const [writer, reader] of [
+      [p, peer.p],
+      [peer.p, p],
+    ]) {
+      const field = writer.getByRole("textbox", {
+        name: "Сообщение",
+        exact: true,
+      });
+      /**
+       * Заполняет поле сообщения и ожидает подтверждения отправки статуса набора.
+       *
+       * @param text — текст черновика.
+       */
+      const sendTyping = async (text) => {
+        const [response] = await Promise.all([
+          writer.waitForResponse((r) => r.url().endsWith("/typing")),
+          field.fill(text),
+        ]);
+        assert.equal(response.status(), 204);
+        assert.deepEqual(response.request().postDataJSON(), { typing: !!text });
+      };
+      await sendTyping(marker);
+      const header = reader.locator(".personal-header");
+      await header.locator(".personal-peer-typing").waitFor({ timeout: 3000 });
+      assert.equal(
+        await header.getByText("Онлайн", { exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await writer.locator(".personal-header .personal-peer-typing").count(),
+        0,
+      );
+      await sendTyping("");
+      await online(reader);
+    }
+
+    /**
+     * Проверяет сведения о подключённых устройствах и получает время входа.
+     *
+     * @param page — страница Playwright с тестовым клиентом.
+     * @param expected — ожидаемое число устройств.
+     */
     async function deviceLogins(page, expected) {
-      if (new URL(page.url()).pathname === "/app/settings")
-        await page
-          .getByRole("tab", { name: "Мои устройства", exact: true })
-          .click();
+      if (page.url() === origin + "/app/settings#devices") await page.reload();
       else await page.goto(origin + "/app/settings#devices");
       const rows = page.locator(".linked-device");
       await rows.nth(expected - 1).waitFor();
@@ -129,7 +204,6 @@ test(
     }
     const [trustedLogin] = await deviceLogins(p, 1);
     for (const direction of ["new", "trusted"]) {
-      await p.getByRole("tab", { name: "Шифрование", exact: true }).click();
       await p
         .getByText("Подключить устройство по QR-коду", { exact: true })
         .click();
@@ -137,8 +211,7 @@ test(
       await fresh.goto(origin + "/login");
       const source = direction === "new" ? fresh : p;
       const scanner = direction === "new" ? p : fresh;
-      const btn =
-        direction === "new" ? "Вход по QR-коду" : "Показать приглашение";
+      const btn = direction === "new" ? "Вход по QR-коду" : "Подключить";
       await source.getByText(btn, { exact: true }).click();
       const image = await source.locator(".pairing-qr").screenshot();
       if (direction === "new") {
@@ -172,9 +245,19 @@ test(
         await scanner.getByText("Продолжить", { exact: true }).click();
       }
       const a = await p.locator(".pairing-fingerprint").textContent();
+      assert.equal(
+        await p
+          .getByRole("tab", { name: "Мои устройства" })
+          .getAttribute("aria-selected"),
+        "true",
+      );
       const b = await fresh.locator(".pairing-fingerprint").textContent();
       assert.equal(a, b);
-      assert.equal(await p.evaluate(() => location.hash), "");
+      // Only a scanned link carries a one-time fragment that must be cleared.
+      assert.equal(
+        await p.evaluate(() => location.hash),
+        direction === "new" ? "" : "#devices",
+      );
       assert(a);
       assert.equal(
         (await fresh.context().cookies()).filter(

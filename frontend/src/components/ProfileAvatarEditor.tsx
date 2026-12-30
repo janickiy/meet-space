@@ -7,7 +7,7 @@ import { UserAvatar } from "./UserAvatar";
 import { Button, ErrorNotice } from "./ui";
 import "./avatar.css";
 
-/** Save or remove the current user's photo independently from the name form. */
+/** Позволяет менять и удалять фотографию независимо от формы имени. */
 export function ProfileAvatarEditor() {
   const { user, updateAvatar } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -18,12 +18,14 @@ export function ProfileAvatarEditor() {
   useEffect(() => () => pending.current?.abort(), []);
   if (!user) return null;
 
+  /** Открывает редактор аватара. */
   function edit() {
     setError(undefined);
     setSaved("");
     setEditing(true);
   }
 
+  /** Удаляет фотографию профиля после подтверждения. */
   async function remove() {
     if (pending.current) return;
     const controller = new AbortController();

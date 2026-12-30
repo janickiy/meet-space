@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package admin
 
 import (
@@ -14,7 +22,17 @@ import (
 
 type auditPasswords struct{}
 
-func (auditPasswords) Hash(v string) (string, error)    { return "hash:" + v, nil }
+// Hash добавляет к паролю префикс тестового хеша.
+//
+// @Parameters:
+//   - v: Пароль для хеширования.
+func (auditPasswords) Hash(v string) (string, error) { return "hash:" + v, nil }
+
+// Verify сравнивает пароль администратора с синтетическим хешем.
+//
+// @Parameters:
+//   - v: Пароль для проверки.
+//   - h: Хеш для сравнения.
 func (auditPasswords) Verify(v, h string) (bool, error) { return h == "hash:"+v, nil }
 
 type passwordAuditRepo struct {
@@ -24,6 +42,11 @@ type passwordAuditRepo struct {
 	expected string
 }
 
+// TestPasswordWorkConcurrencyBudget проверяет предел одновременных операций
+// с паролями администраторов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordWorkConcurrencyBudget(t *testing.T) {
 	svc, err := NewService(nil, auditPasswords{})
 	if err != nil {
@@ -72,6 +95,11 @@ func TestPasswordWorkConcurrencyBudget(t *testing.T) {
 	t.Log("3 waves × 64 requests: exactly 2 concurrent workers and 62 immediate rejections per wave; no retained worker slots")
 }
 
+// TestPasswordWorkCancellationAndFailureReleaseSlots проверяет освобождение квоты на обработку
+// паролей при отмене и ошибке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordWorkCancellationAndFailureReleaseSlots(t *testing.T) {
 	svc, err := NewService(nil, auditPasswords{})
 	if err != nil {
@@ -91,14 +119,34 @@ func TestPasswordWorkCancellationAndFailureReleaseSlots(t *testing.T) {
 	}
 }
 
+// ByID возвращает подготовленную учётную запись администратора.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор администратора.
 func (r *passwordAuditRepo) ByID(_ context.Context, id string) (domain.Administrator, error) {
 	return r.account, nil
 }
+
+// ChangePassword фиксирует смену пароля и ожидаемое прежнее значение хеша.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор администратора.
+//   - hash: Хеш нового пароля.
+//   - expected: Ожидаемый хеш текущего пароля.
+//   - arg5: Событие аудита смены пароля.
 func (r *passwordAuditRepo) ChangePassword(_ context.Context, id, hash, expected string, _ domain.AuditInput) error {
 	r.changed = true
 	r.expected = expected
 	return nil
 }
+
+// TestSelfPasswordUUIDAliasesRequireCurrentPassword проверяет требование текущего пароля при
+// альтернативных формах записи собственного UUID.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSelfPasswordUUIDAliasesRequireCurrentPassword(t *testing.T) {
 	const id = "aabbccdd-1122-4334-8556-aabbccddeeff"
 	for _, alias := range []string{strings.ToUpper(id), "{" + id + "}"} {

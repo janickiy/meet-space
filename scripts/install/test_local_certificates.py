@@ -19,6 +19,7 @@ spec.loader.exec_module(wizard)
 @unittest.skipUnless(shutil.which('openssl') and hasattr(ssl, 'VERIFY_X509_STRICT'),
                      'OpenSSL CLI and strict Python TLS verification are required')
 class LocalCertificateTest(unittest.TestCase):
+    # Проверяет отклонение сертификата, выданного для другого имени сервера.
     def test_installer_rejects_certificate_for_another_hostname(self):
         with tempfile.TemporaryDirectory(prefix='meetspace-hostname-') as directory:
             root = Path(directory)
@@ -30,6 +31,7 @@ class LocalCertificateTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 wizard.validate_certificate(root, 'other.example.invalid')
 
+    # Проверяет TLS-соединение с сервером, чей сертификат выдан локальным центром сертификации.
     def test_generated_ca_and_leaf_complete_strict_verified_tls_handshake(self):
         with tempfile.TemporaryDirectory(prefix='meetspace-local-cert-test-') as directory:
             certificates = Path(directory) / 'certs'

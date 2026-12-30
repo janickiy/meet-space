@@ -22,6 +22,7 @@ import (
 )
 
 type Repository interface {
+	personalusecase.TypingAccess
 	EncryptionRepository
 	GroupRepository
 	InfoRepository

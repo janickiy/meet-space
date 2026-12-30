@@ -95,6 +95,12 @@ func RunMediaWorker() error {
 	for _, server := range cfg.ICE.ICEServers {
 		ice = append(ice, webrtc.ICEServer{URLs: server.URLs, Username: server.Username, Credential: server.Credential})
 	}
+	// emit публикует сигнальное событие для конкретного подключения к конференции.
+	//
+	// @Parameters:
+	//   - binding: привязка медиасеанса к конференции и подключению.
+	//   - kind: тип сигнального события.
+	//   - data: содержимое события.
 	emit := func(binding media.Binding, kind string, data any) error {
 		op, stop := context.WithTimeout(ctx, cfg.OperationTimeout)
 		event := realtime.Event(kind, binding.ConferenceID, data)

@@ -10,6 +10,11 @@ export {
   PUBLIC_SITE_ORIGIN,
 } from "./landing/metadata";
 
+/**
+ * Экранирует текст для вставки в HTML.
+ *
+ * @param value — Текст, вставляемый в HTML.
+ */
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
@@ -23,6 +28,11 @@ function escapeHtml(value: string): string {
   });
 }
 
+/**
+ * Собирает разметку и метаданные публичной страницы.
+ *
+ * @param pathname — Путь текущей страницы.
+ */
 export function renderPublicPage(pathname: string) {
   const path = publicPath(pathname);
   if (!path) throw new Error(`No public page configured for ${pathname}`);

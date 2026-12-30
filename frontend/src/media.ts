@@ -118,19 +118,15 @@ export interface MediaView {
  */
 type Send =
   /**
-   * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+   * Передаёт команду сигналинга и возвращает идентификатор запроса.
    *
-   * @args
-   *   - type (ClientRealtimeType) — машинный тип события.
-   *   - data (unknown) — нагрузка события, проверяемая перед чтением.
-   *
-   * @returns string — результат указанного контракта; реализация предоставляется вызывающим компонентом.
+   * @param type — Тип команды.
+   * @param data — Содержимое команды.
    */ (type: ClientRealtimeType, data: unknown) => string;
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /**
  * initial создаёт исходный снимок медиа без соединения и захваченных устройств.
- *
  *
  * @returns MediaView — новое исходное состояние без активного подключения.
  */
@@ -357,8 +353,9 @@ export class ConferenceMediaClient {
    * constructor связывает отправку команд с обработчиком изменения состояния медиа.
    *
    * @args
-   *   - send (Send) — входное значение send текущего шага обработки.
-   *   - onChange ((view: MediaView) => void) — обработчик изменения управляемого значения.
+   *   - send (Send) — функция отправки сообщений сигнализации WebRTC.
+   *   - onChange ((view: MediaView) => void) — обработчик обновления состояния медиасоединения.
+   *   - privacy — параметры приватности медиасоединения.
    *
    * @returns инициализированный экземпляр текущего класса.
    */
@@ -375,7 +372,6 @@ export class ConferenceMediaClient {
   /**
    * snapshot возвращает текущий снимок состояния медиа для отображения интерфейса.
    *
-   *
    * @returns текущий снимок состояния медиа, потоков и устройств.
    */
   snapshot() {
@@ -387,8 +383,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - patch (Partial<MediaView>) — частичное изменение снимка медиа.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private update(patch: Partial<MediaView>) {
     this.view = { ...this.view, ...patch };
@@ -400,8 +394,6 @@ export class ConferenceMediaClient {
    * @args
    *   - message (string) — понятный текст ошибки или сообщение операции.
    *   - ms — длительность ожидания в миллисекундах (по умолчанию 15000).
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private deadline(message: string, ms = 15000) {
     clearTimeout(this.timer);
@@ -420,8 +412,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - message (string) — понятный текст ошибки или сообщение операции.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private fail(message: string) {
     if (this.disposed) return;
@@ -430,9 +420,6 @@ export class ConferenceMediaClient {
   }
   /**
    * stop закрывает WebRTC, останавливает принадлежащие клиенту дорожки и очищает таймеры и состояние.
-   *
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   stop() {
     if (this.disposed) return;
@@ -497,8 +484,7 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - captureDevices — разрешает первоначальный захват устройств после явного действия пользователя (по умолчанию true).
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+   *   - options — настройки захвата и передачи медиаданных.
    */
   async start(captureDevices = true, options?: MediaStartOptions) {
     if (this.started || this.disposed) return;
@@ -536,6 +522,11 @@ export class ConferenceMediaClient {
         this.preferredInputs.set("microphone", options.audioInputId);
       if (options?.videoInputId)
         this.preferredInputs.set("camera", options.videoInputId);
+      /**
+       * Формирует ограничения захвата с учётом предпочтений пользователя.
+       *
+       * @param preferred — Использовать предпочтительные устройства.
+       */
       const constraints = (preferred: boolean): MediaStreamConstraints => ({
         audio: microphone
           ? {
@@ -711,10 +702,9 @@ export class ConferenceMediaClient {
    * @args
    *   - source (MediaSource) — семантический источник медиа: микрофон, камера либо экран.
    *   - track (MediaStreamTrack) — дорожка захваченного или удалённого MediaStream.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private watchTrack(source: MediaSource, track: MediaStreamTrack) {
+    /** Обрабатывает завершение захвата локального источника. */
     const ended = () => {
       if (this.disposed) return;
       if (this.sources.get(source)?.track !== track) {
@@ -765,23 +755,39 @@ export class ConferenceMediaClient {
     if (track.readyState === "ended") queueMicrotask(ended);
   }
 
+  /** Готовит обработку звука локального микрофона. */
   private prepareMicrophone() {
     const input = new MicrophoneGain(this.microphoneVolume);
     this.microphones.add(input);
     return input;
   }
 
+  /**
+   * Находит обработчик усиления для дорожки.
+   *
+   * @param track — Дорожка медиапотока.
+   */
   private microphoneFor(track: MediaStreamTrack) {
     return [...this.microphones].find(
       (input) => input.outputTrack === track || input.inputTrack === track,
     );
   }
 
+  /**
+   * Освобождает обработку входного сигнала микрофона.
+   *
+   * @param input — Исходная дорожка микрофона.
+   */
   private releaseMicrophone(input: MicrophoneGain) {
     this.microphones.delete(input);
     input.dispose();
   }
 
+  /**
+   * Останавливает локальную дорожку и связанные ресурсы.
+   *
+   * @param track — Дорожка медиапотока.
+   */
   private stopLocalTrack(track: MediaStreamTrack) {
     track.onended = null;
     const input = this.microphoneFor(track);
@@ -790,9 +796,6 @@ export class ConferenceMediaClient {
   }
   /**
    * refreshLocal обновляет локальные потоки и признаки активных источников для интерфейса.
-   *
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private refreshLocal() {
     this.update({
@@ -822,15 +825,10 @@ export class ConferenceMediaClient {
    * @args
    *   - action (() => Promise<void>) — разрешённое действие управления либо асинхронная операция.
    *
-   * @returns вычисленное значение: this.queue.
+   * @returns Promise, который завершается после выполнения операции в очереди.
    */
   private mutate(
-    action: /**
-     * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-     *
-     *
-     * @returns Promise<void> — Promise с результатом описанной асинхронной операции; отказ передаётся через отклонение Promise.
-     */ () => Promise<void>,
+    action: /** Выполняет очередную операцию в последовательной очереди медиасеанса. */ () => Promise<void>,
   ) {
     const next = this.queue.then(
       /**
@@ -872,7 +870,11 @@ export class ConferenceMediaClient {
    *
    * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
-  /** Применяет настройки учетной записи, не отключая микрофон и камеру. */
+  /**
+   * Применяет настройки учетной записи, не отключая микрофон и камеру.
+   *
+   * @param options — Настройки захвата и передачи медиаданных.
+   */
   configure(options: MediaStartOptions) {
     if (this.disposed || !this.pc || this.view.controlBusy) return;
     const volume = normalizeAudioVolume(
@@ -922,6 +924,12 @@ export class ConferenceMediaClient {
     }
   }
 
+  /**
+   * Заменяет дорожку опубликованного источника.
+   *
+   * @param source — Источник медиапотока.
+   * @param track — Дорожка медиапотока.
+   */
   private async replaceSource(
     source: MediaSource,
     track: MediaStreamTrack | null,
@@ -954,8 +962,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - policy (MediaPolicy) — актуальные ограничения модерации источников.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   setPolicy(policy: MediaPolicy) {
     // Запоздалый ответ со списком участников не должен отменять более новое ограничение реального времени.
@@ -998,8 +1004,6 @@ export class ConferenceMediaClient {
    *   - source ("microphone" | "camera") — семантический источник медиа: микрофон, камера либо экран.
    *   - enabled (boolean) — разрешает выполнение запроса или подключение при выполненных условиях доступа.
    *   - deviceId (string) — идентификатор выбранного пользователем устройства (необязательный параметр).
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   async changeSource(
     source: "microphone" | "camera",
@@ -1026,6 +1030,11 @@ export class ConferenceMediaClient {
     let input: MicrophoneGain | null = null;
     try {
       if (enabled && source === "microphone") input = this.prepareMicrophone();
+      /**
+       * Задаёт параметры захвата для выбранного устройства.
+       *
+       * @param selected — Идентификатор выбранного устройства.
+       */
       const constraints = (selected?: string): MediaStreamConstraints => ({
         audio:
           source === "microphone"
@@ -1167,9 +1176,6 @@ export class ConferenceMediaClient {
   }
   /**
    * startScreen по действию пользователя запрашивает демонстрацию экрана и публикует разрешённые дорожки.
-   *
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   async startScreen() {
     if (
@@ -1334,7 +1340,7 @@ export class ConferenceMediaClient {
              * Обработчик some проверяет, соответствует ли текущий элемент условию выборки или поиска.
              *
              * @args
-             *   - slot — входное значение slot текущего шага обработки.
+             *   - slot — источник медиа, который может использовать проверяемую дорожку.
              *
              * @returns true, если проверяемый элемент удовлетворяет условию; false в противном случае.
              */ (slot) => slot.track === track,
@@ -1347,8 +1353,7 @@ export class ConferenceMediaClient {
   /**
    * stopScreen останавливает принадлежащие клиенту дорожки экрана и согласует снятие публикации.
    *
-   *
-   * @returns вычисленные данные текущего шага, которые использует вызывающая операция.
+   * @returns Promise, который завершается после отключения демонстрации.
    */
   stopScreen() {
     return this.mutate(
@@ -1370,8 +1375,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - event (RealtimeEvent) — проверенный конверт события комнаты.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   handle(event: RealtimeEvent) {
     if (
@@ -1408,8 +1411,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - event (RealtimeEvent) — проверенный конверт события комнаты.
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private async process(event: RealtimeEvent) {
     if (this.disposed) return;
@@ -1704,8 +1705,6 @@ export class ConferenceMediaClient {
    *   - iceServers (RTCIceServer[]) — проверенные серверные настройки ICE.
    *   - maxPeers (number) — серверное ограничение числа подключений.
    *   - iceTransportPolicy (RTCIceTransportPolicy) — all или relay, выданный сервером режим ICE.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private createPeer(
     iceServers: RTCIceServer[],
@@ -1770,7 +1769,7 @@ export class ConferenceMediaClient {
          * Обработчик filter проверяет, соответствует ли текущий элемент условию выборки или поиска.
          *
          * @args
-         *   - codec — входное значение codec текущего шага обработки.
+         *   - codec — описание поддерживаемого браузером кодека.
          *
          * @returns true, если проверяемый элемент удовлетворяет условию; false в противном случае.
          */
@@ -1792,12 +1791,9 @@ export class ConferenceMediaClient {
     }
     pc.onicecandidate =
       /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Отправляет локального кандидата ICE серверу сигналинга.
        *
-       * @args
-       *   - event — проверенный конверт события комнаты.
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+       * @param event — Событие обнаружения сетевого кандидата.
        */ (event) => {
         if (this.disposed) return;
         const candidate = event.candidate?.toJSON() || null;
@@ -1811,12 +1807,9 @@ export class ConferenceMediaClient {
       };
     pc.ontrack =
       /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Связывает входящую дорожку с опубликованным источником участника.
        *
-       * @args
-       *   - event — проверенный конверт события комнаты.
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+       * @param event — Дорожка и параметры приёмника WebRTC.
        */ (event) => {
         if (this.disposed) return;
         const track = event.track;
@@ -1854,12 +1847,7 @@ export class ConferenceMediaClient {
         }
         this.received.set(track.id, { track, streamIds });
         track.onended =
-          /**
-           * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-           *
-           *
-           * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-           */ () => {
+          /** Удаляет завершённую дорожку, если она ещё не заменена. */ () => {
             if (this.received.get(track.id)?.track !== track) return;
             this.removeReceivedTrack(track.id);
             this.syncRemoteStreams();
@@ -1867,12 +1855,7 @@ export class ConferenceMediaClient {
         this.syncRemoteStreams();
       };
     pc.onconnectionstatechange =
-      /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-       *
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-       */ () => {
+      /** Обновляет состояние медиаканала при изменении соединения WebRTC. */ () => {
         if (this.disposed) return;
         const state = pc.connectionState;
         this.update({ connectionState: state });
@@ -1903,26 +1886,21 @@ export class ConferenceMediaClient {
         }
       };
     pc.oniceconnectionstatechange =
-      /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-       *
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-       */ () => {
+      /** Сохраняет текущее состояние подключения ICE. */ () => {
         if (!this.disposed) this.update({ iceState: pc.iceConnectionState });
       };
     pc.onsignalingstatechange =
-      /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-       *
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-       */ () => {
+      /** Сохраняет состояние согласования медиаканала. */ () => {
         if (!this.disposed)
           this.update({ negotiationState: pc.signalingState });
       };
   }
 
+  /**
+   * Исключает завершённую дорожку из входящих потоков.
+   *
+   * @param id — Идентификатор удалённой дорожки.
+   */
   private removeReceivedTrack(id: string) {
     const received = this.received.get(id);
     if (!received) return;
@@ -1934,8 +1912,6 @@ export class ConferenceMediaClient {
    *
    * @args
    *   - candidate (RTCIceCandidateInit | null) — кандидат ICE или null после завершения сбора.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private sendICE(candidate: RTCIceCandidateInit | null) {
     try {
@@ -1946,9 +1922,6 @@ export class ConferenceMediaClient {
   }
   /**
    * offer создаёт SDP-предложение с семантическими источниками и отправляет его серверу.
-   *
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private async offer() {
     const pc = this.pc;
@@ -2014,9 +1987,6 @@ export class ConferenceMediaClient {
   }
   /**
    * syncRemoteStreams обновляет удалённые потоки по действующим дорожкам и серверным сведениям источников.
-   *
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   private syncRemoteStreams() {
     if (this.disposed) return;
@@ -2038,7 +2008,7 @@ export class ConferenceMediaClient {
            * Обработчик find проверяет, соответствует ли текущий элемент условию выборки или поиска.
            *
            * @args
-           *   - received — входное значение received текущего шага обработки.
+           *   - received — полученная дорожка и идентификаторы связанных с ней потоков.
            *
            * @returns true, если проверяемый элемент удовлетворяет условию; false в противном случае.
            */
@@ -2105,7 +2075,6 @@ export class ConferenceMediaClient {
 
 /**
  * emptyMediaView возвращает новое пустое состояние медиа без общего изменяемого объекта.
- *
  *
  * @returns новое независимое пустое состояние медиа.
  */

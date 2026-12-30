@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -21,6 +29,11 @@ import (
 	httpmiddleware "github.com/janickiy/meet-space/internal/transport/http/middleware"
 )
 
+// TestAuditE2EEDeviceLoginHTTP проверяет передачу сведений о клиенте и подтверждение
+// устройства для каждого HTTP-входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditE2EEDeviceLoginHTTP(t *testing.T) {
 	ctx := context.Background()
 	f := newQRFixture(t)
@@ -36,6 +49,16 @@ func TestAuditE2EEDeviceLoginHTTP(t *testing.T) {
 	httptransport.RegisterPersonalRoutes(router, &personalapp.Handler{Repo: repo}, chatapp.NewHandler(nil).ForConversations(), auth, nil)
 
 	var sessionCookie string
+
+	// request выполняет запрос к API, сверяет статус и сохраняет cookie сессии из ответа.
+	//
+	// @Parameters:
+	//   - path: Путь после префикса /api/v1.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
+	//   - ip: IP-адрес клиента для имитации запроса Android через прокси.
+	//   - body: Данные POST-запроса или nil для GET.
+	//   - status: Ожидаемый код HTTP.
+	//   - out: Указатель для разбора JSON-ответа или nil.
 	request := func(path, token, ip string, body any, status int, out any) {
 		t.Helper()
 		method := http.MethodGet
@@ -74,12 +97,22 @@ func TestAuditE2EEDeviceLoginHTTP(t *testing.T) {
 		}
 	}
 	const devices = "/e2ee/devices"
+
+	// list запрашивает список собственных устройств пользователя.
+	//
+	// @Parameters:
+	//   - token: Токен доступа пользователя.
 	list := func(token string) personal.OwnDeviceDirectory {
 		t.Helper()
 		var out personal.OwnDeviceDirectory
 		request(devices, token, "", nil, 200, &out)
 		return out
 	}
+
+	// login выполняет вход и возвращает токен доступа вместе с соответствующей сессией в базе.
+	//
+	// @Parameters:
+	//   - ip: IP-адрес клиента для заголовка X-Forwarded-For.
 	login := func(ip string) (string, users.AuthSession) {
 		t.Helper()
 		var out users.LoginResponse
@@ -94,6 +127,12 @@ func TestAuditE2EEDeviceLoginHTTP(t *testing.T) {
 		}
 		return out.AccessToken, session
 	}
+
+	// sign подписывает запрос подтверждения входа ключом тестового устройства.
+	//
+	// @Parameters:
+	//   - device: Устройство, подтверждающее вход.
+	//   - challenge: Одноразовое значение, полученное от сервера.
 	sign := func(device testEncryptionDevice, challenge string) gin.H {
 		text := strings.Join([]string{"meetspace/device-login/v1", user, device.deviceID, challenge}, "\n")
 		return gin.H{"signature": ed25519.Sign(device.signer, []byte(text))}
@@ -115,6 +154,12 @@ func TestAuditE2EEDeviceLoginHTTP(t *testing.T) {
 	}
 	var fresh personal.OwnDeviceDirectory
 	request(path, token, "", sign(f.actor, challenge), 200, &fresh)
+
+	// check проверяет сохранение исходных данных входа устройства и отсутствие повторного запроса
+	// подтверждения.
+	//
+	// @Parameters:
+	//   - out: Список устройств после подтверждения входа.
 	check := func(out personal.OwnDeviceDirectory) {
 		t.Helper()
 		d := out.Devices[0]

@@ -8,11 +8,12 @@ import { notificationLabel } from "../components/NotificationBell";
 import { ListPagination } from "../components/ListPagination";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import { demoNotificationPage } from "../notificationHistory";
-import { notificationLink } from "../notificationLinks";
+import { notificationLink } from "../navigation";
 import { useListPagination } from "../useListPagination";
 import { formatDate } from "../utils";
 import "./history-notifications.css";
 
+/** Открывает страницу уведомлений пользователя. */
 export function NotificationsPage() {
   const { user } = useAuth();
   const [params] = useSearchParams();
@@ -28,6 +29,12 @@ export function NotificationsPage() {
   );
 }
 
+/**
+ * Выводит историю уведомлений с пагинацией.
+ *
+ * @param userId — Идентификатор владельца уведомлений.
+ * @param demo — Использовать демонстрационную историю.
+ */
 function NotificationHistory({
   userId,
   demo,
@@ -46,11 +53,19 @@ function NotificationHistory({
       userId,
       "history",
     ],
+    /**
+     * Загружает очередную страницу уведомлений.
+     *
+     * @param offset — Число пропускаемых элементов.
+     * @param limit — Максимальное число элементов страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     load: (offset, limit, signal) =>
       demo && userId
         ? Promise.resolve(demoNotificationPage(userId, offset, limit))
         : api.notificationsPage(offset, limit, signal),
     enabled: !!userId,
+    /** Обрабатывает переход по страницам истории. */
     onPageChange: () => {
       headingRef.current?.focus({ preventScroll: true });
       headingRef.current?.scrollIntoView({ block: "start" });
@@ -59,6 +74,7 @@ function NotificationHistory({
   const { query } = pagination;
   const read = useMutation({
     mutationFn: api.readNotification,
+    /** Обновляет данные после отметки о прочтении. */
     onSettled: () => {
       void client.invalidateQueries({ queryKey: ["notifications", userId] });
     },
@@ -68,6 +84,11 @@ function NotificationHistory({
   );
   const unread = (query.data?.unreadCount ?? 0) - demoReadIds.size;
 
+  /**
+   * Помечает выбранное уведомление прочитанным.
+   *
+   * @param id — Идентификатор уведомления.
+   */
   function markRead(id: string) {
     if (demo) setDemoReadIds((ids) => new Set(ids).add(id));
     else read.mutate(id);

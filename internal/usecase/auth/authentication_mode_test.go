@@ -26,6 +26,12 @@ type modeLDAPProbe struct {
 	afterAuth    func()
 }
 
+// Authenticate запоминает логин и вызывает тестовое действие при имитации входа через LDAP.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - login: Имя пользователя каталога.
+//   - password: Пароль пользователя.
 func (p *modeLDAPProbe) Authenticate(_ context.Context, login, password string) (users.User, error) {
 	p.login = login
 	if p.afterAuth != nil {
@@ -33,6 +39,13 @@ func (p *modeLDAPProbe) Authenticate(_ context.Context, login, password string) 
 	}
 	return p.user, p.err
 }
+
+// AuthenticateEmail запоминает почту и имитирует результат входа через каталог.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - email: Адрес почты пользователя LDAP.
+//   - password: Пароль пользователя.
 func (p *modeLDAPProbe) AuthenticateEmail(_ context.Context, email, password string) (users.User, error) {
 	p.email = email
 	if p.afterAuth != nil {
@@ -46,6 +59,11 @@ type modeSessionProbe struct {
 	created []users.AuthSession
 }
 
+// Create добавляет сессию в тестовый список выданных полномочий.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - session: Созданная сессия пользователя.
 func (p *modeSessionProbe) Create(_ context.Context, session users.AuthSession) error {
 	p.created = append(p.created, session)
 	return nil
@@ -56,8 +74,18 @@ type modeTokens struct {
 	sessionTokens
 }
 
+// IssueSession выдаёт тестовый токен, имитирующий вход по сессии.
+//
+// @Parameters:
+//   - arg1: Идентификатор пользователя.
+//   - arg2: Идентификатор сессии.
 func (modeTokens) IssueSession(string, string) (string, error) { return "session-token", nil }
 
+// modeService создаёт сервис входа с управляемой политикой и тестовыми зависимостями.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - ldapOnly: Признак обязательного входа через LDAP.
 func modeService(t *testing.T, ldapOnly bool) (*Service, *recoveryPolicy, *blockedUsers, *blockingPasswords, *modeLDAPProbe, *modeSessionProbe) {
 	t.Helper()
 	repo := &blockedUsers{user: users.User{ID: "local-user", Email: "person@example.invalid", PasswordHash: "local-hash"}}
@@ -73,6 +101,11 @@ func modeService(t *testing.T, ldapOnly bool) (*Service, *recoveryPolicy, *block
 	return service, policy, repo, passwords, ldap, sessions
 }
 
+// TestUnifiedLoginSelectsExclusiveMode проверяет выбор ровно одного способа
+// входа на основании настроек.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUnifiedLoginSelectsExclusiveMode(t *testing.T) {
 	for _, ldapOnly := range []bool{false, true} {
 		service, _, repo, passwords, ldap, sessions := modeService(t, ldapOnly)
@@ -90,6 +123,11 @@ func TestUnifiedLoginSelectsExclusiveMode(t *testing.T) {
 	}
 }
 
+// TestLDAPFailureCannotFallBackToLocalPassword проверяет запрет перехода на
+// локальный пароль при ошибке LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPFailureCannotFallBackToLocalPassword(t *testing.T) {
 	for _, failure := range []error{apperrors.ErrUnauthorized, apperrors.ErrUnavailable} {
 		service, _, repo, passwords, ldap, sessions := modeService(t, true)
@@ -104,6 +142,11 @@ func TestLDAPFailureCannotFallBackToLocalPassword(t *testing.T) {
 	}
 }
 
+// TestUnifiedLDAPLoginRequiresEmail проверяет отклонение идентификаторов, отличных от адреса
+// почты, при едином входе LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUnifiedLDAPLoginRequiresEmail(t *testing.T) {
 	for _, email := range []string{"employee", "Employee <person@example.invalid>", "person@example.invalid\x00"} {
 		service, _, _, _, ldap, sessions := modeService(t, true)
@@ -114,6 +157,11 @@ func TestUnifiedLDAPLoginRequiresEmail(t *testing.T) {
 	}
 }
 
+// TestLocalOnlyModeRejectsLegacyLDAPEndpoint проверяет запрет прежнего маршрута
+// LDAP в режиме локального входа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLocalOnlyModeRejectsLegacyLDAPEndpoint(t *testing.T) {
 	service, _, _, _, ldap, sessions := modeService(t, false)
 	_, err := service.LDAPLogin(context.Background(), users.LDAPLoginRequest{Login: "employee", Password: "password"})
@@ -122,6 +170,11 @@ func TestLocalOnlyModeRejectsLegacyLDAPEndpoint(t *testing.T) {
 	}
 }
 
+// TestLocalOnlyModeRejectsLDAPAccountPassword проверяет отказ при использовании пароля
+// LDAP-аккаунта в локальном режиме.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLocalOnlyModeRejectsLDAPAccountPassword(t *testing.T) {
 	service, _, repo, _, ldap, sessions := modeService(t, false)
 	repo.user = ldap.user
@@ -131,6 +184,11 @@ func TestLocalOnlyModeRejectsLDAPAccountPassword(t *testing.T) {
 	}
 }
 
+// TestAuthenticationModeChangePreventsSessionCreation проверяет запрет создания сессии при смене
+// способа входа в ходе авторизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthenticationModeChangePreventsSessionCreation(t *testing.T) {
 	service, policy, _, _, ldap, sessions := modeService(t, true)
 	ldap.afterAuth = func() { policy.values.LDAPEnabled = false }
@@ -140,6 +198,11 @@ func TestAuthenticationModeChangePreventsSessionCreation(t *testing.T) {
 	}
 }
 
+// TestLDAPOnlyRejectsLocalAccountFlowsAndLegacyToken проверяет запрет локальных операций с учётными
+// данными и старых токенов в режиме LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPOnlyRejectsLocalAccountFlowsAndLegacyToken(t *testing.T) {
 	service, _, repo, passwords, _, sessions := modeService(t, true)
 	operations := map[string]func() error{
@@ -167,6 +230,11 @@ func TestLDAPOnlyRejectsLocalAccountFlowsAndLegacyToken(t *testing.T) {
 	}
 }
 
+// TestUnknownAuthenticationPolicyFailsClosed проверяет отказ во входе при
+// неизвестной политике авторизации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUnknownAuthenticationPolicyFailsClosed(t *testing.T) {
 	service, _, repo, passwords, ldap, sessions := modeService(t, false)
 	service.WithAuthenticationPolicy(&unavailableVerification{})
@@ -176,6 +244,11 @@ func TestUnknownAuthenticationPolicyFailsClosed(t *testing.T) {
 	}
 }
 
+// TestLDAPOnlySkipsQueuedLocalCredentialEmails проверяет пропуск отложенных писем подтверждения и
+// сброса пароля в режиме LDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPOnlySkipsQueuedLocalCredentialEmails(t *testing.T) {
 	policy := configuredRecoveryPolicy()
 	policy.values.LDAPEnabled = true

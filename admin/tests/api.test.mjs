@@ -13,6 +13,12 @@ test("mutations use same-origin credentials and an in-memory CSRF token, includi
     administrator: { id: "admin" },
     csrfToken: "csrf-for-test",
   });
+  /**
+   * Проверяет адрес удаления записи, передачу cookie и заголовка CSRF.
+   *
+   * @param url — адрес перехваченного запроса.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "/api/v1/admin/recordings/42");
     assert.equal(options.credentials, "same-origin");
@@ -29,6 +35,12 @@ test("mutations use same-origin credentials and an in-memory CSRF token, includi
 test("clearing a session removes its CSRF token before a new login", async () => {
   configureSession({ administrator: {}, csrfToken: "previous-secret" });
   configureSession(null);
+  /**
+   * Проверяет данные нового входа и отсутствие токена CSRF от прошлого сеанса.
+   *
+   * @param _ — адрес запроса, который в этом сценарии не проверяется.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (_, options) => {
     assert.equal(options.headers["X-CSRF-Token"], undefined);
     assert.deepEqual(JSON.parse(options.body), {
@@ -48,6 +60,7 @@ test("expired-session responses trigger logout but bad login does not", async ()
   configureSession(null, () => {
     expired++;
   });
+  /** Имитирует отказ в доступе после завершения сеанса. */
   globalThis.fetch = async () =>
     Response.json(
       { error: "unauthorized", message: "Сессия завершена" },
@@ -70,6 +83,7 @@ test("network cancellation stays abortable instead of becoming a server error", 
   const controller = new AbortController();
   controller.abort();
   let called = false;
+  /** Отмечает отправку запроса для проверки отмены до обращения к сети. */
   globalThis.fetch = async () => {
     called = true;
     return Response.json({});
@@ -111,6 +125,7 @@ test("the literal word all remains a valid search term and error code", () => {
 
 test("the API client cannot send session credentials to an external URL", async () => {
   let called = false;
+  /** Фиксирует попытку сетевого вызова при передаче внешнего адреса клиенту API. */
   globalThis.fetch = async () => {
     called = true;
     return Response.json({});
@@ -121,6 +136,7 @@ test("the API client cannot send session credentials to an external URL", async 
 });
 
 test("server conflict keeps its Russian explanation available for last-admin protection", async () => {
+  /** Имитирует отказ в удалении последнего активного администратора. */
   globalThis.fetch = async () =>
     Response.json(
       {
@@ -142,6 +158,7 @@ test("a late 401 from a previous administrator cannot sign out the new session",
   let resolveResponse;
   let expired = 0;
   configureSession({ administrator: { id: "first" }, csrfToken: "first" });
+  /** Задерживает ответ со статусом 401 до смены администратора. */
   globalThis.fetch = () =>
     new Promise((resolve) => {
       resolveResponse = resolve;
@@ -163,6 +180,7 @@ test("a late 401 from a previous administrator cannot sign out the new session",
 test("successful responses from an old session are discarded after logout", async () => {
   let resolveResponse;
   configureSession({ administrator: { id: "first" }, csrfToken: "first" });
+  /** Удерживает успешный ответ старого сеанса до выхода из аккаунта. */
   globalThis.fetch = () =>
     new Promise((resolve) => {
       resolveResponse = resolve;
@@ -176,9 +194,11 @@ test("successful responses from an old session are discarded after logout", asyn
 });
 
 test("aborting response-body parsing is not converted into successful null data", async () => {
+  /** Возвращает успешный HTTP-ответ с прерванным чтением тела. */
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    /** Имитирует отмену при разборе JSON. */
     json: async () => {
       throw new DOMException("Aborted", "AbortError");
     },
@@ -187,6 +207,7 @@ test("aborting response-body parsing is not converted into successful null data"
 });
 
 test("successful non-JSON responses are surfaced as protocol errors", async () => {
+  /** Подменяет ожидаемый JSON страницей ошибки прокси с HTTP-статусом 200. */
   globalThis.fetch = async () =>
     new Response("<html>Proxy error</html>", { status: 200 });
   await assert.rejects(
@@ -197,6 +218,7 @@ test("successful non-JSON responses are surfaced as protocol errors", async () =
 
 test("internal paths cannot escape the administrative namespace", async () => {
   let called = false;
+  /** Фиксирует попытку отправки запроса за пределы административного API. */
   globalThis.fetch = async () => {
     called = true;
     return Response.json({});
@@ -214,6 +236,12 @@ test("internal paths cannot escape the administrative namespace", async () => {
 test("a session switch aborts in-flight mutations as well as reads", async () => {
   configureSession({ administrator: { id: "first" }, csrfToken: "first" });
   let signal;
+  /**
+   * Оставляет запрос незавершённым до отмены при смене сеанса.
+   *
+   * @param _ — адрес запроса, который в этом сценарии не проверяется.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (_, options) => {
     signal = options.signal;
     return new Promise((_, reject) =>
@@ -234,6 +262,12 @@ test("a session switch aborts in-flight mutations as well as reads", async () =>
 test("unmounting a caller cancels an already pending request", async () => {
   const caller = new AbortController();
   let forwarded;
+  /**
+   * Ожидает отмены запроса через сигнал вызывающего компонента.
+   *
+   * @param _ — адрес запроса, который в этом сценарии не проверяется.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (_, options) => {
     forwarded = options.signal;
     return new Promise((_, reject) =>
@@ -251,6 +285,12 @@ test("unmounting a caller cancels an already pending request", async () => {
 test("an unresponsive request is bounded by a 30 second timeout", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   let signal;
+  /**
+   * Имитирует зависший запрос для проверки тайм-аута.
+   *
+   * @param _ — адрес запроса, который в этом сценарии не проверяется.
+   * @param options — параметры запроса fetch.
+   */
   globalThis.fetch = async (_, options) => {
     signal = options.signal;
     return new Promise((_, reject) =>

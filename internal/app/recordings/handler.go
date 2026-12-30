@@ -11,6 +11,7 @@ package recordingsapp
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -46,6 +47,13 @@ type Service interface {
 	//   - result1: результирующая карточка записи.
 	//   - result2: nil в случае успешного выполнения; в противном случае — ошибка валидации, доступа, передачи или сохранения данных.
 
+	// Start запускает запись конференции от имени участника.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: идентификатор конференции.
+	//   - arg4: параметры запуска записи конференции.
 	Start(context.Context, string, string, records.ConferenceStartRequest) (records.RecordCard, error)
 	// Stop останавливает активную запись конференции и освобождает принадлежащие ей ресурсы.
 	//
@@ -84,6 +92,13 @@ type Service interface {
 	//   - result1: собранные значения карточек записей.
 	//   - result2: nil в случае успешного выполнения; в противном случае — ошибка валидации, доступа, передачи или сохранения.  //
 	List(context.Context, string, string, int, int) ([]records.RecordCard, error)
+	// ListPlayable возвращает страницу записей, разрешённых для воспроизведения.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: идентификатор конференции.
+	//   - arg4: условия отбора, порядок и границы страницы записей.
 	ListPlayable(context.Context, string, string, records.PlayablePageQuery) ([]records.RecordCard, int64, error)
 }
 
@@ -235,6 +250,13 @@ func (h *Handler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "items": items})
 }
 
+// listPlayable разбирает сортировку и возвращает страницу доступных записей конференции.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - id: идентификатор конференции.
+//   - limit: максимальное число элементов страницы.
+//   - offset: число пропускаемых записей.
 func (h *Handler) listPlayable(c *gin.Context, id string, limit, offset int) {
 	query := records.PlayablePageQuery{Limit: limit, Offset: offset}
 	switch c.DefaultQuery("sort", "newest") {
@@ -259,4 +281,48 @@ func (h *Handler) listPlayable(c *gin.Context, id string, limit, offset int) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success", "items": items, "total": total, "limit": limit, "offset": offset})
+}
+
+// Library выдаёт библиотеку доступных записей независимо от ленты встреч.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+func (h *Handler) Library(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	parameters := c.Request.URL.Query()
+	query := records.LibraryQuery{Cursor: parameters.Get("cursor"), Limit: 30}
+	if values, exists := parameters["cursor"]; exists && len(values) != 1 {
+		httpresponse.Fail(c, apperrors.ErrInvalidInput)
+		return
+	}
+	if values, exists := parameters["limit"]; exists {
+		if len(values) != 1 {
+			httpresponse.Fail(c, apperrors.ErrInvalidInput)
+			return
+		}
+		limit, err := strconv.Atoi(values[0])
+		if err != nil {
+			httpresponse.Fail(c, apperrors.ErrInvalidInput)
+			return
+		}
+		query.Limit = limit
+	}
+	if err := query.Validate(); err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	service, ok := h.service.(interface {
+		Library(context.Context, string, records.LibraryQuery) (records.LibraryPage, error)
+	})
+	if !ok {
+		httpresponse.Fail(c, apperrors.ErrUnavailable)
+		return
+	}
+	page, err := service.Library(c.Request.Context(), httpmiddleware.UserID(c), query)
+	if err != nil {
+		httpresponse.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "success", "items": page.Items, "nextCursor": page.NextCursor})
 }

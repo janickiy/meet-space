@@ -21,9 +21,11 @@ export function normalizeAudioLevel(rms: number): number {
   return Math.min(1, Math.log(rms / 0.01) / Math.log(25));
 }
 
+export type AudioActivityMode = "level" | "speaking";
+const speechPauseMs = 600;
+
 /** AudioLevelEnvelope отбрасывает одиночные щелчки и сглаживает реальную громкость.
- * Короткое затухание убирает дрожание, но не удерживает полностью жёлтый индикатор
- * между словами: интенсивность непрерывно меняется вместе со звуком.
+ * В режиме speaking сигнал остаётся постоянным между словами и при смене громкости.
  * @params level — текущая громкость; startedAt — начало подтверждаемого звука;
  * sampledAt — время последнего замера; quietAt/releaseFrom — начало и уровень затухания.
  */
@@ -33,9 +35,19 @@ export class AudioLevelEnvelope {
   private sampledAt: number | null = null;
   private quietAt: number | null = null;
   private releaseFrom = 0;
+  private readonly mode: AudioActivityMode;
+
+  /**
+   * Задаёт режим обработки сигнала микрофона.
+   *
+   * @param mode — Режим индикации для звонка или конференции.
+   */
+  constructor(mode: AudioActivityMode = "level") {
+    this.mode = mode;
+  }
 
   /** update подтверждает звук за 50 мс, быстро реагирует на рост громкости
-   * и за 100 мс плавно гасит сигнал после первого тихого замера.
+   * и плавно гасит уровень за 100 мс либо удерживает признак речи на короткой паузе.
    * Отключённая дорожка и некорректные данные гасят индикацию сразу.
    * @args rms — измеренная амплитуда; now — монотонное время в миллисекундах;
    * available — доступна ли включённая и не заглушённая дорожка.
@@ -61,8 +73,8 @@ export class AudioLevelEnvelope {
       if (this.level === 0) {
         this.startedAt ??= now;
         if (now - this.startedAt < 50) return 0;
-        this.level = target;
-      } else {
+        this.level = this.mode === "speaking" ? 1 : target;
+      } else if (this.mode === "level") {
         const smoothing =
           1 - Math.exp(-elapsed / (target > this.level ? 30 : 70));
         this.level += (target - this.level) * smoothing;
@@ -73,8 +85,12 @@ export class AudioLevelEnvelope {
         this.quietAt = now;
         this.releaseFrom = this.level;
       }
-      this.level =
-        this.releaseFrom * Math.max(0, 1 - (now - this.quietAt) / 100);
+      const quietMs = now - this.quietAt;
+      if (this.mode === "speaking") {
+        if (quietMs >= speechPauseMs) this.level = 0;
+      } else {
+        this.level = this.releaseFrom * Math.max(0, 1 - quietMs / 100);
+      }
     }
     this.level = Math.round(this.level * 100) / 100;
     return this.level;
@@ -119,12 +135,19 @@ export class AudioActivityMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private levels = new Map<string, number>();
   private readonly onChange: (levels: ReadonlyMap<string, number>) => void;
+  private readonly mode: AudioActivityMode;
 
-  /** constructor сохраняет получателя изменений; браузерные ресурсы создаются лениво.
+  /**
+   * constructor сохраняет получателя изменений; браузерные ресурсы создаются лениво.
    * @args onChange — вызывается только при изменении положительных уровней громкости.
+   *   - mode — режим индикации для звонка или конференции.
    */
-  constructor(onChange: (levels: ReadonlyMap<string, number>) => void) {
+  constructor(
+    onChange: (levels: ReadonlyMap<string, number>) => void,
+    mode: AudioActivityMode = "level",
+  ) {
     this.onChange = onChange;
+    this.mode = mode;
   }
 
   /** resume возобновляет анализ после разрешённого пользовательского действия.
@@ -210,7 +233,8 @@ export class AudioActivityMonitor {
           source,
           analyser,
           samples: new Float32Array(analyser.fftSize),
-          envelope: new AudioLevelEnvelope(),
+          envelope: new AudioLevelEnvelope(this.mode),
+          /** Обнуляет показания недоступного источника звука. */
           unavailable: () => {
             item.envelope.reset();
             if (item.track.readyState === "ended") {

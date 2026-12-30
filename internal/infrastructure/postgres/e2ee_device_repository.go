@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -13,6 +21,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// EncryptionDevices возвращает устройства аккаунта и данные для подтверждения текущего входа.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - sessionID: идентификатор авторизованного сеанса входа.
 func (r *PersonalRepository) EncryptionDevices(ctx context.Context, userID, sessionID string) (personal.OwnDeviceDirectory, error) {
 	out := personal.OwnDeviceDirectory{RootKey: []byte{}, Devices: []personal.OwnDevice{}}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -42,8 +56,15 @@ func (r *PersonalRepository) EncryptionDevices(ctx context.Context, userID, sess
 	return out, err
 }
 
-// The first device proving possession of its signing key consumes this
-// session's original login details. Concurrent tabs and retries are harmless.
+// AssociateEncryptionLogin сохраняет сведения о входе за первым устройством, доказавшим владение
+// ключом. Повторы и параллельные вкладки не меняют результат.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - sessionID: идентификатор авторизованного сеанса входа.
+//   - deviceID: идентификатор устройства участника.
+//   - signature: подпись устройства для подтверждения входа.
 func (r *PersonalRepository) AssociateEncryptionLogin(ctx context.Context, userID, sessionID, deviceID string, signature []byte) error {
 	if sessionID == "" {
 		return apperrors.ErrForbidden
@@ -81,6 +102,12 @@ func (r *PersonalRepository) AssociateEncryptionLogin(ctx context.Context, userI
 	})
 }
 
+// RegisterEncryptionDevice регистрирует устройство с сертификатом аккаунта и пакетами ключей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - req: данные устройства, его сертификат и пакеты ключей.
 func (r *PersonalRepository) RegisterEncryptionDevice(ctx context.Context, userID string, req personal.DeviceRegistration) error {
 	if err := req.Verify(userID); err != nil {
 		return err
@@ -128,6 +155,11 @@ func (r *PersonalRepository) RegisterEncryptionDevice(ctx context.Context, userI
 	})
 }
 
+// lockIdentity блокирует запись ключей аккаунта на время изменения устройств.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - userID: идентификатор владельца устройств шифрования.
 func lockIdentity(tx *gorm.DB, userID string) ([]byte, error) {
 	var key []byte
 	err := tx.Raw("SELECT root_key FROM e2ee_identities WHERE user_id=? FOR UPDATE", userID).Row().Scan(&key)
@@ -137,6 +169,13 @@ func lockIdentity(tx *gorm.DB, userID string) ([]byte, error) {
 	return key, err
 }
 
+// AddEncryptionPackages пополняет запас одноразовых пакетов ключей MLS устройства.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - batch: подписанный набор одноразовых ключей MLS.
 func (r *PersonalRepository) AddEncryptionPackages(ctx context.Context, userID, deviceID string, batch personal.PackageBatch) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var key []byte
@@ -164,6 +203,12 @@ func (r *PersonalRepository) AddEncryptionPackages(ctx context.Context, userID, 
 	})
 }
 
+// insertPackages сохраняет новые одноразовые пакеты ключей устройства.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - deviceID: идентификатор устройства участника.
+//   - packages: одноразовые пакеты ключей MLS.
 func insertPackages(tx *gorm.DB, deviceID string, packages []personal.KeyPackage) error {
 	rows := make([]map[string]any, 0, len(packages))
 	for _, pkg := range packages {
@@ -180,6 +225,13 @@ func insertPackages(tx *gorm.DB, deviceID string, packages []personal.KeyPackage
 	return nil
 }
 
+// RevokeEncryptionDevice отзывает устройство по подписанному запросу владельца аккаунта.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор владельца устройств шифрования.
+//   - deviceID: идентификатор устройства участника.
+//   - signature: подпись владельца аккаунта под отзывом устройства.
 func (r *PersonalRepository) RevokeEncryptionDevice(ctx context.Context, userID, deviceID string, signature []byte) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		rootKey, err := lockIdentity(tx, userID)
@@ -211,9 +263,12 @@ func (r *PersonalRepository) RevokeEncryptionDevice(ctx context.Context, userID,
 	})
 }
 
-// The account and group memberships are already locked. Keep only the revoked
-// public identities needed for shared history. Never retain device names or
-// unused KeyPackages after account deletion.
+// eraseEncryptionDevices удаляет метки и неиспользованные пакеты ключей, оставляя отозванные
+// открытые ключи для общей истории. Аккаунт и членство в группах должны быть заблокированы заранее.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - userID: идентификатор владельца устройств шифрования.
 func eraseEncryptionDevices(tx *gorm.DB, userID string) error {
 	var shared bool
 	err := tx.Raw(`SELECT EXISTS(SELECT 1 FROM conversation_members WHERE user_id=?)

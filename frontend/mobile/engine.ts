@@ -45,19 +45,36 @@ import {
 } from "../src/e2ee/attachments";
 import type { ChatMessage, ChatAttachment } from "../src/types";
 
+/** Создаёт ошибку проверки параметров подключения без раскрытия их значений. */
 const invalid = () => new Error("Проверьте сервер, аккаунт и код подключения.");
+/** Сообщает о необходимости подтвердить права на устройстве резервным ключом. */
 const needAuthority = () =>
   new Error("Подтвердите доступ резервным ключом на этом устройстве.");
+/**
+ * Проверяет строковый тип значения, полученного через нативный интерфейс.
+ *
+ * @param value — проверяемое значение команды.
+ */
 function text(value: unknown) {
   if (typeof value !== "string") throw invalid();
   return value;
 }
+/**
+ * Принимает идентификатор только в формате UUID.
+ *
+ * @param value — значение из команды приложения.
+ */
 function identifier(value: unknown) {
   const id = text(value);
   if (!uuid.test(id)) throw invalid();
   return id;
 }
 let server: string | undefined;
+/**
+ * Проверяет HTTPS-адрес и закрепляет сервер до окончания работы модуля.
+ *
+ * @param raw — ожидаемый origin без пути и параметров.
+ */
 function pinServer(raw: string) {
   const url = new URL(raw);
   if (url.origin !== raw || url.protocol !== "https:" || !url.hostname)
@@ -73,6 +90,7 @@ let approved: ApprovedLogin | undefined;
 let requested: LoginRequest | undefined;
 let invitation: string | undefined;
 let pairingOwner: string | undefined;
+/** Очищает временные данные приглашения и подтверждения подключения. */
 function reset() {
   joining = undefined;
   approved = undefined;
@@ -80,6 +98,13 @@ function reset() {
   invitation = undefined;
   pairingOwner = undefined;
 }
+/**
+ * Проверяет регистрацию устройства, принимает доступную историю и возвращает состояние
+ * подключения.
+ *
+ * @param userId — идентификатор пользователя.
+ * @param signal — сигнал отмены операции.
+ */
 async function status(userId: string, signal: AbortSignal) {
   const { connected, list } = await ensureDevice(userId, signal);
   if (!connected) return { connected: false, canApprove: false, imported: 0 };
@@ -92,6 +117,11 @@ async function status(userId: string, signal: AbortSignal) {
     imported,
   };
 }
+/**
+ * Проверяет контекст вызова и выполняет запрошенную операцию мобильного клиента.
+ *
+ * @param call — команда с полями op, origin, userId, signal и аргументами args.
+ */
 async function run({ op, origin, userId, signal, args: a = {} }: Active) {
   if (op === "cancel") {
     reset();
@@ -217,6 +247,11 @@ async function run({ op, origin, userId, signal, args: a = {} }: Active) {
     }
   }
   const conversation = identifier(a.conversation);
+  /**
+   * Формирует путь к черновику вложения текущего чата.
+   *
+   * @param id — идентификатор загрузки.
+   */
   const draftPath = (id: unknown) =>
     "upload/" + conversation + "/" + identifier(id);
   switch (op) {
@@ -334,6 +369,12 @@ async function run({ op, origin, userId, signal, args: a = {} }: Active) {
 // vault transaction. A late HTTP reply cannot resume another account's call.
 const controllers = new Map<string, AbortController>();
 let queue = Promise.resolve();
+/**
+ * Устанавливает контекст команды и передаёт результат или ошибку в приложение.
+ *
+ * @param call — команда от нативного клиента.
+ * @param ctrl — контроллер отмены операции.
+ */
 async function execute(call: Command, ctrl: AbortController) {
   const { id } = call;
   const active = { ...call, signal: ctrl.signal };
@@ -362,6 +403,12 @@ async function execute(call: Command, ctrl: AbortController) {
     enter();
   }
 }
+/**
+ * Разбирает сообщение нативного клиента и направляет команду, отмену или ответ
+ * получателю.
+ *
+ * @param encoded — сообщение JSON в кодировке Base64.
+ */
 function receive(encoded: string) {
   const call = JSON.parse(string(bytes(encoded)));
   if (!call || typeof call.id !== "string" || !call.id || call.id.length > 128)

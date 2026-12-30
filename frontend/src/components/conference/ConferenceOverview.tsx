@@ -8,7 +8,7 @@ import { Brand, Button, ErrorNotice, Modal } from "../ui";
 import { ConferenceDetails } from "./ConferenceDetails";
 import { ConferenceHistorySummary } from "./ConferenceHistorySummary";
 import type { ConferenceViewProps } from "./types";
-import { PAST_CONFERENCES_PATH } from "../../conferenceNavigation";
+import { PAST_CONFERENCES_PATH } from "../../navigation";
 import "./conference-overview.css";
 
 /**

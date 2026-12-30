@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -16,6 +24,11 @@ import (
 	authusecase "github.com/janickiy/meet-space/internal/usecase/auth"
 )
 
+// TestAuditAdminResourceMetadataAndSafeDelete проверяет метаданные ресурсов и условия
+// безопасного удаления администратором.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminResourceMetadataAndSafeDelete(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -26,6 +39,12 @@ func TestAuditAdminResourceMetadataAndSafeDelete(t *testing.T) {
 	}
 	audit := admin.AuditInput{AdministratorID: actor.ID, Username: actor.Username, IP: "127.0.0.1"}
 	owner, meeting, ready, busy := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - q: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if err := db.Exec(q, args...).Error; err != nil {
@@ -122,6 +141,11 @@ func TestAuditAdminResourceMetadataAndSafeDelete(t *testing.T) {
 	}
 }
 
+// TestAuditUserBlockPublicAuthAndGuestCompatibility проверяет влияние блокировки пользователя на
+// публичную авторизацию и гостевой доступ.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditUserBlockPublicAuthAndGuestCompatibility(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -145,6 +169,8 @@ func TestAuditUserBlockPublicAuthAndGuestCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	auth.WithSessions(NewAuthSessionRepository(db))
+
+	// login выполняет вход под тестовой учётной записью и возвращает ответ и ошибку сервиса.
 	login := func() (users.LoginResponse, error) {
 		return auth.Login(ctx, users.LoginRequest{Email: email, Password: "synthetic-password"})
 	}

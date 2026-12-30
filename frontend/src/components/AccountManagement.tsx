@@ -11,11 +11,17 @@ import { Button, ErrorNotice, Loading } from "./ui";
 import { AuthPolicyStatus, useAuthPolicy } from "./AuthPolicy";
 import "./account-management.css";
 
+/** Управляет учётными записями текущего браузера. */
 export function AccountManagement() {
   const auth = useAuth();
   const navigate = useNavigate();
   const accounts = useQuery({
     queryKey: ["browser-accounts", auth.user?.id],
+    /**
+     * Загружает список доступных аккаунтов.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.accounts(signal),
     staleTime: 0,
   });
@@ -45,6 +51,11 @@ export function AccountManagement() {
       setPassword("");
     }
   }, [mode, policy.ready, policy.registrationAllowed]);
+  /**
+   * Выбирает разрешённый режим формы входа.
+   *
+   * @param next — Выбранный режим формы аккаунта.
+   */
   function choose(next: typeof mode) {
     if (next === "register" && !policy.registrationAllowed) return;
     setMode(next);
@@ -53,6 +64,11 @@ export function AccountManagement() {
     setValidation("");
     setConfirmed(false);
   }
+  /**
+   * Переключает активную учётную запись.
+   *
+   * @param id — Идентификатор пользователя.
+   */
   async function changeAccount(id: string) {
     setBusy(true);
     setError(undefined);
@@ -65,6 +81,11 @@ export function AccountManagement() {
       setBusy(false);
     }
   }
+  /**
+   * Отправляет форму выбранного действия с аккаунтом.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(undefined);

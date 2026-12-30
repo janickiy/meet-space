@@ -9,6 +9,7 @@ import type { RealtimeEvent, RealtimeState } from "./types";
  *
  */
 export type ClientRealtimeType =
+  | "hand.set"
   | "webrtc.offer"
   | "webrtc.answer"
   | "webrtc.ice"
@@ -25,8 +26,8 @@ export type ClientRealtimeType =
  *
  * @args
  *   - conferenceId (string) — идентификатор конференции и области данных.
- *   - ticket (string) — входное значение ticket текущего шага обработки.
- *   - origin — входное значение origin текущего шага обработки (по умолчанию window.location.origin).
+ *   - ticket (string) — одноразовый билет для подключения к комнате.
+ *   - origin — базовый адрес сервера, по умолчанию адрес текущего сайта.
  *
  * @returns полный адрес ws/wss с краткоживущим билетом подключения.
  */
@@ -47,7 +48,7 @@ export function websocketURL(
  * parseRealtime проверяет формат, версию и размер входящего realtime-конверта до обработки.
  *
  * @args
- *   - raw (string) — входное значение raw текущего шага обработки.
+ *   - raw (string) — текст сообщения WebSocket до разбора JSON.
  *   - conferenceId (string) — идентификатор конференции и области данных.
  *
  * @returns RealtimeEvent | null — проверенный конверт события либо null, если формат, версия или размер недопустимы.
@@ -79,6 +80,7 @@ export function parseRealtime(
  * @args
  *   - conferenceId (string) — идентификатор конференции и области данных.
  *   - enabled (boolean) — разрешает выполнение запроса или подключение при выполненных условиях доступа.
+ *   - clientId — идентификатор экземпляра приложения.
  *
  * @returns состояние, данные или действия React-хука; ресурсы освобождаются при изменении зависимостей.
  */
@@ -95,12 +97,9 @@ export function useRealtime(
   const socket = useRef<WebSocket | null>(null);
   const listener = useRef<
     /**
-     * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+     * Передаёт полученное событие комнаты подключённому обработчику.
      *
-     * @args
-     *   - event (RealtimeEvent) — проверенный конверт события комнаты.
-     *
-     * @returns void — значение не возвращается; функция выполняет описанные действия.
+     * @param event — Проверенное событие комнаты.
      */ (event: RealtimeEvent) => void
   >(
     /**
@@ -113,31 +112,22 @@ export function useRealtime(
   const subscribers = useRef(
     new Set<
       /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Обрабатывает событие комнаты у одного подписчика.
        *
-       * @args
-       *   - event (RealtimeEvent) — проверенный конверт события комнаты.
-       *
-       * @returns void — значение не возвращается; функция выполняет описанные действия.
+       * @param event — Входящее событие комнаты.
        */ (event: RealtimeEvent) => void
     >(),
   );
   const subscribe = useCallback(
     /**
-     * Обработчик useCallback выполняет действие с текущими зависимостями React-компонента.
+     * Добавляет подписчика событий комнаты и возвращает функцию отписки.
      *
-     * @args
-     *   - callback ((event: RealtimeEvent) => void) — обработчик события или изменения наблюдаемого состояния.
-     *
-     * @returns вычисленные данные текущего шага, которые использует вызывающая операция.
+     * @param callback — Получатель событий комнаты.
      */ (
       callback: /**
-       * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
+       * Получает события комнаты до отмены подписки.
        *
-       * @args
-       *   - event (RealtimeEvent) — проверенный конверт события комнаты.
-       *
-       * @returns void — значение не возвращается; функция выполняет описанные действия.
+       * @param event — Проверенное событие комнаты.
        */ (event: RealtimeEvent) => void,
     ) => {
       subscribers.current.add(callback);
@@ -176,9 +166,7 @@ export function useRealtime(
        * refreshChat объединяет обновления чата в ограниченное временное окно.
        *
        * @args
-       *   - messages (boolean) — входное значение messages текущего шага обработки.
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+       *   - messages (boolean) — нужно ли обновить сами сообщения вместе со статусом прочтения.
        */
       const refreshChat = (messages: boolean) => {
         chatDirty ||= messages;
@@ -209,9 +197,6 @@ export function useRealtime(
       const abort = new AbortController();
       /**
        * invalidate обновляет связанные кеши после сохранённого изменения или события.
-       *
-       *
-       * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
        */
       const invalidate = () => {
         void queryClient.invalidateQueries({
@@ -224,9 +209,6 @@ export function useRealtime(
       };
       /**
        * connect открывает соединение, обрабатывает события и назначает повтор после временного отказа.
-       *
-       *
-       * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
        */
       const connect = async () => {
         if (disposed) return;
@@ -243,170 +225,154 @@ export function useRealtime(
             "go-recorder.v1",
           );
           socket.current = ws;
-          ws.onopen =
-            /**
-             * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-             *
-             *
-             * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-             */ () => {
-              if (!disposed) {
-                setStatus("Подключено");
-                setError(null);
-                void queryClient.invalidateQueries({
-                  queryKey: ["chat", conferenceId],
-                });
-                void queryClient.invalidateQueries({
-                  queryKey: ["chat-read", conferenceId],
-                });
-                // После переподключения сверяем запись: события во время обрыва не повторяются.
-                void queryClient.invalidateQueries({
-                  queryKey: ["recordings", conferenceId],
-                });
-              }
-            };
-          ws.onmessage =
-            /**
-             * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-             *
-             * @args
-             *   - message — понятный текст ошибки или сообщение операции.
-             *
-             * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-             */ (message) => {
-              if (disposed || typeof message.data !== "string") return;
-              const e = parseRealtime(message.data, conferenceId);
-              if (!e) return;
+          /** Обновляет состояние комнаты после открытия WebSocket. */
+          ws.onopen = () => {
+            if (!disposed) {
+              setStatus("Подключено");
+              setError(null);
+              void queryClient.invalidateQueries({
+                queryKey: ["chat", conferenceId],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["chat-read", conferenceId],
+              });
+              // После переподключения сверяем запись: события во время обрыва не повторяются.
+              void queryClient.invalidateQueries({
+                queryKey: ["recordings", conferenceId],
+              });
+            }
+          };
+          /**
+           * Разбирает и направляет подписчикам сообщение комнаты.
+           *
+           * @param message — Событие WebSocket с текстом сообщения.
+           */
+          ws.onmessage = (message) => {
+            if (disposed || typeof message.data !== "string") return;
+            const e = parseRealtime(message.data, conferenceId);
+            if (!e) return;
+            if (
+              e.type.startsWith("participant.") &&
+              !["participant.connected", "participant.disconnected"].includes(
+                e.type,
+              )
+            )
+              invalidate();
+            if (e.type.startsWith("recording."))
+              void queryClient.invalidateQueries({
+                queryKey: ["recordings", conferenceId],
+              });
+            if (e.type.startsWith("chat.")) {
+              refreshChat(e.type !== "chat.read.updated");
+            }
+            if (e.type === "participant.media.updated") {
+              setState((current) =>
+                applyParticipantMediaUpdate(current, e.data),
+              );
+            }
+            if (
+              [
+                "conference.state",
+                "participant.connected",
+                "participant.disconnected",
+              ].includes(e.type)
+            ) {
+              const next = e.data as RealtimeState;
               if (
-                e.type.startsWith("participant.") &&
-                !["participant.connected", "participant.disconnected"].includes(
-                  e.type,
+                typeof next?.connectionId === "string" &&
+                Array.isArray(next.participants)
+              ) {
+                setState(next);
+                retry = 0;
+                const key =
+                  next.status +
+                  next.participants
+                    .map(
+                      /**
+                       * Обработчик map преобразует текущий элемент в данные или представление результирующего списка.
+                       *
+                       * @args
+                       *   - p — сведения об участнике конференции.
+                       *
+                       * @returns преобразованное значение текущего элемента для результирующего набора.
+                       */
+                      (p) =>
+                        `${p.id}:${p.status}:${p.role}:${p.mediaPolicyVersion}`,
+                    )
+                    .join(",");
+                if (key !== rosterKey) {
+                  rosterKey = key;
+                  invalidate();
+                }
+              }
+            }
+            listener.current(e);
+            for (const subscriber of subscribers.current) {
+              try {
+                subscriber(e);
+              } catch {
+                /* Второстепенные обработчики интерфейса не должны нарушать доставку сигнализации. */
+              }
+            }
+          };
+          /** Отображает ошибку подключения к комнате. */
+          ws.onerror = () => {
+            if (!disposed)
+              setError(
+                new Error("Не удалось подключиться к realtime-сервису."),
+              );
+          };
+          /**
+           * Очищает закрытый сокет и проверяет необходимость повторного подключения.
+           *
+           * @param event — Данные о закрытии WebSocket.
+           */
+          ws.onclose = (event) => {
+            if (socket.current === ws) socket.current = null;
+            if (disposed) return;
+            setState(null);
+            setStatus("Связь потеряна");
+            invalidate();
+            if (
+              event.code === 1008 &&
+              ![
+                "broker_unavailable",
+                "slow_client",
+                "state_unavailable",
+                "authentication_unavailable",
+              ].includes(event.reason)
+            ) {
+              if (
+                ["authentication_expired", "authentication_revoked"].includes(
+                  event.reason,
                 )
               )
-                invalidate();
-              if (e.type.startsWith("recording."))
-                void queryClient.invalidateQueries({
-                  queryKey: ["recordings", conferenceId],
-                });
-              if (e.type.startsWith("chat.")) {
-                refreshChat(e.type !== "chat.read.updated");
-              }
-              if (e.type === "participant.media.updated") {
-                setState((current) =>
-                  applyParticipantMediaUpdate(current, e.data),
+                void api.me().catch(
+                  /**
+                   * Обработчик catch выполняет переданный шаг вызова catch в состоянии связи и WebRTC-медиа.
+                   *
+                   *
+                   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
+                   */ () => {},
                 );
-              }
-              if (
-                [
-                  "conference.state",
-                  "participant.connected",
-                  "participant.disconnected",
-                ].includes(e.type)
-              ) {
-                const next = e.data as RealtimeState;
-                if (
-                  typeof next?.connectionId === "string" &&
-                  Array.isArray(next.participants)
-                ) {
-                  setState(next);
-                  retry = 0;
-                  const key =
-                    next.status +
-                    next.participants
-                      .map(
-                        /**
-                         * Обработчик map преобразует текущий элемент в данные или представление результирующего списка.
-                         *
-                         * @args
-                         *   - p — сведения об участнике конференции.
-                         *
-                         * @returns преобразованное значение текущего элемента для результирующего набора.
-                         */
-                        (p) =>
-                          `${p.id}:${p.status}:${p.role}:${p.mediaPolicyVersion}`,
-                      )
-                      .join(",");
-                  if (key !== rosterKey) {
-                    rosterKey = key;
-                    invalidate();
-                  }
-                }
-              }
-              listener.current(e);
-              for (const subscriber of subscribers.current) {
-                try {
-                  subscriber(e);
-                } catch {
-                  /* Второстепенные обработчики интерфейса не должны нарушать доставку сигнализации. */
-                }
-              }
-            };
-          ws.onerror =
-            /**
-             * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-             *
-             *
-             * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-             */ () => {
-              if (!disposed)
-                setError(
-                  new Error("Не удалось подключиться к realtime-сервису."),
-                );
-            };
-          ws.onclose =
-            /**
-             * Вложенный обработчик выполняет шаг «Вложенный обработчик» в состоянии связи и WebRTC-медиа.
-             *
-             * @args
-             *   - event — проверенный конверт события комнаты.
-             *
-             * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-             */ (event) => {
-              if (socket.current === ws) socket.current = null;
-              if (disposed) return;
-              setState(null);
-              setStatus("Связь потеряна");
-              invalidate();
-              if (
-                event.code === 1008 &&
-                ![
-                  "broker_unavailable",
-                  "slow_client",
-                  "state_unavailable",
-                  "authentication_unavailable",
-                ].includes(event.reason)
-              ) {
-                if (
-                  ["authentication_expired", "authentication_revoked"].includes(
-                    event.reason,
-                  )
-                )
-                  void api.me().catch(
-                    /**
-                     * Обработчик catch выполняет переданный шаг вызова catch в состоянии связи и WebRTC-медиа.
-                     *
-                     *
-                     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
-                     */ () => {},
-                  );
-                setError(
-                  new Error(
-                    "Подключение закрыто. Проверьте доступ к конференции.",
-                  ),
-                );
-                return;
-              }
-              timer = setTimeout(
-                /**
-                 * Обработчик setTimeout выполняет отложенную либо периодическую часть операции.
-                 *
-                 *
-                 * @returns следующее состояние, рассчитанное из предыдущего значения.
-                 */
-                () => void connect(),
-                Math.min(30000, 1000 * 2 ** Math.min(retry++, 5)),
+              setError(
+                new Error(
+                  "Подключение закрыто. Проверьте доступ к конференции.",
+                ),
               );
-            };
+              return;
+            }
+            timer = setTimeout(
+              /**
+               * Обработчик setTimeout выполняет отложенную либо периодическую часть операции.
+               *
+               *
+               * @returns следующее состояние, рассчитанное из предыдущего значения.
+               */
+              () => void connect(),
+              Math.min(30000, 1000 * 2 ** Math.min(retry++, 5)),
+            );
+          };
         } catch (cause) {
           if (disposed) return;
           setStatus("Не подключено");
@@ -464,7 +430,7 @@ export function useRealtime(
    *   - type (ClientRealtimeType) — машинный тип события.
    *   - data (unknown) — нагрузка события, проверяемая перед чтением.
    *
-   * @returns вычисленное значение: e.id.
+   * @returns Идентификатор отправленного события.
    */
   const send = (type: ClientRealtimeType, data: unknown) => {
     const ws = socket.current;
@@ -490,9 +456,6 @@ export function useRealtime(
     subscribe,
     /**
      * reconnect закрывает старое соединение и получает новый билет и снимок комнаты.
-     *
-     *
-     * @returns вычисленное значение: setGeneration( (n) => n + 1, ).
      */
     reconnect: () =>
       setGeneration(
@@ -500,7 +463,7 @@ export function useRealtime(
          * Обработчик setGeneration вычисляет следующее React-состояние из предыдущего значения.
          *
          * @args
-         *   - n — входное значение n текущего шага обработки.
+         *   - n — текущий номер подключения к комнате.
          *
          * @returns следующее состояние, рассчитанное из предыдущего значения.
          */ (n) => n + 1,

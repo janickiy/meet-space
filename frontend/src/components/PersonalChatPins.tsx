@@ -7,12 +7,23 @@ import { formatDate } from "../utils";
 import type { ChatMessage } from "../types";
 import { ErrorNotice, Modal } from "./ui";
 
+/**
+ * Загружает закреплённые сообщения и управляет закреплением.
+ *
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param enabled — Включено ли действие.
+ */
 export function usePersonalChatPins(scopeId: string, enabled: boolean) {
   const { user } = useAuth();
   const client = useQueryClient();
   const queryKey = ["personal-chat-pins", scopeId, user?.id];
   const query = useQuery({
     queryKey,
+    /**
+     * Запрашивает закреплённые сообщения чата.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) => {
       const page = await api.personalChatPins(scopeId, signal);
       if (!user || !page.items.some((item) => item.ciphertext)) return page;
@@ -24,12 +35,24 @@ export function usePersonalChatPins(scopeId: string, enabled: boolean) {
     },
     enabled,
     refetchInterval: enabled ? 15000 : false,
+    /**
+     * Проверяет допустимость повторного запроса закреплений.
+     *
+     * @param failures — Число неудачных попыток запроса.
+     * @param error — Ошибка операции.
+     */
     retry: (failures, error) =>
       !(error instanceof ApiError && [403, 404].includes(error.status)) &&
       failures < 2,
   });
   const [announcement, setAnnouncement] = useState("");
   const mutation = useMutation({
+    /**
+     * Закрепляет или открепляет сообщение.
+     *
+     * @param messageId — Идентификатор сообщения.
+     * @param pinned — Требуемое состояние закрепления сообщения.
+     */
     mutationFn: ({
       messageId,
       pinned,
@@ -37,6 +60,12 @@ export function usePersonalChatPins(scopeId: string, enabled: boolean) {
       messageId: string;
       pinned: boolean;
     }) => api.setPersonalChatPin(scopeId, messageId, pinned),
+    /**
+     * Обновляет список закреплений после изменения.
+     *
+     * @param _ — Неиспользуемый результат операции.
+     * @param pinned — Требуемое состояние закрепления сообщения.
+     */
     onSuccess: (_, { pinned }) => {
       setAnnouncement(
         pinned
@@ -48,6 +77,7 @@ export function usePersonalChatPins(scopeId: string, enabled: boolean) {
         queryKey: ["personal-chat", scopeId, user?.id],
       });
     },
+    /** Показывает ошибку изменения закрепления. */
     onError: () => {
       void client.invalidateQueries({ queryKey });
     },
@@ -60,7 +90,16 @@ export function usePersonalChatPins(scopeId: string, enabled: boolean) {
   };
 }
 
-/** Для закрепления сообщений используется та же навигация по контексту, что и для поиска, включая более раннюю историю. */
+/**
+ * Для закрепления сообщений используется та же навигация по контексту, что и для поиска, включая более раннюю историю.
+ *
+ * @param items — Закреплённые сообщения чата.
+ * @param onSelect — Обработчик выбора элемента.
+ * @param onUnpin — Обработчик снятия закрепления.
+ * @param busy — Признак выполняющейся операции.
+ * @param error — Ошибка операции.
+ * @param loading — Выполняется ли загрузка.
+ */
 export function PersonalChatPins({
   items,
   onSelect,
@@ -79,8 +118,18 @@ export function PersonalChatPins({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const first = items[0];
+  /**
+   * Формирует краткий текст закреплённого сообщения.
+   *
+   * @param message — Сообщение чата.
+   */
   const preview = (message: ChatMessage) =>
     message.text || message.attachments[0]?.filename || "Вложение";
+  /**
+   * Переходит к выбранному закреплённому сообщению.
+   *
+   * @param id — Идентификатор закреплённого сообщения.
+   */
   const select = (id: string) => {
     setOpen(false);
     onSelect(id);

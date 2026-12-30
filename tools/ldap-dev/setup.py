@@ -22,6 +22,11 @@ USERS = [
 ]
 
 
+# private_write записывает файл с доступом на чтение и запись только для владельца.
+#
+# @args
+#   - path: путь к закрытому файлу.
+#   - text: содержимое файла.
 def private_write(path, text):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
@@ -29,10 +34,21 @@ def private_write(path, text):
     path.chmod(0o600)
 
 
+# run выполняет команду с проверкой кода завершения.
+#
+# @args
+#   - command: команда и её аргументы.
+#   - kwargs: дополнительные параметры subprocess.run.
 def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
 
 
+# request отправляет JSON-запрос локальному серверу LLDAP.
+#
+# @args
+#   - path: относительный путь API.
+#   - body: данные запроса.
+#   - token: необязательный токен доступа.
 def request(path, body, token=None):
     headers = {"Content-Type": "application/json"}
     if token:
@@ -42,6 +58,7 @@ def request(path, body, token=None):
         return json.load(response)
 
 
+# main подготавливает локальный LDAP-стенд, сертификаты, пользователей и группы.
 def main():
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
     PRIVATE.chmod(0o700)
@@ -105,6 +122,11 @@ subjectKeyIdentifier = hash
         "username": "admin", "password": credentials["admin"],
     })["token"]
 
+    # query выполняет GraphQL-запрос и проверяет ответ на наличие ошибок.
+    #
+    # @args
+    #   - document: текст запроса GraphQL.
+    #   - variables: необязательные значения переменных запроса.
     def query(document, variables=None):
         result = request("/api/graphql", {"query": document, "variables": variables or {}}, token)
         if result.get("errors"):

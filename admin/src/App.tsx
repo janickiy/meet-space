@@ -89,10 +89,12 @@ class ErrorJournalBoundary extends Component<
 > {
   state = { failed: false };
 
+  /** Переключает границу ошибок на запасной экран. */
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
+  /** Показывает панель администрирования или экран ошибки. */
   render() {
     if (!this.state.failed) return this.props.children;
     return (
@@ -118,6 +120,7 @@ const sections = [
   { path: "/errors", label: "Ошибки", Icon: AlertTriangle },
 ];
 
+/** Читает сохранённое оформление панели администратора. */
 function initialTheme(): "dark" | "light" {
   try {
     return localStorage.getItem("meetspace-admin-theme") === "light"
@@ -127,6 +130,7 @@ function initialTheme(): "dark" | "light" {
     return "dark";
   }
 }
+/** Выбирает экран входа или раздел панели по текущему сеансу. */
 export default function App() {
   const queryClient = useQueryClient();
   const [signedOut, setSignedOut] = useState(readSignedOut);
@@ -137,6 +141,7 @@ export default function App() {
   const [notification, setNotification] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  /** Сбрасывает состояние завершённого сеанса и его кэш. */
   const endSession = useCallback(() => {
     rememberSignedOut(true);
     setSignedOut(true);
@@ -147,6 +152,11 @@ export default function App() {
     setNotification("");
     setMenuOpen(false);
   }, [queryClient]);
+  /**
+   * Принимает подтверждённый сеанс администратора.
+   *
+   * @param value — Подтверждённый административный сеанс.
+   */
   const acceptSession = useCallback(
     (value: AdminSession) => {
       configureSession(value, endSession);
@@ -163,6 +173,11 @@ export default function App() {
   );
   const session = useQuery<AdminSession | null>({
     queryKey: ["admin-session"],
+    /**
+     * Проверяет сеанс по данным текущего администратора.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) =>
       acceptSession(await api<AdminSession>("/auth/me", { signal })),
     enabled: !signedOut,
@@ -185,6 +200,11 @@ export default function App() {
     const timer = setTimeout(() => setNotification(""), 5000);
     return () => clearTimeout(timer);
   }, [notification]);
+  /**
+   * Завершает сеанс администратора.
+   *
+   * @param signal — Сигнал отмены операции.
+   */
   const logout = async (signal?: AbortSignal) => {
     let unconfirmed = false;
     try {
@@ -401,6 +421,7 @@ export default function App() {
   );
 }
 
+/** Отображает фирменный знак MeetSpace. */
 function Brand() {
   return (
     <Link className="brand" to="/" aria-label="MeetSpace, главная">
@@ -410,6 +431,14 @@ function Brand() {
   );
 }
 
+/**
+ * Показывает форму входа администратора.
+ *
+ * @param onLogin — Обработчик успешного входа.
+ * @param notice — Уведомление над формой входа.
+ * @param theme — Режим оформления интерфейса.
+ * @param toggleTheme — Переключение светлой и тёмной темы.
+ */
 function Login({
   onLogin,
   notice,
@@ -434,6 +463,11 @@ function Login({
       pending.current?.abort();
     };
   }, []);
+  /**
+   * Проверяет форму и отправляет учётные данные администратора.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
@@ -564,6 +598,11 @@ function Login({
   );
 }
 
+/**
+ * Координирует сохранение данных в диалогах панели.
+ *
+ * @param close — Обработчик закрытия окна.
+ */
 function useSave(close: () => void) {
   const { notify } = useAdmin();
   const queryClient = useQueryClient();
@@ -578,6 +617,12 @@ function useSave(close: () => void) {
       pending.current?.abort();
     };
   }, []);
+  /**
+   * Выполняет сохранение с отображением результата.
+   *
+   * @param callback — Функция выполнения операции.
+   * @param message — Уведомление об успешном сохранении.
+   */
   async function run(
     callback: (signal: AbortSignal) => Promise<void>,
     message: string,
@@ -612,6 +657,12 @@ function useSave(close: () => void) {
   return { busy, error, setError, run };
 }
 
+/**
+ * Выбирает форму по типу открытого диалога.
+ *
+ * @param dialog — Состояние открытого диалога.
+ * @param close — Обработчик закрытия окна.
+ */
 function Dialog({
   dialog,
   close,
@@ -816,6 +867,12 @@ function Dialog({
   );
 }
 
+/**
+ * Создаёт или редактирует учётную запись администратора.
+ *
+ * @param administrator — Учётная запись администратора.
+ * @param close — Обработчик закрытия окна.
+ */
 function AdministratorForm({
   administrator,
   close,
@@ -829,6 +886,11 @@ function AdministratorForm({
   const [password, setPassword] = useState(""),
     [repeat, setRepeat] = useState("");
   const saving = useSave(close);
+  /**
+   * Проверяет и сохраняет данные администратора.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const error = validateAdministrator(
@@ -976,6 +1038,12 @@ function AdministratorForm({
   );
 }
 
+/**
+ * Показывает форму смены пароля администратора.
+ *
+ * @param administrator — Учётная запись администратора.
+ * @param close — Обработчик закрытия окна.
+ */
 function PasswordForm({
   administrator,
   close,
@@ -989,6 +1057,11 @@ function PasswordForm({
     [password, setPassword] = useState(""),
     [repeat, setRepeat] = useState("");
   const saving = useSave(close);
+  /**
+   * Проверяет подтверждение и сохраняет новый пароль.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const error = validatePassword(password);

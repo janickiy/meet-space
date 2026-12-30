@@ -180,7 +180,13 @@ export function rememberDirectConversationHistoryCutoff(
   return cutoff > known;
 }
 
-/** Очищает результаты поиска и наблюдателей без повторной загрузки отозванной или очищенной истории. */
+/**
+ * Очищает результаты поиска и наблюдателей без повторной загрузки отозванной или очищенной истории.
+ *
+ * @param client — Клиент кэша запросов текущей сессии.
+ * @param id — Идентификатор переписки.
+ * @param userId — Идентификатор пользователя.
+ */
 export function purgePersonalConversationSearch(
   client: QueryClient,
   id: string,

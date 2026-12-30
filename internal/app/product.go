@@ -54,6 +54,10 @@ type productServices struct {
 func newProductServices(cfg config.Config, db *gorm.DB) (productServices, error) {
 	c := cfg.StageSeven
 	local := cfg.IsLocal() || cfg.AppEnv == "test"
+	// adapter дополняет настройки провайдера общим тайм-аутом и правилами доступа по HTTP.
+	//
+	// @Parameters:
+	//   - p: режим работы, адрес и токен провайдера.
 	adapter := func(p config.ProviderConfig) providers.AdapterConfig {
 		return providers.AdapterConfig{Mode: p.Mode, Endpoint: p.Endpoint, Secret: p.Token, Timeout: c.ProviderTimeout, AllowHTTP: local}
 	}

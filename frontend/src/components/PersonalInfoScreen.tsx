@@ -5,7 +5,7 @@ import { ArrowLeft, MessageCircle } from "lucide-react";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import type { PersonalConversation } from "../types";
-import { personalInfoLink } from "../personalInfoNavigation";
+import { personalInfoLink } from "../navigation";
 import { Button, ErrorNotice, Loading } from "./ui";
 import { UserAvatar } from "./UserAvatar";
 import { DirectCallButton } from "./DirectCallButton";
@@ -19,12 +19,24 @@ const registrationDateFormat = new Intl.DateTimeFormat("ru-RU", {
   dateStyle: "long",
 });
 
-/** Информация занимает область переписки; список чатов и черновик остаются на месте. */
+/**
+ * Информация занимает область переписки; список чатов и черновик остаются на месте.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param profileId — Идентификатор открытого профиля.
+ * @param onBack — Возврат на предыдущий экран.
+ * @param onChat — Переход в личную переписку.
+ * @param onEncryption — Открытие настроек шифрования переписки.
+ * @param onProfile — Переход к профилю пользователя.
+ * @param onMessage — Открытие связанного сообщения.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 export function PersonalInfoScreen({
   conversation,
   profileId,
   onBack,
   onChat,
+  onEncryption,
   onProfile,
   onMessage,
   onAccessDenied,
@@ -33,6 +45,7 @@ export function PersonalInfoScreen({
   profileId?: string;
   onBack: () => void;
   onChat: () => void;
+  onEncryption: () => void;
   onProfile: (id: string) => void;
   onMessage: (id: string) => void;
   onAccessDenied: () => void;
@@ -42,6 +55,15 @@ export function PersonalInfoScreen({
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [conversation.id, profileId]);
+  const encryptionAction = !profileId && (
+    <button
+      className="personal-info-encryption"
+      type="button"
+      onClick={onEncryption}
+    >
+      Шифрование переписки
+    </button>
+  );
   return (
     <section
       className="personal-info-screen"
@@ -73,6 +95,7 @@ export function PersonalInfoScreen({
               returnFocus={() => heading.current}
               onMemberProfile={(member) => onProfile(member.id)}
             >
+              {encryptionAction}
               <ConversationMaterials
                 conversation={conversation}
                 onMessage={onMessage}
@@ -93,6 +116,7 @@ export function PersonalInfoScreen({
           )}
           {!group && (
             <>
+              {encryptionAction}
               {conversation.type === "group" && (
                 <h3 className="personal-info-materials-heading">
                   Материалы группы «{conversation.name}»
@@ -111,6 +135,14 @@ export function PersonalInfoScreen({
   );
 }
 
+/**
+ * Показывает профиль участника переписки.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ * @param personId — Идентификатор пользователя, чей профиль открыт.
+ * @param onChat — Переход в личную переписку.
+ * @param onAccessDenied — Обработчик потери доступа к переписке.
+ */
 function ConversationProfile({
   conversation,
   personId,
@@ -136,12 +168,18 @@ function ConversationProfile({
   }, []);
   const query = useQuery({
     queryKey: ["personal-profile", conversation.id, user?.id, personId],
+    /**
+     * Загружает профиль в контексте текущего чата.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api.conversationUserProfile(conversation.id, personId, signal),
     retry: false,
     refetchInterval: 15000,
   });
   const direct = useMutation({
+    /** Открывает личную переписку с пользователем. */
     mutationFn: () => {
       controller.current = new AbortController();
       return api.createPersonalConversation(
@@ -149,6 +187,11 @@ function ConversationProfile({
         controller.current.signal,
       );
     },
+    /**
+     * Переходит к найденной переписке.
+     *
+     * @param item — Полученный личный диалог.
+     */
     onSuccess: ({ item }) => {
       if (!alive.current) return;
       client.setQueryData(["personal-detail", item.id, user?.id], {

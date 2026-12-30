@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -10,9 +18,18 @@ import (
 )
 
 type passwordRecoveryService interface {
+	// PasswordRecovery ставит в очередь письмо для восстановления пароля.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес электронной почты пользователя.
 	PasswordRecovery(context.Context, string) error
 }
 
+// PasswordRecovery принимает адрес для восстановления пароля.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) PasswordRecovery(c *gin.Context) {
 	if !h.sameOrigin(c) {
 		return
@@ -38,9 +55,19 @@ func (h *Handler) PasswordRecovery(c *gin.Context) {
 }
 
 type passwordResetService interface {
+	// ResetPassword задаёт новый пароль по одноразовому токену.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: одноразовый токен сброса пароля.
+	//   - arg3: новый пароль аккаунта.
 	ResetPassword(context.Context, string, string) error
 }
 
+// ResetPassword принимает токен восстановления и новый пароль.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) ResetPassword(c *gin.Context) {
 	if !h.sameOrigin(c) {
 		return

@@ -1,4 +1,11 @@
-/** Deletes in order and stops on failure so the remaining selection can be retried. */
+/**
+ * Удаляет сообщения по порядку до первой ошибки, чтобы оставшиеся можно было удалить повторно.
+ *
+ * @param ids — Идентификаторы выбранных сообщений.
+ * @param remove — Функция удаления одного сообщения по идентификатору.
+ * @param signal — Сигнал отмены операции.
+ * @param onDeleted — Обработчик каждого успешного удаления.
+ */
 export async function deleteChatMessages<T>(
   ids: string[],
   remove: (id: string, signal: AbortSignal) => Promise<T>,

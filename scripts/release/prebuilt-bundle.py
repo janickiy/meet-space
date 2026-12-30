@@ -11,6 +11,7 @@ import re
 import tarfile
 
 
+# main создаёт комплект для указанной архитектуры, контрольную сумму и описание релиза.
 def main():
     """Create an architecture-specific bundle, checksum and public release descriptor."""
     parser = argparse.ArgumentParser(description=__doc__)

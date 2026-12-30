@@ -128,6 +128,12 @@ func (c *Composer) Capture(captureCtx, workCtx context.Context, reader io.Reader
 	index := 0
 	started := false
 
+	// closeChunk закрывает дорожки сегмента, сохраняет манифест и ставит сегмент в очередь на
+	// сборку.
+	//
+	// @Parameters:
+	//   - end: время окончания сегмента в наносекундах.
+	//   - final: признак последнего сегмента, при котором сбрасываются буферы всех дорожек.
 	closeChunk := func(end int64, final bool) error {
 		chunk := Chunk{Index: index, Mode: options.Mode, StartedAtNS: epoch, Duration: float64(end-epoch) / 1e9, Sources: []Source{}}
 		var closeErr error

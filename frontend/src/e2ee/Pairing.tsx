@@ -24,6 +24,14 @@ const offerURL = location.origin + "/app/settings#ms-pair=";
 type Request = Awaited<ReturnType<typeof makeOffer>>;
 type Approval = Awaited<ReturnType<typeof scanOffer>> | LoginRequest;
 
+/**
+ * Показывает запрос подключения браузера и ждёт подтверждения.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param label — Отображаемое название устройства.
+ * @param onConnected — Обработчик успешного подключения устройства.
+ */
 export function ShowPairing({
   userId,
   rootKey,
@@ -52,6 +60,11 @@ export function ShowPairing({
     const { signal } = controller;
     let timer: number;
     let expiry: number;
+    /**
+     * Останавливает ожидание ответа на запрос подключения.
+     *
+     * @param message — Текст уведомления после остановки.
+     */
     function stop(message: string) {
       if (signal.aborted) return;
       controller.abort();
@@ -59,6 +72,11 @@ export function ShowPairing({
       setError(message);
       setActive(false);
     }
+    /**
+     * Проверяет, подписало ли доверенное устройство запрос.
+     *
+     * @param request — Запрос привязки устройства.
+     */
     async function poll(request: Request) {
       try {
         const ready = await receiveOffer(request, signal);
@@ -163,6 +181,11 @@ export function ShowPairing({
 }
 
 // Decode locally. No image, camera frame or QR payload is uploaded.
+/**
+ * Распознаёт содержимое QR-кода на изображении.
+ *
+ * @param source — Изображение с QR-кодом.
+ */
 async function readQR(source: HTMLVideoElement | ImageBitmap) {
   const { default: jsQR } = await import("jsqr");
   const camera = source instanceof HTMLVideoElement;
@@ -182,6 +205,11 @@ async function readQR(source: HTMLVideoElement | ImageBitmap) {
   })?.data;
 }
 
+/**
+ * Читает QR-код из выбранного файла.
+ *
+ * @param file — Снимок QR-кода.
+ */
 export async function readFile(file: File) {
   if (
     file.size > 12 * 1024 * 1024 ||
@@ -196,6 +224,12 @@ export async function readFile(file: File) {
   }
 }
 
+/**
+ * Распознаёт QR-код в кадрах камеры до получения результата или отмены.
+ *
+ * @param player — Видеоэлемент для чтения кадров камеры.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function readCamera(
   player: HTMLVideoElement | null,
   signal: AbortSignal,
@@ -205,6 +239,7 @@ export async function readCamera(
     video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
     audio: false,
   });
+  /** Освобождает захваченные дорожки камеры. */
   const stop = () => {
     stream.getTracks().forEach((track) => track.stop());
     if (player.srcObject === stream) player.srcObject = null;
@@ -225,6 +260,13 @@ export async function readCamera(
   }
 }
 
+/**
+ * Показывает приглашение и позволяет подтвердить новое устройство.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param code — Резервный код восстановления доступа.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ */
 export function ApprovePairing({
   userId,
   code,
@@ -252,6 +294,7 @@ export function ApprovePairing({
     const { signal } = controller;
     const pairing = link.startsWith(offerURL);
     if (!invitation) history.replaceState(history.state, "", location.pathname);
+    /** Проверяет поступление запроса по ссылке подключения. */
     async function poll() {
       try {
         if (link.length > 2048) throw new Error();
@@ -295,6 +338,11 @@ export function ApprovePairing({
     [userId, code],
   );
 
+  /**
+   * Подтверждает запрос и готовит историю к передаче.
+   *
+   * @param request — Запрос привязки устройства.
+   */
   async function approve(request: Approval) {
     const controller = new AbortController();
     approval.current = controller;
@@ -394,7 +442,7 @@ export function ApprovePairing({
               setLink(invitationURL(rootKey));
             }}
           >
-            Показать приглашение
+            Подключить
           </Button>
         </>
       )}

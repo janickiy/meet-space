@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -18,6 +26,11 @@ var removedSpeechTables = []string{
 	"content_search_indexes", "content_embeddings", "embedding_cache",
 }
 
+// assertSpeechSchemaRemoved проверяет отсутствие устаревших объектов схемы распознавания речи.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func assertSpeechSchemaRemoved(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, table := range removedSpeechTables {
@@ -53,6 +66,11 @@ func assertSpeechSchemaRemoved(t *testing.T, db *gorm.DB) {
 	}
 }
 
+// TestAuditSpeechRemovalFreshInstall проверяет, что новая установка не
+// создаёт схему распознавания речи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditSpeechRemovalFreshInstall(t *testing.T) {
 	db := auditDatabase(t)
 	assertSpeechSchemaRemoved(t, db)
@@ -73,11 +91,20 @@ func TestAuditSpeechRemovalFreshInstall(t *testing.T) {
 	}
 }
 
-// This is deliberately a trait fixture, not a replay of the removed SQL chain:
-// a populated database with an incomplete old ledger and obsolete speech data
-// must be rejected before either its supported or deprecated data is changed.
+// TestAuditSpeechHistoryRejectedWithoutDeletingOldData проверяет отказ при неполном старом журнале
+// миграций без изменения данных. Тест воссоздаёт признаки прежней схемы распознавания речи без
+// выполнения удалённой цепочки SQL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditSpeechHistoryRejectedWithoutDeletingOldData(t *testing.T) {
 	db := auditDatabase(t, 49)
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - sql: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if err := db.Exec(sql, args...).Error; err != nil {

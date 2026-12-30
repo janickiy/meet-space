@@ -73,7 +73,10 @@ type MessageReaction struct {
 	Selected bool   `json:"selected"`
 }
 
-// AllowedMessageReaction checks the emoji supported for persistent chat messages.
+// AllowedMessageReaction проверяет, разрешён ли эмодзи для реакции на сообщение.
+//
+// @Parameters:
+//   - emoji: проверяемый эмодзи.
 func AllowedMessageReaction(emoji string) bool {
 	switch emoji {
 	case "👍", "❤️", "😂", "😮", "😢", "🙏":
@@ -228,6 +231,25 @@ func UUID(value string) (string, error) {
 	return id.String(), nil
 }
 
+// NormalizeSearchQuery ограничивает поиск по буквам в сообщении перед любыми операциями с базой
+// данных.
+//
+// @Parameters:
+//   - query: Текст для поиска или валидированные фильтры запросов.
+//
+// @returns:
+//   - result1: Ограниченный нормализованный поисковый запрос.
+//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
+//     передачи данных или сохранения.
+func NormalizeSearchQuery(query string) (string, error) {
+	query = strings.TrimSpace(query)
+	length := utf8.RuneCountInString(query)
+	if !utf8.ValidString(query) || strings.ContainsRune(query, 0) || length < 2 || length > 200 {
+		return "", apperrors.New(apperrors.ErrInvalidInput, "query must contain 2 to 200 characters")
+	}
+	return query, nil
+}
+
 // NormalizeText нормализует и ограничивает текст сообщения перед сохранением.
 //
 // @Parameters:
@@ -300,6 +322,10 @@ func NormalizeSend(request SendRequest) (SendRequest, string, error) {
 }
 
 // NormalizeInitWithLimit проверяет метаданные вложения и применяет текущий лимит загрузки.
+//
+// @Parameters:
+//   - request: метаданные загружаемого вложения.
+//   - limit: максимальный размер исходного файла в байтах.
 func NormalizeInitWithLimit(request InitRequest, limit int64) (InitRequest, error) {
 	var err error
 	request.ClientRequestID, err = UUID(request.ClientRequestID)

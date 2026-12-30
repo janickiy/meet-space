@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -11,8 +19,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// The caller holds the conversation lock, just like member changes. Enabling
-// encryption is permanent, including periods with no usable MLS session.
+// conversationEncrypted читает признак шифрования, который остаётся включённым и без активного
+// сеанса MLS. Вызывающий код уже удерживает блокировку чата.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - conversationID: идентификатор переписки.
 func conversationEncrypted(tx *gorm.DB, conversationID string) (bool, error) {
 	var enabled bool
 	err := tx.Raw("SELECT e2ee_enabled FROM conversations WHERE id=? AND deleted_at IS NULL", conversationID).Row().Scan(&enabled)
@@ -22,9 +34,12 @@ func conversationEncrypted(tx *gorm.DB, conversationID string) (bool, error) {
 	return enabled, err
 }
 
-// Lock the relevant directories in UUID order. Registrations and revocations
-// update the same rows. Compare revisions in a separate statement, after any
-// wait, so READ COMMITTED always observes the committed device change.
+// lockDirectories блокирует каталоги устройств по порядку UUID. После ожидания ревизии сверяются
+// отдельным запросом, чтобы увидеть изменения при READ COMMITTED.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - conversationID: идентификатор переписки.
 func lockDirectories(tx *gorm.DB, conversationID string) (int, error) {
 	var users []string
 	err := tx.Raw(`SELECT i.user_id FROM e2ee_identities i
@@ -39,6 +54,11 @@ const directoryRevisions = `SELECT jsonb_object_agg(m.user_id, i.revision)
 	LEFT JOIN e2ee_identities i ON i.user_id=m.user_id
 	WHERE m.conversation_id=? AND m.left_at IS NULL`
 
+// currentSession находит текущий сеанс MLS данной переписки.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - conversationID: идентификатор переписки.
 func currentSession(tx *gorm.DB, conversationID string) (*string, error) {
 	var id *string
 	err := tx.Raw(`SELECT (SELECT s.id FROM conversations c JOIN e2ee_sessions s ON c.e2ee_session_id=s.id
@@ -48,8 +68,15 @@ func currentSession(tx *gorm.DB, conversationID string) (*string, error) {
 	return id, err
 }
 
-// validateE2EESend runs once per accepted send/edit after the idempotency
-// check. A rejected mutation rolls the generation counter back with the message.
+// validateE2EESend проверяет отправку или правку после проверки повтора. При отказе изменение
+// счётчика поколения откатывается вместе с сообщением.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - conversationID: идентификатор переписки.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - deviceID: идентификатор устройства участника.
+//   - sessionID: идентификатор сеанса шифрования переписки.
 func validateE2EESend(tx *gorm.DB, conversationID, userID, deviceID, sessionID string) error {
 	enabled, err := conversationEncrypted(tx, conversationID)
 	if err != nil {
@@ -89,6 +116,12 @@ func validateE2EESend(tx *gorm.DB, conversationID, userID, deviceID, sessionID s
 	return nil
 }
 
+// EncryptionDirectory возвращает состав чата и сведения об устройствах для установки сеанса MLS.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conversationID: идентификатор переписки.
 func (r *PersonalRepository) EncryptionDirectory(ctx context.Context, userID, conversationID string) (personal.EncryptionDirectory, error) {
 	var directory personal.EncryptionDirectory
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -117,9 +150,13 @@ func (r *PersonalRepository) EncryptionDirectory(ctx context.Context, userID, co
 	return directory, err
 }
 
-// A single indexed lookup per device supplies its next unused KeyPackage.
-// Registration can happen independently, so treat this directory as a snapshot
-// and validate the full set again inside CreateEncryptionSession.
+// sessionMembers формирует снимок участников, выбирая по индексу следующий свободный пакет ключей
+// каждого устройства. При создании сеанса состав проверяется заново.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - conversationID: идентификатор переписки.
+//   - includePackages: включать ли доступные одноразовые пакеты ключей устройств.
 func sessionMembers(tx *gorm.DB, conversationID string, includePackages bool) ([]personal.SessionMember, error) {
 	var rows []struct {
 		UserID      string
@@ -166,6 +203,13 @@ func sessionMembers(tx *gorm.DB, conversationID string, includePackages bool) ([
 	return members, nil
 }
 
+// CreateEncryptionSession создаёт сеанс MLS для проверенного состава участников чата.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conversationID: идентификатор переписки.
+//   - request: состав устройств и подписанные данные нового сеанса MLS.
 func (r *PersonalRepository) CreateEncryptionSession(ctx context.Context, userID, conversationID string, request personal.SessionRequest) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		repo := NewDirectChatRepository(tx)
@@ -251,6 +295,15 @@ func (r *PersonalRepository) CreateEncryptionSession(ctx context.Context, userID
 	})
 }
 
+// verifyRoster сверяет заявленный состав сеанса с доступными устройствами и проверяет право
+// инициатора.
+//
+// @Parameters:
+//   - members: фактический состав участников и их устройств.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conversationID: идентификатор переписки.
+//   - groupOwner: является ли создатель сеанса владельцем группы.
+//   - request: состав устройств и подписанные данные нового сеанса MLS.
 func verifyRoster(members []personal.SessionMember, userID, conversationID string, groupOwner bool, request personal.SessionRequest) error {
 	var signingKey []byte
 	expected := map[string]string{}
@@ -286,6 +339,14 @@ func verifyRoster(members []personal.SessionMember, userID, conversationID strin
 	return nil
 }
 
+// EncryptionSession возвращает сведения о сеансе MLS для данного устройства.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - conversationID: идентификатор переписки.
+//   - deviceID: идентификатор устройства участника.
+//   - sessionID: идентификатор сеанса шифрования переписки.
 func (r *PersonalRepository) EncryptionSession(ctx context.Context, userID, conversationID, deviceID, sessionID string) (personal.Session, error) {
 	var session personal.Session
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

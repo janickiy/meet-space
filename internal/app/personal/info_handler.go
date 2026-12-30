@@ -22,11 +22,30 @@ import (
 )
 
 type InfoRepository interface {
+	// ConversationProfile читает профиль участника, доступный в общей переписке.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, от имени которого выполняется запрос.
+	//   - arg3: идентификатор переписки.
+	//   - arg4: идентификатор владельца запрашиваемого профиля.
 	ConversationProfile(context.Context, string, string, string) (personal.Profile, error)
+	// ConversationMaterials возвращает страницу видимых пользователю материалов чата по типу.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, от имени которого выполняется запрос.
+	//   - arg3: идентификатор переписки.
+	//   - arg4: категория материалов переписки.
+	//   - arg5: граница предыдущей страницы материалов переписки.
+	//   - arg6: максимальное число элементов страницы.
 	ConversationMaterials(context.Context, string, string, string, string, int) (chat.MaterialPage, error)
 }
 
-// Profile returns the requested member's profile after checking the shared chat.
+// Profile возвращает профиль участника после проверки доступа к общей переписке.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) Profile(c *gin.Context) {
 	id, ok := uuidParameter(c, "id")
 	if !ok {
@@ -44,8 +63,11 @@ func (h *Handler) Profile(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "item": item})
 }
 
-// Materials pages through the caller's visible media, files or links, without
-// fetching the entire history or changing read markers.
+// Materials выдаёт страницу доступных медиафайлов, документов или ссылок без загрузки всей истории
+// и изменения отметок о прочтении.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) Materials(c *gin.Context) {
 	id, ok := uuidParameter(c, "id")
 	if !ok {

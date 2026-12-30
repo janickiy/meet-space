@@ -80,6 +80,12 @@ import type {
   User,
 } from "./types";
 
+/**
+ * Выводит кнопку обновления с индикатором загрузки.
+ *
+ * @param refresh — Обработчик запроса свежих данных.
+ * @param busy — Признак выполняющейся операции.
+ */
 function Refresh({ refresh, busy }: { refresh: () => void; busy?: boolean }) {
   return (
     <button className="button" onClick={refresh} disabled={busy}>
@@ -88,6 +94,11 @@ function Refresh({ refresh, busy }: { refresh: () => void; busy?: boolean }) {
     </button>
   );
 }
+/**
+ * Предлагает сбросить фильтры при пустой выдаче.
+ *
+ * @param reset — Сброс применённых фильтров.
+ */
 function NoResults({ reset }: { reset: () => void }) {
   return (
     <EmptyState
@@ -101,6 +112,15 @@ function NoResults({ reset }: { reset: () => void }) {
     </EmptyState>
   );
 }
+/**
+ * Отображает выбор порядка сортировки списка.
+ *
+ * @param sort — Поле сортировки.
+ * @param setSort — Обработчик выбора поля сортировки.
+ * @param order — Направление сортировки.
+ * @param setOrder — Обработчик смены направления сортировки.
+ * @param options — Доступные поля сортировки и их подписи.
+ */
 function SortControls({
   sort,
   setSort,
@@ -138,6 +158,11 @@ function SortControls({
     </>
   );
 }
+/**
+ * Показывает состояние служб MeetSpace.
+ *
+ * @param services — Состояние служб приложения.
+ */
 function Services({ services }: { services: ServiceHealth[] }) {
   if (!services?.length)
     return <EmptyState message="Проверки сервисов пока недоступны." />;
@@ -180,6 +205,11 @@ const activityDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC",
 });
 
+/**
+ * Строит график активности по данным сводки.
+ *
+ * @param activity — Ряд показателей активности за период.
+ */
 function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
   if (!activity?.length)
     return (
@@ -235,6 +265,11 @@ function ActivityChart({ activity }: { activity: Dashboard["activity"] }) {
     </div>
   );
 }
+/**
+ * Формирует строки таблицы конференций.
+ *
+ * @param items — Сведения о конференциях для строк таблицы.
+ */
 function ConferenceRows({ items }: { items: Conference[] }) {
   const { openDialog } = useAdmin();
   return (
@@ -283,14 +318,25 @@ function ConferenceRows({ items }: { items: Conference[] }) {
   );
 }
 
+/** Показывает сводные показатели сервера и текущие встречи. */
 export function DashboardPage() {
   const result = useQuery({
     queryKey: ["admin", "dashboard"],
+    /**
+     * Запрашивает сводку для главного экрана.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api<Dashboard>("/dashboard", { signal }),
     refetchInterval: 30_000,
   });
   const active = useQuery({
     queryKey: ["admin", "active-conferences"],
+    /**
+     * Загружает последние активные конференции.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api<{ items: Conference[] }>(
         "/conferences?status=active&page=1&pageSize=4&sort=createdAt&order=desc",
@@ -441,9 +487,15 @@ export function DashboardPage() {
   );
 }
 
+/** Показывает список пользователей и действия с аккаунтами. */
 export function UsersPage() {
   const list = useList<User>("users");
   const { openDialog } = useAdmin();
+  /**
+   * Запрашивает изменение статуса учётной записи пользователя.
+   *
+   * @param user — Учётная запись пользователя.
+   */
   function changeStatus(user: User) {
     const block = user.status === "active";
     openDialog({
@@ -461,6 +513,11 @@ export function UsersPage() {
           </p>
         </>
       ),
+      /**
+       * Сохраняет статус пользователя.
+       *
+       * @param signal — Сигнал отмены операции.
+       */
       run: async (signal) => {
         await api(`/users/${encodeURIComponent(user.id)}`, {
           method: "PATCH",
@@ -557,9 +614,15 @@ export function UsersPage() {
   );
 }
 
+/** Управляет учётными записями администраторов. */
 export function AdministratorsPage() {
   const list = useList<Administrator>("administrators");
   const { openDialog, session } = useAdmin();
+  /**
+   * Запрашивает смену статуса администратора.
+   *
+   * @param administrator — Учётная запись администратора.
+   */
   function status(administrator: Administrator) {
     const block = administrator.status === "active";
     openDialog({
@@ -580,6 +643,11 @@ export function AdministratorsPage() {
           </p>
         </>
       ),
+      /**
+       * Сохраняет изменение статуса администратора.
+       *
+       * @param signal — Сигнал отмены операции.
+       */
       run: async (signal) => {
         await api(`/administrators/${encodeURIComponent(administrator.id)}`, {
           method: "PATCH",
@@ -592,6 +660,11 @@ export function AdministratorsPage() {
         : "Доступ администратора восстановлен",
     });
   }
+  /**
+   * Запрашивает подтверждение удаления администратора.
+   *
+   * @param administrator — Учётная запись администратора.
+   */
   function remove(administrator: Administrator) {
     openDialog({
       kind: "confirm",
@@ -610,6 +683,11 @@ export function AdministratorsPage() {
           </p>
         </>
       ),
+      /**
+       * Отправляет запрос удаления администратора.
+       *
+       * @param signal — Сигнал отмены операции.
+       */
       run: async (signal) => {
         await api(`/administrators/${encodeURIComponent(administrator.id)}`, {
           method: "DELETE",
@@ -750,6 +828,7 @@ export function AdministratorsPage() {
   );
 }
 
+/** Показывает список встреч с фильтрами и сортировкой. */
 export function ConferencesPage() {
   const list = useList<Conference>("conferences");
   return (
@@ -814,9 +893,15 @@ export function ConferencesPage() {
   );
 }
 
+/** Показывает записи встреч и доступные действия. */
 export function RecordingsPage() {
   const list = useList<Recording>("recordings");
   const { openDialog } = useAdmin();
+  /**
+   * Запрашивает подтверждение удаления записи.
+   *
+   * @param recording — Данные выбранной записи конференции.
+   */
   function remove(recording: Recording) {
     openDialog({
       kind: "confirm",
@@ -837,6 +922,11 @@ export function RecordingsPage() {
           </p>
         </>
       ),
+      /**
+       * Удаляет выбранную запись конференции.
+       *
+       * @param signal — Сигнал отмены операции.
+       */
       run: async (signal) => {
         await api(`/recordings/${encodeURIComponent(recording.id)}`, {
           method: "DELETE",
@@ -970,9 +1060,15 @@ export function RecordingsPage() {
   );
 }
 
+/** Показывает сводные данные о переписках. */
 export function ChatsPage() {
   const result = useQuery({
     queryKey: ["admin", "chats"],
+    /**
+     * Загружает статистику чатов.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api<ChatSummary>("/chats", { signal }),
   });
   const data = result.data;
@@ -1046,9 +1142,15 @@ export function ChatsPage() {
   );
 }
 
+/** Показывает сводку по хранимым файлам. */
 export function FilesPage() {
   const result = useQuery({
     queryKey: ["admin", "files"],
+    /**
+     * Запрашивает статистику файлов.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api<FileSummary>("/files", { signal }),
   });
   const data = result.data,
@@ -1164,9 +1266,15 @@ export function FilesPage() {
   );
 }
 
+/** Показывает системные сведения о сервере. */
 export function SystemPage() {
   const result = useQuery({
     queryKey: ["admin", "system"],
+    /**
+     * Запрашивает параметры системы.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api<SystemSummary>("/system", { signal }),
     refetchInterval: 30_000,
   });
@@ -1310,9 +1418,15 @@ const settingsGroupOrder: Record<string, number> = {
   limits: 4,
 };
 
+/** Открывает настройки сервера. */
 export function SettingsPage() {
   const result = useQuery({
     queryKey: ["admin", "settings"],
+    /**
+     * Загружает сохранённые настройки.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) =>
       sanitizeSettings(await api<Settings>("/settings", { signal })),
   });
@@ -1341,6 +1455,11 @@ export function SettingsPage() {
   );
 }
 
+/**
+ * Ведёт черновики параметров сервера по разделам.
+ *
+ * @param data — Сохранённые настройки сервера.
+ */
 function SettingsEditor({ data }: { data: Settings }) {
   const queryClient = useQueryClient();
   const { notify } = useAdmin();
@@ -1357,10 +1476,20 @@ function SettingsEditor({ data }: { data: Settings }) {
   const busy = operation !== null;
   const pending = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  /**
+   * Принимает сохранённые значения за основу редактирования.
+   *
+   * @param next — Подтверждённые сервером параметры.
+   */
   const adopt = (next: Settings) => {
     baseRef.current = next;
     setBase(next);
   };
+  /**
+   * Заменяет текущие черновики формы.
+   *
+   * @param next — Новый набор локальных правок.
+   */
   const replaceDrafts = (next: SettingsDraft) => {
     draftsRef.current = next;
     setDrafts(next);
@@ -1392,6 +1521,12 @@ function SettingsEditor({ data }: { data: Settings }) {
   const editableRevision =
     Number.isSafeInteger(base.revision) && base.revision >= 0;
   const mailConfigured = smtpConfigured(base);
+  /**
+   * Меняет черновое значение одного параметра.
+   *
+   * @param item — Описание редактируемого параметра.
+   * @param value — Текущее значение поля настройки.
+   */
   function change(item: Setting, value: string | boolean) {
     const next = { ...draftsRef.current };
     const changes =
@@ -1413,6 +1548,7 @@ function SettingsEditor({ data }: { data: Settings }) {
     setFailure("");
     setNotice("");
   }
+  /** Отменяет правки текущего раздела. */
   function resetGroup() {
     const next = { ...draftsRef.current };
     for (const item of items) delete next[item.key];
@@ -1421,6 +1557,7 @@ function SettingsEditor({ data }: { data: Settings }) {
     setFailure("");
     setNotice("");
   }
+  /** Обновляет данные редактора настроек. */
   async function refresh() {
     if (pending.current) return;
     const controller = new AbortController();
@@ -1461,6 +1598,11 @@ function SettingsEditor({ data }: { data: Settings }) {
       if (mounted.current) setOperation(null);
     }
   }
+  /**
+   * Проверяет и отправляет изменения выбранного раздела.
+   *
+   * @param event — Событие отправки формы.
+   */
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || conflict || !editableRevision) return;
@@ -1765,6 +1907,15 @@ function SettingsEditor({ data }: { data: Settings }) {
   );
 }
 
+/**
+ * Выводит редактор параметра с учётом его типа.
+ *
+ * @param item — Описание редактируемого параметра.
+ * @param value — Текущее значение поля настройки.
+ * @param disabled — Заблокировано ли действие.
+ * @param invalid — Признак ошибки в поле.
+ * @param change — Обработчик ввода нового значения.
+ */
 function SettingField({
   item,
   value,
@@ -1909,6 +2060,7 @@ export const auditLabels: Record<string, string> = {
   "recording.delete": "Удаление записи",
   "settings.update": "Изменение настроек",
 };
+/** Показывает журнал административных действий. */
 export function AuditPage() {
   const [objectType, setObjectType] = useState("all");
   const list = useList<AuditEvent>("audit", {
@@ -2006,6 +2158,12 @@ export function AuditPage() {
   );
 }
 
+/**
+ * Выводит подпись и значение свойства.
+ *
+ * @param label — Подпись элемента.
+ * @param value — Отображаемое значение.
+ */
 export function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="detail-row">

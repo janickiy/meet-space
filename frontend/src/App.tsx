@@ -16,7 +16,7 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { Link } from "react-router";
 import { CalendarCallback } from "./components/IntegrationsSettings";
 import { AccountSettingsModal } from "./components/AccountSettingsModal";
-import { PAST_CONFERENCES_PATH } from "./conferenceNavigation";
+import { PAST_CONFERENCES_PATH } from "./navigation";
 
 const PersonalPage = lazy(() =>
   import("./pages/PersonalPage").then((module) => ({
@@ -92,7 +92,6 @@ function SettingsRoute() {
  * Protected открывает кабинет после восстановления сессии.
  * Без авторизации защищённые страницы перенаправляются на вход.
  *
- *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */
 function Protected() {
@@ -159,7 +158,6 @@ function HomeRedirect() {
 /**
  * NotFound показывает страницу неизвестного маршрута с переходом к приложению.
  *
- *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */
 function NotFound() {
@@ -179,7 +177,6 @@ function NotFound() {
 }
 /**
  * App собирает публичные и защищённые маршруты Meet и провайдеры приложения.
- *
  *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */

@@ -27,11 +27,20 @@ type pauseAdmission struct {
 	once    sync.Once
 }
 
+// NewInterceptor приостанавливает первое создание перехватчика WebRTC до сигнала продолжения.
+//
+// @Parameters:
+//   - arg1: Идентификатор медиаподключения.
 func (f *pauseAdmission) NewInterceptor(string) (interceptor.Interceptor, error) {
 	f.once.Do(func() { close(f.started); <-f.resume })
 	return &interceptor.NoOp{}, nil
 }
 
+// TestCloseConferenceWaitsForPendingPeerCreation проверяет ожидание создаваемого
+// подключения при закрытии конференции.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCloseConferenceWaitsForPendingPeerCreation(t *testing.T) {
 	m := newLifecycleManager(t)
 	factory := &pauseAdmission{started: make(chan struct{}), resume: make(chan struct{})}

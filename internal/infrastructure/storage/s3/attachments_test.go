@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package s3
 
 import (
@@ -14,8 +22,17 @@ import (
 
 type attachmentCopyTransport func(*http.Request) (*http.Response, error)
 
+// RoundTrip передаёт HTTP-запрос тестовой функции транспорта.
+//
+// @Parameters:
+//   - r: Исходящий запрос к хранилищу.
 func (f attachmentCopyTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// TestCopyAttachmentUsesPrivateIndependentKeyAndPreservesMetadata проверяет копирование вложения по
+// отдельному закрытому ключу с сохранением метаданных целостности.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCopyAttachmentUsesPrivateIndependentKeyAndPreservesMetadata(t *testing.T) {
 	source := "attachments/" + uuid.NewString() + "/" + uuid.NewString() + "/" + uuid.NewString()
 	target := "attachments/direct/" + uuid.NewString() + "/" + uuid.NewString() + "/" + uuid.NewString()

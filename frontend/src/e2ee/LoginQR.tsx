@@ -14,6 +14,7 @@ import {
 } from "./qrLogin";
 import "./pairing.css";
 
+/** Управляет входом по QR-коду на новом устройстве. */
 export default function LoginQR() {
   const auth = useAuth();
   const video = useRef<HTMLVideoElement>(null);
@@ -25,6 +26,11 @@ export default function LoginQR() {
   const [attempt, setAttempt] = useState<LoginAttempt>();
   const [approval, setApproval] = useState<ApprovedLogin>();
   const [invite, setInvite] = useState<{ url: string; origin: string }>();
+  /**
+   * Проверяет считанную ссылку перед началом входа.
+   *
+   * @param link — Ссылка для перехода.
+   */
   function inspect(link: string) {
     const value = readLink(link);
     if (!value.inviting) throw new Error();
@@ -41,6 +47,11 @@ export default function LoginQR() {
     }
     return () => task.current?.abort();
   }, []);
+  /**
+   * Прерывает попытку входа и освобождает камеру.
+   *
+   * @param message — Текст уведомления после остановки.
+   */
   function cancel(message = "") {
     task.current?.abort();
     setBusy(false);
@@ -50,6 +61,11 @@ export default function LoginQR() {
     setApproval(undefined);
     setInvite(undefined);
   }
+  /**
+   * Распознаёт приглашение с камеры или из файла.
+   *
+   * @param file — Снимок QR-кода.
+   */
   async function scan(file?: File) {
     cancel();
     const controller = new AbortController();
@@ -76,6 +92,11 @@ export default function LoginQR() {
         );
     }
   }
+  /**
+   * Начинает попытку входа и показывает код сверки.
+   *
+   * @param url — Ссылка приглашения с доверенного устройства.
+   */
   async function start(url = "") {
     cancel();
     const controller = new AbortController();
@@ -103,6 +124,11 @@ export default function LoginQR() {
       () => cancel("Срок действия кода истёк. Создайте новый запрос."),
       attempt.details.expires - Date.now(),
     );
+    /**
+     * Проверяет подтверждение входа на доверенном устройстве.
+     *
+     * @param value — Текущая попытка входа.
+     */
     async function check(value: LoginAttempt) {
       try {
         const approved = await previewLogin(value, signal);
@@ -127,6 +153,11 @@ export default function LoginQR() {
       clearTimeout(expiry);
     };
   }, [attempt]);
+  /**
+   * Завершает вход после сверки данных подтверждения.
+   *
+   * @param data — Данные подтверждения от доверенного устройства.
+   */
   async function finish(data: ApprovedLogin) {
     setBusy(true);
     try {

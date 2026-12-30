@@ -137,6 +137,9 @@ type Engine interface {
 	//   - result1: Собранные значения привязок.
 	Bindings() []media.Binding
 	// HasConference учитывает также комнаты с записью без участников.
+	//
+	// @Parameters:
+	//   - arg1: идентификатор конференции.
 	HasConference(string) bool
 	// Tracks возвращает моментальный снимок видимых опубликованных треков запрашиваемой
 	// комнаты.
@@ -365,6 +368,8 @@ func (h *Handler) lockRoom(ctx context.Context, id string) (func(), error) {
 	gate.refs++
 	h.mu.Unlock()
 
+	// releaseRef уменьшает число ссылок на блокировку комнаты и удаляет её после освобождения
+	// последней ссылки.
 	releaseRef := func() {
 		h.mu.Lock()
 		gate.refs--
@@ -946,6 +951,11 @@ func (h *Handler) Start(ctx context.Context) (<-chan struct{}, error) {
 	done := make(chan struct{})
 	var workers sync.WaitGroup
 
+	// run запускает периодическую задачу до отмены контекста обработчика.
+	//
+	// @Parameters:
+	//   - interval: промежуток между запусками задачи.
+	//   - tick: функция, получающая контекст обработчика при каждом срабатывании таймера.
 	run := func(interval time.Duration, tick func(context.Context)) {
 		workers.Add(1)
 		go func() {

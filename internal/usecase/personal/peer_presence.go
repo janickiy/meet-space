@@ -15,7 +15,52 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/apperrors"
 	"github.com/janickiy/meet-space/internal/domain/chat"
 	domain "github.com/janickiy/meet-space/internal/domain/personal"
+	"github.com/janickiy/meet-space/internal/domain/realtime"
 )
+
+// TypingAccess returns the only eligible direct peer or an empty ID. Both
+// publication and delivery check current account, membership and block state.
+type TypingAccess interface {
+	// TypingPeer определяет получателя события набора текста без чтения истории, смены отметок или
+	// восстановления скрытого чата.
+	//
+	// @Parameters:
+	//   - ctx: контекст отмены и предельного времени операции.
+	//   - actor: идентификатор отправителя события набора текста.
+	//   - conversationID: идентификатор переписки.
+	TypingPeer(ctx context.Context, actor, conversationID string) (string, error)
+}
+
+// PublishTyping передаёт собеседнику состояние набора текста после проверки доступа.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - access: служба проверки доступа к личной переписке.
+//   - actor: идентификатор отправителя события набора текста.
+//   - id: идентификатор переписки.
+//   - typing: true при вводе текста, false при его завершении.
+func (e *Events) PublishTyping(ctx context.Context, access TypingAccess, actor, id string, typing bool) error {
+	if e == nil || e.Bus == nil {
+		return apperrors.ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	peer, err := access.TypingPeer(ctx, actor, id)
+	if err != nil {
+		return apperrors.ErrUnavailable
+	}
+	// Never disclose another user's block/hidden state through the response.
+	if peer == "" || peer == actor {
+		return nil
+	}
+	event := realtime.Event(realtime.ConversationTyping, "", realtime.TypingUpdate{
+		ConversationID: id, Type: "direct", UserID: actor, Typing: typing,
+	})
+	if err := e.Bus.Publish(ctx, peer, event); err != nil {
+		return apperrors.ErrUnavailable
+	}
+	return nil
+}
 
 // ConversationReader возвращает проекцию диалога, авторизованную для субъекта.
 type ConversationReader interface {

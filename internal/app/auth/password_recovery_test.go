@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -19,12 +27,22 @@ type recoveryProbe struct {
 	calls int
 }
 
+// PasswordRecovery запоминает адрес и подсчитывает запросы на восстановление пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - email: Адрес для восстановления пароля.
 func (p *recoveryProbe) PasswordRecovery(_ context.Context, email string) error {
 	p.calls++
 	p.email = email
 	return p.err
 }
 
+// TestPasswordRecoveryHTTPContractAndOrigin проверяет формат HTTP-ответов и допустимые источники
+// запросов на восстановление пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryHTTPContractAndOrigin(t *testing.T) {
 	for _, test := range []struct {
 		name, body, origin string
@@ -76,12 +94,24 @@ type resetProbe struct {
 	token, password string
 }
 
+// ResetPassword сохраняет данные сброса пароля и возвращает заданную ошибку.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - token: Токен сброса.
+//   - password: Новый пароль.
 func (p *resetProbe) ResetPassword(_ context.Context, token, password string) error {
 	p.calls++
 	p.token = token
 	p.password = password
 	return p.err
 }
+
+// TestPasswordResetHTTPContractAndOrigin проверяет формат запросов сброса
+// пароля и допустимые источники.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordResetHTTPContractAndOrigin(t *testing.T) {
 	for _, test := range []struct {
 		name, body, origin string

@@ -204,9 +204,12 @@ func DecodeTimelineCursor(value string) (*TimelineCursor, error) {
 	return &c, nil
 }
 
-// EncodeTimelineCursor records the conference's effective date and stable ID.
-// The sort argument binds oldest-first cursors to their direction; empty or
-// newest order retains the legacy cursor format for existing clients.
+// EncodeTimelineCursor кодирует дату и ID конференции. Для порядка от старых к новым добавляет
+// направление, а для остальных сохраняет прежний формат курсора.
+//
+// @Parameters:
+//   - c: конференция на границе страницы.
+//   - sort: направление сортировки ленты встреч.
 func EncodeTimelineCursor(c Conference, sort string) string {
 	at := c.CreatedAt
 	if c.ScheduledAt != nil {

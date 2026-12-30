@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package conferences
 
 import (
@@ -7,7 +15,11 @@ import (
 	"time"
 )
 
-// TestTimelineSortValidation preserves the legacy order and rejects unsafe sorts.
+// TestTimelineSortValidation проверяет сохранение прежней сортировки и отклонение
+// недопустимых вариантов порядка.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTimelineSortValidation(t *testing.T) {
 	for _, sort := range []string{"", "newest", "oldest", "NEWEST", "ascending", "oldest;DROP TABLE conferences"} {
 		query := TimelineQuery{View: "past", Scope: "all", Limit: 20, Sort: sort}
@@ -18,7 +30,11 @@ func TestTimelineSortValidation(t *testing.T) {
 	}
 }
 
-// TestTimelineCursorDirection binds pagination to its order without rejecting old clients.
+// TestTimelineCursorDirection проверяет привязку курсора к направлению сортировки и
+// поддержку прежних курсоров.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTimelineCursorDirection(t *testing.T) {
 	meeting := Conference{ID: "00000000-0000-4000-8000-000000000001", CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
 	for _, cursorSort := range []string{"", "newest", "oldest"} {
@@ -40,7 +56,10 @@ func TestTimelineCursorDirection(t *testing.T) {
 	}
 }
 
-// TestTimelineCursorDate verifies the exact timestamp priority used by SQL ordering.
+// TestTimelineCursorDate проверяет выбор даты курсора по приоритету временных меток в SQL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTimelineCursorDate(t *testing.T) {
 	created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	scheduled, finished := created.Add(time.Hour), created.Add(2*time.Hour)

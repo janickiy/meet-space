@@ -2,6 +2,13 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 // Only the server is simulated. Each browser context owns a real IndexedDB,
 // Web Crypto keys, MLS state, and its own copy of the application modules.
+/**
+ * Создаёт хранилище устройств, сессий и сообщений для тестов шифрования.
+ *
+ * @param users — идентификаторы участников.
+ * @param conversation — идентификатор переписки.
+ * @param encrypted — включена ли защита в начале теста.
+ */
 function fixture(users, conversation, encrypted = false) {
   const devices = new Map(users.map((id) => [id, []]));
   const sessions = new Map();
@@ -9,6 +16,12 @@ function fixture(users, conversation, encrypted = false) {
   const requests = [];
   let sessionId = null;
   const base = "/api/v1/conversations/" + conversation;
+  /**
+   * Формирует описание участника и его устройств.
+   *
+   * @param userId — идентификатор пользователя.
+   * @param includePackage — включить ли пакет открытых ключей.
+   */
   const member = (userId, includePackage = false) => ({
     userId,
     rootKey: devices.get(userId)[0]?.rootKey || "",
@@ -19,6 +32,12 @@ function fixture(users, conversation, encrypted = false) {
     })),
   });
 
+  /**
+   * Обрабатывает запросы к тестовым устройствам, сеансам и сообщениям.
+   *
+   * @param request — перехваченный HTTP-запрос.
+   * @param userId — идентификатор пользователя.
+   */
   function respond(request, userId) {
     const url = new URL(request.url());
     const endpoint = url.pathname;

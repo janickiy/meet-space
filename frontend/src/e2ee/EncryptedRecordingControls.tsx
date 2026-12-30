@@ -23,6 +23,15 @@ type Props = {
 };
 type State = "off" | "confirm" | "preparing" | "recording" | "finishing";
 const failure = "Запись прервана. Проверьте соединение и список записей.";
+/**
+ * Управляет записью защищённой конференции в браузере.
+ *
+ * @param media — Медиапотоки и управление ими.
+ * @param conferenceId — Идентификатор конференции.
+ * @param userId — Идентификатор пользователя.
+ * @param isOwner — Является ли пользователь организатором встречи.
+ * @param participants — Участники конференции.
+ */
 export function EncryptedRecordingControls({
   media,
   conferenceId,
@@ -40,6 +49,11 @@ export function EncryptedRecordingControls({
   const mounted = useRef(false);
   const query = useQuery({
     queryKey: ["encrypted-recordings", userId, conferenceId],
+    /**
+     * Запрашивает записи текущей конференции.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => listRecordings(signal, conferenceId),
     enabled: !!userId,
     retry: false,
@@ -54,6 +68,7 @@ export function EncryptedRecordingControls({
   }, [media, isOwner]);
   useEffect(() => {
     mounted.current = true;
+    /** Останавливает активную запись. */
     const stop = () => active.current?.stop();
     window.addEventListener("pagehide", stop);
     return () => {
@@ -63,6 +78,7 @@ export function EncryptedRecordingControls({
     };
   }, [userId, conferenceId]);
 
+  /** Готовит медиапотоки и запускает зашифрованную запись. */
   async function start() {
     if (!ready || capturing || !isOwner || active.current) return;
     const controller = new AbortController();
@@ -77,6 +93,7 @@ export function EncryptedRecordingControls({
     let renewal: Promise<void> | undefined;
     const local = audience === "local";
     const session = {
+      /** Завершает захват и освобождает ресурсы записи. */
       stop() {
         if (stopped) return;
         stopped = true;
@@ -112,6 +129,7 @@ export function EncryptedRecordingControls({
         signal,
       );
       if (upload.renew) {
+        /** Дожидается обновления записи и удаляет незавершённую загрузку. */
         cleanup = async () => {
           await renewal;
           await removeRecording(upload.item);
@@ -145,11 +163,17 @@ export function EncryptedRecordingControls({
       await new Promise<void>((resolve, reject) => {
         let queue = Promise.resolve();
         let buffered = 0;
+        /** Прерывает запись при ошибке обработки. */
         function fail() {
           session.stop();
           controller.abort();
           reject(new Error(failure));
         }
+        /**
+         * Ставит непустой фрагмент записи в очередь на шифрование.
+         *
+         * @param event — Данные очередного фрагмента от MediaRecorder.
+         */
         capture.recorder.ondataavailable = (event) => {
           if (!event.data.size || signal.aborted) return;
           buffered += event.data.size;
@@ -165,6 +189,7 @@ export function EncryptedRecordingControls({
             .catch(fail);
         };
         capture.recorder.onerror = fail;
+        /** Завершает запись, дождавшись обработки последних фрагментов. */
         capture.recorder.onstop = () => {
           void queue.then(() => {
             if (!signal.aborted) resolve();

@@ -21,9 +21,23 @@ type mediaDeliverySocket struct {
 	stopped  string
 }
 
+// Offer подсчитывает события и сообщает, принято ли сообщение тестовым подключением.
+//
+// @Parameters:
+//   - arg1: Входящее событие доставки.
 func (s *mediaDeliverySocket) Offer(domain.Envelope) bool { s.received++; return s.accepted }
-func (s *mediaDeliverySocket) Stop(reason string)         { s.stopped = reason }
 
+// Stop запоминает причину остановки тестового подключения.
+//
+// @Parameters:
+//   - reason: Причина закрытия соединения.
+func (s *mediaDeliverySocket) Stop(reason string) { s.stopped = reason }
+
+// TestTargetedMediaDeliveryMatchesRegisteredSocket проверяет адресную доставку медиасобытия только
+// соответствующему зарегистрированному подключению.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTargetedMediaDeliveryMatchesRegisteredSocket(t *testing.T) {
 	for _, tc := range []struct {
 		name, room, connection, participant string
@@ -56,6 +70,11 @@ func TestTargetedMediaDeliveryMatchesRegisteredSocket(t *testing.T) {
 	}
 }
 
+// BenchmarkTargetedMediaDelivery измеряет стоимость адресной доставки медиасобытий при разном
+// размере реестра подключений.
+//
+// @Parameters:
+//   - b: Средства управления итерациями и измерения производительности.
 func BenchmarkTargetedMediaDelivery(b *testing.B) {
 	for _, count := range []int{1, 100, 1000} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {

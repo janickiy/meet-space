@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -13,6 +21,10 @@ import (
 
 type changingMediaSettings struct{ calls atomic.Int64 }
 
+// Snapshot проверяет наличие срока ответа и имитирует временный сбой чтения настроек медиа.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
 func (r *changingMediaSettings) Snapshot(ctx context.Context) (settings.Values, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return settings.Values{}, errors.New("missing deadline")
@@ -23,6 +35,11 @@ func (r *changingMediaSettings) Snapshot(ctx context.Context) (settings.Values, 
 	return settings.Values{MediaMaxPeers: 25, MediaMaxRooms: 3}, nil
 }
 
+// TestMediaSettingsPollRecoversAndStops проверяет возобновление опроса настроек медиа после
+// сбоя и остановку при отмене.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestMediaSettingsPollRecoversAndStops(t *testing.T) {
 	engine, err := sfu.NewManager(sfu.Options{})
 	if err != nil {

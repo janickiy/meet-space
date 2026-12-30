@@ -26,6 +26,11 @@ import (
 
 type captureRoute struct{ endpoint string }
 
+// GetOwner возвращает маршрут к тестовому источнику потока записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор конференции.
 func (r captureRoute) GetOwner(context.Context, string) (media.Route, error) {
 	return media.Route{Endpoint: r.endpoint}, nil
 }
@@ -37,10 +42,23 @@ type captureStatusRepository struct {
 	poll    atomic.Int32
 }
 
+// TransitionComposite имитирует успешную смену состояния составной записи.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
+//   - arg3: Токен аренды.
+//   - arg4: Следующее состояние.
+//   - arg5: Причина перехода при ошибке.
 func (*captureStatusRepository) TransitionComposite(context.Context, string, string, string, error) error {
 	return nil
 }
 
+// FindByUUID моделирует чтение состояния записи с временным сбоем проверки остановки.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор записи.
 func (r *captureStatusRepository) FindByUUID(context.Context, string) (records.Record, error) {
 	record := r.record
 	record.Status = records.StatusRecording
@@ -56,6 +74,11 @@ func (r *captureStatusRepository) FindByUUID(context.Context, string) (records.R
 	return record, nil
 }
 
+// TestCaptureContinuesAfterTemporaryStopPollFailure проверяет продолжение захвата медиа после
+// временного сбоя чтения признака остановки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCaptureContinuesAfterTemporaryStopPollFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		_, _ = io.WriteString(w, "{\"type\":\"hello\",\"sequence\":1,\"capturedAt\":1000000000}\n")
@@ -88,6 +111,11 @@ func TestCaptureContinuesAfterTemporaryStopPollFailure(t *testing.T) {
 	}
 }
 
+// TestRejectedEgressReleasesIdleBody проверяет закрытие тела простаивающего HTTP-ответа
+// при отказе от потока записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRejectedEgressReleasesIdleBody(t *testing.T) {
 	headers := make(chan struct{})
 	closed := make(chan struct{})

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 // Package errorlogs contains the bounded, privacy-safe administrative error journal.
 package errorlogs
 
@@ -41,6 +49,7 @@ type Event struct {
 	Stack       []Frame   `json:"stack,omitempty" gorm:"-"`
 }
 
+// TableName возвращает имя таблицы error_events для сопоставления модели в GORM.
 func (Event) TableName() string { return "error_events" }
 
 type Batch struct {
@@ -88,6 +97,10 @@ var messages = map[string]string{
 	"client.react_render_error":  "Ошибка отображения интерфейса",
 }
 
+// ValidService проверяет, допустимо ли имя сервиса для журнала ошибок.
+//
+// @Parameters:
+//   - s: имя сервиса, сообщившего об ошибке.
 func ValidService(s string) bool {
 	switch s {
 	case "api", "media-worker", "record-worker", "product-worker", "frontend", "admin-frontend":
@@ -95,6 +108,11 @@ func ValidService(s string) bool {
 	}
 	return false
 }
+
+// SafeRoute оставляет безопасный шаблон маршрута или заменяет его на unknown.
+//
+// @Parameters:
+//   - route: шаблон маршрута, переданный источником события.
 func SafeRoute(route string) string {
 	if route == "unknown" {
 		return route
@@ -110,6 +128,11 @@ func SafeRoute(route string) string {
 	}
 	return route
 }
+
+// Sanitize приводит событие к допустимому формату для сохранения в журнале ошибок.
+//
+// @Parameters:
+//   - event: исходное событие ошибки.
 func Sanitize(event Event) Event {
 	if id, e := uuid.Parse(event.ID); e != nil {
 		event.ID = uuid.NewString()
@@ -175,10 +198,20 @@ func Sanitize(event Event) Event {
 	event.Fingerprint = hex.EncodeToString(sum[:])
 	return event
 }
+
+// EncodeCursor кодирует время последнего появления ошибки и её ID в курсор страницы.
+//
+// @Parameters:
+//   - event: последнее событие на странице.
 func EncodeCursor(event Event) string {
 	raw, _ := json.Marshal(Cursor{LastSeen: event.LastSeen, ID: event.ID})
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
+
+// DecodeCursor разбирает курсор журнала и проверяет формат времени и идентификатора.
+//
+// @Parameters:
+//   - raw: курсор страницы в URL-безопасном Base64.
 func DecodeCursor(raw string) (Cursor, error) {
 	var c Cursor
 	if raw == "" || len(raw) > 512 {
@@ -198,6 +231,11 @@ func DecodeCursor(raw string) (Cursor, error) {
 	c.ID = id.String()
 	return c, nil
 }
+
+// ValidateQuery проверяет параметры отбора и задаёт размер страницы журнала по умолчанию.
+//
+// @Parameters:
+//   - q: фильтры и границы страницы журнала ошибок.
 func ValidateQuery(q Query) (Query, error) {
 	if q.PageSize == 0 {
 		q.PageSize = 25

@@ -2,11 +2,16 @@
 # Официальная точка входа Nginx подключает этот файл до подстановки переменных через envsubst.
 # Каждый добавляемый источник CSP точно соответствует адресу, заданному оператором, а не заголовку Host.
 
+# csp_invalid_origin завершает запуск с общей ошибкой настройки источников CSP.
 csp_invalid_origin() {
     echo "Invalid frontend CSP origin configuration" >&2
     exit 1
 }
 
+# csp_valid_hostport проверяет форму имени хоста или IPv6-адреса с необязательным портом.
+#
+# @args
+#   - $1: адрес без схемы и пути.
 csp_valid_hostport() {
     printf '%s' "$1" | grep -Eq '^([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$'
 }
@@ -23,6 +28,10 @@ case "$public_origin" in
 esac
 csp_valid_hostport "$public_host" || csp_invalid_origin
 
+# csp_valid_extra_ws проверяет дополнительный адрес WebSocket и запрещает ws в production.
+#
+# @args
+#   - $1: адрес с протоколом или пустая строка, если источник не задан.
 csp_valid_extra_ws() {
     [ -z "$1" ] && return 0
     case "$1" in

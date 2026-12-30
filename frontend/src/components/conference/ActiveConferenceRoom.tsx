@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   ArrowLeft,
   Circle,
+  Hand,
   Link as LinkIcon,
   LogOut,
   MessageCircle,
@@ -15,8 +16,9 @@ import { RecordingNotice } from "../RecordingNotice";
 import { RecordingPanel } from "../RecordingPanel";
 import { ConferenceInviteContent } from "../ConferenceInvitations";
 import { Button, ErrorNotice, Modal } from "../ui";
-import { MeetingClock } from "./MeetingClock";
+import { CallClock } from "../CallClock";
 import { ConferenceRoomSidebar } from "./ConferenceRoomSidebar";
+import { useRaisedHands } from "../../hooks/conference/useRaisedHands";
 import type { ActiveConferenceViewProps } from "./types";
 
 /**
@@ -60,6 +62,9 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
     confirm,
     setConfirm,
   } = props.controls;
+  const hands = useRaisedHands(live, membership);
+  const handLabel = hands.raised ? "Опустить руку" : "Поднять руку";
+  const participantsOpen = panelOpen && stagePanel === "participants";
   const recordingLabel =
     activeRecording?.status === "starting"
       ? "Запись запускается"
@@ -84,7 +89,7 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
             {live.state ? "Встреча в эфире" : "Подключаемся к встрече"}
           </span>
         </div>
-        <MeetingClock startedAt={conference.startedAt} />
+        <CallClock mode="conference" startedAt={conference.startedAt} />
         <div className="room-header-actions">
           {activeRecording && (
             <span
@@ -186,7 +191,17 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
       </div>
       <section className="conference-stage" aria-label="Активная встреча">
         <div className="conference-stage-main">
+          <div className="room-hand-notice" role="status" aria-atomic="true">
+            {(!participantsOpen && hands.error) ||
+              (hands.notice && (
+                <>
+                  <Hand size={18} aria-hidden="true" />
+                  <span>Просит слово · {hands.notice.displayName}</span>
+                </>
+              ))}
+          </div>
           <RealtimePanel
+            handPositions={hands.positions}
             mediaE2ee={Boolean(conference.mediaE2ee)}
             conferenceId={id}
             membership={membership}
@@ -197,6 +212,7 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
             endControls={
               <Button
                 variant="danger"
+                className="room-leave-control"
                 busy={mutation.isPending}
                 aria-label="Покинуть конференцию"
                 onClick={() => setConfirm("leave")}
@@ -209,8 +225,25 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
               <>
                 <Button
                   variant="secondary"
+                  className="room-hand-control"
+                  aria-pressed={hands.raised}
+                  aria-keyshortcuts="H"
+                  title={handLabel + " (H)"}
+                  disabled={hands.disabled}
+                  onClick={hands.toggle}
+                >
+                  <Hand size={18} aria-hidden="true" />
+                  {handLabel}
+                </Button>
+                <Button
+                  variant="secondary"
                   className="room-participants-control"
-                  aria-expanded={panelOpen && stagePanel === "participants"}
+                  aria-expanded={participantsOpen}
+                  aria-description={
+                    hands.positions.size
+                      ? `Поднято рук — ${hands.positions.size}`
+                      : undefined
+                  }
                   onClick={(event) => {
                     panelTrigger.current = event.currentTarget;
                     setStagePanel("participants");
@@ -219,6 +252,12 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
                 >
                   <Users size={18} />
                   Участники
+                  {hands.positions.size > 0 && (
+                    <span className="room-hand-count" aria-hidden="true">
+                      <Hand size={12} aria-hidden="true" />
+                      {hands.positions.size}
+                    </span>
+                  )}
                 </Button>
                 <Button
                   variant="secondary"
@@ -237,7 +276,7 @@ export function ActiveConferenceRoom(props: ActiveConferenceViewProps) {
             }
           />
         </div>
-        <ConferenceRoomSidebar {...props} />
+        <ConferenceRoomSidebar {...props} hands={hands} />
       </section>
       <footer className="room-footer">
         <div ref={setControlsTarget} />

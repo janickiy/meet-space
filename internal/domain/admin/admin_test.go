@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package admin
 
 import (
@@ -6,6 +14,11 @@ import (
 	"testing"
 )
 
+// TestAdministratorValidation проверяет нормализацию имени, ограничения пароля и его
+// отсутствие в ответах администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdministratorValidation(t *testing.T) {
 	for input, want := range map[string]string{" Admin ": "admin", "Elena.OPS": "elena.ops", "user-123": "user-123", " User@Example.com ": "user@example.com", "operator+local@example.com": "operator+local@example.com"} {
 		got, err := NormalizeUsername(input)
@@ -34,6 +47,12 @@ func TestAdministratorValidation(t *testing.T) {
 		t.Fatalf("password leaked: %s %v", b, err)
 	}
 }
+
+// TestAdminQueryBounds проверяет нормализацию номера страницы, размера
+// выборки и порядка сортировки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminQueryBounds(t *testing.T) {
 	q := (Query{Page: -2, PageSize: 1000, Order: "asc; DROP TABLE users"}).Normalized()
 	if q.Page != 1 || q.PageSize != 100 || q.Order != "desc" {
@@ -41,6 +60,11 @@ func TestAdminQueryBounds(t *testing.T) {
 	}
 }
 
+// TestUpdateEmailNullAndUnknownField проверяет очистку адреса почты через null, отклонение
+// неизвестных полей и обрезку запроса по символам Unicode.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUpdateEmailNullAndUnknownField(t *testing.T) {
 	var request UpdateRequest
 	if err := json.Unmarshal([]byte(`{"email":null}`), &request); err != nil || request.Email == nil || *request.Email != "" {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Hand,
   Mic,
   MicOff,
   Search,
@@ -15,6 +16,7 @@ import type {
 import { isAdmitted } from "../collaboration";
 import { initials } from "../utils";
 import { onlineParticipants } from "../presence";
+import type { RaisedHands } from "../hooks/conference/useRaisedHands";
 import { Button, ErrorNotice, Loading } from "./ui";
 
 const roles = {
@@ -31,12 +33,16 @@ const statuses = {
   kicked: "Исключён",
 };
 
-/** Показывает настоящий состав комнаты и только разрешённые текущей ролью действия.
+/**
+ * Показывает настоящий состав комнаты и только разрешённые текущей ролью действия.
  * @args participants — загруженные членства; membership — текущий пользователь; presence — серверное WS-присутствие;
  * loading, error — состояние списка; busy — выполняемая модерация; onModerate — серверная команда, без оптимистического изменения прав.
+ *   - hands — очередь поднятых рук и команды модерации.
+ *
  * @return Панель поиска, ролей и доступной модерации участников.
  */
 export function ParticipantsPanel({
+  hands,
   participants,
   membership,
   presence,
@@ -45,6 +51,7 @@ export function ParticipantsPanel({
   busy,
   onModerate,
 }: {
+  hands: RaisedHands;
   participants: Participant[];
   membership: Participant;
   presence?: PresenceParticipant[];
@@ -54,11 +61,18 @@ export function ParticipantsPanel({
   onModerate: (participantId: string, action: ModerationAction) => void;
 }) {
   const [search, setSearch] = useState("");
-  const visible = onlineParticipants(participants, presence).filter((person) =>
-    person.displayName
-      .toLocaleLowerCase("ru")
-      .includes(search.toLocaleLowerCase("ru")),
-  );
+  const afterQueue = hands.positions.size + 1;
+  const visible = onlineParticipants(participants, presence)
+    .filter((person) =>
+      person.displayName
+        .toLocaleLowerCase("ru")
+        .includes(search.toLocaleLowerCase("ru")),
+    )
+    .sort(
+      (a, b) =>
+        (hands.positions.get(a.id) ?? afterQueue) -
+        (hands.positions.get(b.id) ?? afterQueue),
+    );
   return (
     <section className="room-participants" aria-label="Участники встречи">
       <label className="room-participant-search">
@@ -70,12 +84,30 @@ export function ParticipantsPanel({
           aria-label="Поиск участника"
         />
       </label>
+      {hands.error && <ErrorNotice>{hands.error}</ErrorNotice>}
+      {hands.positions.size > 0 && (
+        <div className="room-hand-summary">
+          <strong>Поднято рук · {hands.positions.size}</strong>
+          {hands.canLowerAll && (
+            <Button
+              variant="secondary"
+              disabled={hands.disabled}
+              onClick={hands.lowerAll}
+            >
+              {membership.role === "owner"
+                ? "Опустить все руки"
+                : "Опустить руки участников"}
+            </Button>
+          )}
+        </div>
+      )}
       <ErrorNotice error={error} />
       {loading ? (
         <Loading />
       ) : (
         <ul className="room-participant-list">
           {visible.map((person) => {
+            const position = hands.positions.get(person.id);
             const canModerate =
               membership.status === "joined" &&
               person.id !== membership.id &&
@@ -113,6 +145,24 @@ export function ParticipantsPanel({
                     )}
                   </span>
                 </div>
+                {position && (
+                  <div className="room-raised-hand">
+                    <span>
+                      <Hand size={16} aria-hidden="true" />В очереди ·{" "}
+                      {position}
+                    </span>
+                    {hands.canLower(person) && (
+                      <Button
+                        variant="secondary"
+                        disabled={hands.disabled}
+                        aria-label={`Опустить руку — ${person.displayName}`}
+                        onClick={() => hands.lower(person.id)}
+                      >
+                        Опустить руку
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {canModerate && (
                   <div
                     className="room-moderation"

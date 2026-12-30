@@ -81,6 +81,11 @@ const paths = [
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const report = { mode, routes: [], publicJS: [], loginJS: [], errors: [] };
   const workspaceMarker = Buffer.from("Не удалось проверить сессию");
+  /**
+   * Собирает адреса загруженных скриптов по записям браузера о ресурсах.
+   *
+   * @param page — страница Playwright с тестовым клиентом.
+   */
   async function loadedScripts(page) {
     const scripts = await page.evaluate(() =>
       performance

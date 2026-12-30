@@ -21,11 +21,22 @@ type emptyQueue struct {
 	polled chan struct{}
 }
 
+// Claim сигнализирует об опросе очереди и имитирует отсутствие заданий.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Вид задания.
+//   - arg3: Срок аренды задания.
 func (q *emptyQueue) Claim(context.Context, string, time.Duration) (domain.Job, bool, error) {
 	close(q.polled)
 	return domain.Job{}, false, nil
 }
 
+// TestDrainingRunnerWakesIdleWorkers проверяет пробуждение простаивающих
+// обработчиков при остановке очереди.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDrainingRunnerWakesIdleWorkers(t *testing.T) {
 	q := &emptyQueue{polled: make(chan struct{})}
 	r, err := New(q, []Pool{{Kind: "idle", Concurrency: 1, Timeout: time.Second, Handler: Handler{Handle: func(context.Context, domain.Job) error { return nil }}}}, time.Minute, nil)

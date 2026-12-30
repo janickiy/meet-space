@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -15,6 +23,10 @@ import (
 
 type recoveryPolicy struct{ values platformsettings.Values }
 
+// Snapshot возвращает тестовые настройки восстановления пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *recoveryPolicy) Snapshot(context.Context) (platformsettings.Values, error) {
 	return p.values, nil
 }
@@ -24,17 +36,42 @@ type recoveryRepositoryProbe struct {
 	value    PasswordRecovery
 }
 
+// Request запоминает очередной запрос восстановления пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Владелец аккаунта.
+//   - value: Данные для восстановления пароля.
 func (r *recoveryRepositoryProbe) Request(_ context.Context, _ users.User, value PasswordRecovery) error {
 	r.requests++
 	r.value = value
 	return nil
 }
+
+// Consume имитирует успешное погашение токена сброса.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Хеш токена.
+//   - arg3: Хеш нового пароля.
 func (r *recoveryRepositoryProbe) Consume(context.Context, string, string) (string, error) {
 	return "", nil
 }
+
+// Delivery возвращает пустые данные для доставки письма о сбросе пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Задание отправки письма.
 func (r *recoveryRepositoryProbe) Delivery(context.Context, jobs.Job) (PasswordRecoveryDelivery, error) {
 	return PasswordRecoveryDelivery{}, nil
 }
+
+// ChangedDelivery имитирует отсутствие адресата уведомления о смене пароля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Задание отправки уведомления.
 func (r *recoveryRepositoryProbe) ChangedDelivery(context.Context, jobs.Job) (string, error) {
 	return "", nil
 }
@@ -44,14 +81,34 @@ type recoveryCipherProbe struct {
 	err   error
 }
 
+// Encrypt подсчитывает обращения к шифрованию и возвращает синтетический результат.
+//
+// @Parameters:
+//   - arg1: Шифруемое значение.
+//   - arg2: Контекст привязки данных.
 func (c *recoveryCipherProbe) Encrypt(string, string) (string, error) {
 	c.calls++
 	return "synthetic-ciphertext", c.err
 }
+
+// Decrypt имитирует расшифровку с пустым результатом.
+//
+// @Parameters:
+//   - arg1: Шифротекст.
+//   - arg2: Контекст привязки данных.
 func (c *recoveryCipherProbe) Decrypt(string, string) (string, error) { return "", nil }
+
+// configuredRecoveryPolicy создаёт тестовую политику восстановления с настроенным SMTP.
 func configuredRecoveryPolicy() *recoveryPolicy {
 	return &recoveryPolicy{values: platformsettings.Values{SMTPEnabled: true, SMTPHost: "smtp.example.invalid", SMTPPort: 465, SMTPUsername: "sender", SMTPFrom: "sender@example.invalid", SMTPTLSMode: "tls", SMTPPasswordConfigured: true}}
 }
+
+// TestPasswordRecoveryConfiguredSMTPAndNonEnumeratingMainCryptoPath проверяет одинаковую
+// обработку известных и неизвестных адресов при восстановлении с настроенным SMTP и
+// отправку письма только владельцу.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryConfiguredSMTPAndNonEnumeratingMainCryptoPath(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		repo := &blockedUsers{user: users.User{ID: "user", Email: "test@example.invalid", PasswordHash: "savedhash"}}
@@ -80,6 +137,12 @@ func TestPasswordRecoveryConfiguredSMTPAndNonEnumeratingMainCryptoPath(t *testin
 		}
 	}
 }
+
+// TestPasswordRecoveryUnavailableWithoutCompleteSMTPAndCipher проверяет отказ в восстановлении при
+// неполных настройках SMTP или недоступном шифровании.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordRecoveryUnavailableWithoutCompleteSMTPAndCipher(t *testing.T) {
 	var typedNil *security.ProviderTokens
 	for _, test := range []struct {
@@ -116,6 +179,12 @@ func TestPasswordRecoveryUnavailableWithoutCompleteSMTPAndCipher(t *testing.T) {
 		})
 	}
 }
+
+// TestPasswordResetRejectsMalformedTokenBeforePasswordHash проверяет отклонение некорректного
+// токена сброса до вычисления хеша пароля.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPasswordResetRejectsMalformedTokenBeforePasswordHash(t *testing.T) {
 	passwords := &blockingPasswords{}
 	service, err := NewService(&blockedUsers{}, passwords, auditTokens{})

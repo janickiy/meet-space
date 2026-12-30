@@ -14,6 +14,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// TestDiskBlockUnitUsesFragmentSize проверяет выбор размера фрагмента файловой системы и запасного
+// размера блока при подсчёте места.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestDiskBlockUnitUsesFragmentSize(t *testing.T) {
 	stat := unix.Statfs_t{Bsize: 1 << 20, Frsize: 4096}
 	if got := diskBlockUnit(stat); got != 4096 {

@@ -4,7 +4,18 @@ import { Camera } from "lucide-react";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 import "./avatar.css";
 
-/** Edit a draft photo without uploading it until the parent form saves. */
+/**
+ * Готовит фото локально до сохранения родительской формы.
+ *
+ * @param file — Исходный файл фотографии.
+ * @param onChange — Обработчик изменения значения.
+ * @param disabled — Заблокировано ли действие.
+ * @param label — Подпись элемента.
+ * @param title — Заголовок элемента.
+ * @param fallback — Резервное значение при отсутствии данных.
+ * @param loadPhoto — Загрузчик исходной фотографии.
+ * @param onPreparing — Обработчик начала и окончания подготовки аватара.
+ */
 export function AvatarPicker({
   file,
   onChange,

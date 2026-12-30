@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// reactionTable выбирает таблицу реакций для конференции или переписки.
 func (r *ChatRepository) reactionTable() string {
 	if r.direct {
 		return "conversation_message_reactions"
@@ -24,6 +25,14 @@ func (r *ChatRepository) reactionTable() string {
 	return "chat_message_reactions"
 }
 
+// SetReaction устанавливает или очищает реакцию аккаунта и возвращает сводку по сообщению.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - scopeID: идентификатор конференции или переписки с сообщением.
+//   - messageID: идентификатор сообщения, реакции на которое изменились.
+//   - emoji: новый эмодзи или пустая строка для снятия реакции.
 func (r *ChatRepository) SetReaction(ctx context.Context, userID, scopeID, messageID, emoji string) ([]chat.MessageReaction, error) {
 	if emoji != "" && !chat.AllowedMessageReaction(emoji) {
 		return nil, apperrors.ErrInvalidInput
@@ -76,6 +85,12 @@ func (r *ChatRepository) SetReaction(ctx context.Context, userID, scopeID, messa
 	return reactions, nil
 }
 
+// messageReactions загружает сводки реакций с учётом выбора текущего пользователя.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - messageIDs: идентификаторы сообщений для выборки реакций.
 func (r *ChatRepository) messageReactions(tx *gorm.DB, userID string, messageIDs []string) (map[string][]chat.MessageReaction, error) {
 	var rows []struct {
 		MessageID            string
@@ -94,7 +109,13 @@ func (r *ChatRepository) messageReactions(tx *gorm.DB, userID string, messageIDs
 	return byMessage, nil
 }
 
-// decorateMessagesForViewer adds account-specific reactions to authorized reads.
+// decorateMessagesForViewer дополняет доступные сообщения реакциями для текущего пользователя.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - items: сообщения для дополнения сведениями о реакциях.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - cutoff: номер сообщения, до которого включительно скрыта история.
 func (r *ChatRepository) decorateMessagesForViewer(tx *gorm.DB, items []chat.Message, userID string, cutoff int64) error {
 	if err := r.decorateMessages(tx, items, cutoff); err != nil {
 		return err

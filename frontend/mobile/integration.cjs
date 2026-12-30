@@ -13,6 +13,14 @@ const asset = readFileSync(
 );
 const errors = [];
 const wire = [];
+/**
+ * Выполняет запрос тестового клиента и проверяет отсутствие открытого текста сообщения.
+ *
+ * @param path — путь API.
+ * @param token — токен доступа или пустое значение для публичного запроса.
+ * @param method — HTTP-метод.
+ * @param body — тело запроса, если требуется.
+ */
 async function http(path, token, method = "GET", body) {
   const json = body === undefined ? undefined : JSON.stringify(body);
   if (json?.includes(marker)) throw Error("plaintext in wire payload");
@@ -30,6 +38,7 @@ async function http(path, token, method = "GET", body) {
   const raw = await response.text();
   return { status: response.status, body: raw ? JSON.parse(raw) : undefined };
 }
+/** Проверяет совместимость веб-клиента с мобильными клиентами через локальный стенд. */
 async function run() {
   const { createServer } = await import("vite");
   const vite = await createServer({
@@ -44,6 +53,11 @@ async function run() {
   await vite.listen();
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
+    /**
+     * Открывает отдельный профиль браузера для тестового клиента.
+     *
+     * @param mobile — выбрать ли страницу мобильного модуля.
+     */
     async function page(mobile) {
       const ctx = await browser.newContext({ serviceWorkers: "block" });
       const p = await ctx.newPage();
@@ -79,8 +93,19 @@ async function run() {
       await p.goto(site);
       return p;
     }
+    /**
+     * Создаёт тестовый клиент с имитацией нативного транспорта Android или iOS.
+     *
+     * @param login — состояние входа пользователя.
+     * @param ios — использовать ли интерфейс iOS.
+     */
     async function mobile(login, ios = false) {
       const p = await page(true);
+      /**
+       * Проверяет сервер и пользователя исходящего запроса и передаёт его в тестовое API.
+       *
+       * @param frame — запрос мобильного модуля.
+       */
       const bridge = async (frame) => {
         assert.equal(frame.origin, origin);
         assert.equal(frame.userId, login?.user.id ?? "");
@@ -95,14 +120,25 @@ async function run() {
         return { ...reply, id: frame.id, type: "response" };
       };
       await p.exposeFunction("requestNative", bridge);
+      /** Подключает имитацию нативного интерфейса к загруженной странице. */
       async function load() {
         await p.evaluate((apple) => {
           const results = new Map();
+          /**
+           * Кодирует сообщение приложения и передаёт его мобильному модулю.
+           *
+           * @param data — команда или ответ API.
+           */
           const send = (data) =>
             window.MeetSpaceE2EE.receive(
               btoa(unescape(encodeURIComponent(JSON.stringify(data)))),
             );
           const hook = {
+            /**
+             * Обрабатывает сигналы готовности, HTTP-запросы и результаты команд модуля.
+             *
+             * @param raw — сообщение модуля в формате JSON.
+             */
             postMessage: async (raw) => {
               const m = JSON.parse(raw);
               if (m.type === "ready") {
@@ -121,11 +157,22 @@ async function run() {
             window.webkit = { messageHandlers: { MeetSpaceNative: hook } };
             // Exercise the standalone providers used on older WebViews.
             const generate = crypto.subtle.generateKey.bind(crypto.subtle);
+            /**
+             * Имитирует отсутствие встроенных алгоритмов X25519 и Ed25519 в WebCrypto.
+             *
+             * @param alg — описание алгоритма.
+             * @param args — остальные параметры генерации ключа.
+             */
             crypto.subtle.generateKey = (alg, ...args) =>
               ["X25519", "Ed25519"].includes(alg?.name || alg)
                 ? Promise.reject(new Error("not supported"))
                 : generate(alg, ...args);
           } else window.MeetSpaceNative = hook;
+          /**
+           * Регистрирует обработчик результата и отправляет команду в мобильный модуль.
+           *
+           * @param message — команда с уникальным идентификатором.
+           */
           window.invoke = (message) =>
             new Promise((resolve) => {
               results.set(message.id, resolve);
@@ -136,6 +183,13 @@ async function run() {
         assert(await p.evaluate(() => window.ready));
       }
       await load();
+      /**
+       * Вызывает операцию мобильного клиента и ждёт результат с тем же идентификатором.
+       *
+       * @param op — название операции.
+       * @param args — параметры операции.
+       * @param source — адрес сервера для вызова.
+       */
       async function call(op, args = {}, source = origin) {
         const result = await p.evaluate((m) => window.invoke(m), {
           type: "call",
@@ -152,6 +206,7 @@ async function run() {
       }
       return {
         call,
+        /** Перезагружает страницу и заново подключает имитацию нативного интерфейса. */
         reload: async () => {
           await p.reload();
           await load();
@@ -175,6 +230,11 @@ async function run() {
     const before = wire.length;
     await assert.rejects(a.call("recoveryKey", {}, "https://other.invalid"));
     assert.equal(wire.length, before);
+    /**
+     * Создаёт переписку тестовых пользователей.
+     *
+     * @param group — создать ли группу вместо личной переписки.
+     */
     const create = async (group = false) => {
       const response = await http(
         group ? "/conversations/group" : "/conversations/direct",
@@ -197,6 +257,11 @@ async function run() {
     };
     const conversation = await create(),
       group = await create(true);
+    /**
+     * Получает до 50 последних сообщений от имени отправителя.
+     *
+     * @param id — идентификатор переписки.
+     */
     const history = async (id = conversation) =>
       (
         await http(
@@ -204,6 +269,12 @@ async function run() {
           alice.accessToken,
         )
       ).body.items;
+    /**
+     * Расшифровывает полученную историю на выбранном устройстве.
+     *
+     * @param device — тестовый мобильный клиент.
+     * @param id — идентификатор переписки.
+     */
     const read = async (device, id = conversation) =>
       (
         await device.call("decrypt", {
@@ -211,6 +282,14 @@ async function run() {
           items: await history(id),
         })
       ).items;
+    /**
+     * Отправляет или изменяет сообщение через мобильный модуль.
+     *
+     * @param device — тестовый мобильный клиент.
+     * @param id — идентификатор переписки.
+     * @param value — текст сообщения.
+     * @param editing — параметры редактирования существующего сообщения.
+     */
     const send = (device, id, value, editing) =>
       device.call("send", {
         conversation: id,
@@ -222,6 +301,11 @@ async function run() {
     assert.equal(row.text, marker + "original");
     await send(a, conversation, marker + "edited", row);
     await send(a, group, marker + "group");
+    /**
+     * Читает тексты сообщений через веб-клиент для проверки совместимости.
+     *
+     * @param id — идентификатор переписки.
+     */
     const verifyWeb = (id) =>
       web.evaluate(
         async ({ uid, id }) => {

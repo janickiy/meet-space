@@ -24,12 +24,27 @@ import (
 var ldapAttribute = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
 
 // Validate проверяет готовую конфигурацию. LDAP без TLS допускается только через StartTLS.
+//
+// @Parameters:
+//   - c: проверяемые настройки каталога LDAP.
 func Validate(c Config) error { return validate(c, true) }
 
 // ValidateDraft проверяет заполненные поля, пока LDAP ещё выключен.
+//
+// @Parameters:
+//   - c: проверяемые настройки каталога LDAP.
 func ValidateDraft(c Config) error { return validate(c, false) }
 
+// validate проверяет заполненные поля LDAP и при необходимости полноту конфигурации.
+//
+// @Parameters:
+//   - c: проверяемые настройки каталога LDAP.
+//   - complete: требуется ли заполнение всех обязательных параметров.
 func validate(c Config, complete bool) error {
+	// bad создаёт ошибку конфигурации с указанием некорректного поля.
+	//
+	// @Parameters:
+	//   - field: имя поля, не прошедшего проверку.
 	bad := func(field string) error { return fmt.Errorf("%w: %s", ErrInvalidConfig, field) }
 	if c.Mode != ModeAD && c.Mode != ModeGeneric {
 		return bad("mode")

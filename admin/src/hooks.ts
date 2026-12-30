@@ -3,6 +3,12 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, queryString } from "./api";
 import type { Page } from "./types";
 
+/**
+ * Ведёт пагинацию, сортировку и фильтры административного списка.
+ *
+ * @param resource — Имя раздела административного API.
+ * @param extra — Дополнительные параметры запроса списка.
+ */
 export function useList<T>(
   resource: string,
   extra: Record<string, string | undefined> = {},
@@ -33,6 +39,11 @@ export function useList<T>(
   };
   const result = useQuery({
     queryKey: ["admin", resource, params],
+    /**
+     * Загружает текущую страницу выбранного ресурса.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       api<Page<T>>(`/${resource}${queryString(params)}`, { signal }),
     placeholderData: keepPreviousData,
@@ -51,16 +62,31 @@ export function useList<T>(
     query,
     setQuery,
     status,
+    /**
+     * Устанавливает фильтр статуса.
+     *
+     * @param value — Новый статус для фильтра.
+     */
     setStatus: (value: string) => {
       updateStatus(value);
       setPage(1);
     },
     sort,
+    /**
+     * Выбирает поле сортировки.
+     *
+     * @param value — Имя столбца для сортировки.
+     */
     setSort: (value: string) => {
       updateSort(value);
       setPage(1);
     },
     order,
+    /**
+     * Меняет направление сортировки.
+     *
+     * @param value — Новое направление сортировки.
+     */
     setOrder: (value: string) => {
       updateOrder(value);
       setPage(1);
@@ -68,10 +94,16 @@ export function useList<T>(
     page,
     setPage,
     pageSize,
+    /**
+     * Устанавливает число строк на странице.
+     *
+     * @param value — Новое число строк на странице.
+     */
     setPageSize: (value: number) => {
       updatePageSize(value);
       setPage(1);
     },
+    /** Сбрасывает параметры списка. */
     reset: () => {
       setQuery("");
       setDebounced("");

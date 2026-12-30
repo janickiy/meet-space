@@ -27,11 +27,20 @@ BLUE = "#315f87"
 class GuideTemplate(base.DocTemplate):
     anchor_pages = {}
 
+    # __init__ задаёт метаданные технического руководства и создаёт индекс страниц.
+    #
+    # @args
+    #   - args: позиционные аргументы шаблона ReportLab.
+    #   - kwargs: именованные параметры вёрстки.
     def __init__(self,*args,**kwargs):
         kwargs["title"]="MeetSpace - техническое руководство"
         kwargs["subject"]="Архитектура, API, база данных, административная панель, LDAP и сопровождение"
         super().__init__(*args,**kwargs)
 
+    # afterFlowable запоминает страницу каждого заголовка с закладкой.
+    #
+    # @args
+    #   - flowable: элемент после размещения на странице.
     def afterFlowable(self, flowable):
         super().afterFlowable(flowable)
         if isinstance(flowable,base.Heading) and flowable.anchor_key:
@@ -39,6 +48,11 @@ class GuideTemplate(base.DocTemplate):
 
 
 class GuideHeadingGroup(base.KeepTogether):
+    # split учитывает высоту первых строк таблицы при переносе группы элементов.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def split(self, availWidth, availHeight):
         if getattr(self,"_wrapInfo",None)!=(availWidth,availHeight):
             self.wrap(availWidth,availHeight)
@@ -52,6 +66,10 @@ class GuideHeadingGroup(base.KeepTogether):
         return super().split(availWidth,availHeight)
 
 
+# contents_entries собирает названия глав и подразделов вместе с их якорями.
+#
+# @args
+#   - text: текст технического руководства.
 def contents_entries(text):
     """Read anchored chapter and subsection titles from the canonical body."""
     body=text[text.index('<a id="guide-about">'):]
@@ -72,6 +90,14 @@ def contents_entries(text):
 class ContentsEntry(Flowable):
     """Keep each linked title and its right-aligned page number on one row."""
 
+    # __init__ подготавливает строку оглавления с отступом и номером страницы.
+    #
+    # @args
+    #   - title: название раздела.
+    #   - key: якорь для перехода.
+    #   - level: уровень раздела.
+    #   - page: номер страницы.
+    #   - formatter: форматировщик текста.
     def __init__(self,title,key,level,page,formatter):
         super().__init__()
         self.key=key
@@ -85,6 +111,11 @@ class ContentsEntry(Flowable):
         number_style=ParagraphStyle("GuideContentsNumber",parent=style,alignment=2)
         self.number=Paragraph(str(page),number_style)
 
+    # wrap рассчитывает высоту строки оглавления, резервируя место для номера страницы.
+    #
+    # @args
+    #   - availWidth: доступная ширина в пунктах.
+    #   - availHeight: свободная высота в пунктах.
     def wrap(self,availWidth,availHeight):
         self.width=availWidth
         _,self.title_height=self.title.wrap(availWidth-self.indent-50,availHeight)
@@ -92,6 +123,7 @@ class ContentsEntry(Flowable):
         self.height=max(self.title_height,self.number_height)
         return self.width,self.height
 
+    # draw выводит название и номер страницы и делает строку оглавления ссылкой.
     def draw(self):
         self.title.drawOn(self.canv,self.indent,self.height-self.title_height)
         self.number.drawOn(self.canv,self.width-32,self.height-self.number_height)
@@ -108,11 +140,20 @@ class GuideRenderer(base.Renderer):
         "er-06-calls-folders-overview.png",
     })
 
+    # figure уменьшает выбранные ER-диаграммы при выводе в PDF.
+    #
+    # @args
+    #   - label: подпись диаграммы.
+    #   - reference: путь к файлу диаграммы.
     def figure(self, label, reference):
         """Reduce only the four selected ER diagrams, preserving source pixels."""
         scale = .85 if Path(reference).name in self.reduced_figures else 1.0
         return super().figure(label, reference, display_scale=scale)
 
+    # parse заменяет оглавление Markdown ссылками с номерами страниц.
+    #
+    # @args
+    #   - text: исходный текст руководства.
     def parse(self, text):
         entries=contents_entries(text)
         story=super().parse(text)
@@ -148,6 +189,11 @@ class GuideRenderer(base.Renderer):
                 grouped.append(item)
         return grouped
 
+    # running_page оформляет колонтитулы с учётом границ оглавления.
+    #
+    # @args
+    #   - canvas: холст PDF для вывода графики и текста.
+    #   - doc: текущий документ ReportLab.
     def running_page(self, canvas, doc):
         canvas.saveState()
         w,h=canvas._pagesize
@@ -165,6 +211,11 @@ class GuideRenderer(base.Renderer):
         canvas.drawRightString(w-base.MARGIN,24,str(doc.page))
         canvas.restoreState()
 
+    # cover рисует обложку технического руководства.
+    #
+    # @args
+    #   - canvas: холст PDF для вывода графики и текста.
+    #   - doc: текущий документ ReportLab.
     def cover(self, canvas, doc):
         canvas.saveState()
         w,h=canvas._pagesize
@@ -211,6 +262,7 @@ class GuideRenderer(base.Renderer):
         canvas.restoreState()
 
 
+# main запускает сборку руководства с уточнением номеров страниц оглавления.
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source",type=Path,default=DOCS/"MEETSPACE_TECHNICAL_GUIDE_RU.md")

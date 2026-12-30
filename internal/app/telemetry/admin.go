@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package telemetry
 
 import (
@@ -9,14 +17,22 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/admin"
 )
 
-// The caller registers Receive behind the administrative origin/session/CSRF
-// guards. No public route may use this handler.
+// NewAdminHandler создаёт обработчик телеметрии только для административных маршрутов с проверкой
+// источника, сеанса и CSRF.
+//
+// @Parameters:
+//   - logger: журнал сообщений телеметрии или nil для стандартного журнала.
 func NewAdminHandler(logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Handler{enabled: true, admin: true, logger: logger, limiter: &adminReportLimiter{identities: map[string]reportWindow{}}}
 }
+
+// validAdminReport проверяет маршрут административного интерфейса и поля отчёта клиента.
+//
+// @Parameters:
+//   - report: отчёт об ошибке административного клиента.
 func validAdminReport(report Report) bool {
 	switch report.Route {
 	case "/", "/users", "/administrators", "/conferences", "/chats", "/recordings", "/files", "/system", "/settings", "/audit", "/errors", "unknown":
@@ -37,6 +53,10 @@ type adminReportLimiter struct {
 	identities map[string]reportWindow
 }
 
+// allow проверяет лимит отчётов для текущего администратора.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (l *adminReportLimiter) allow(c *gin.Context) bool {
 	value, ok := c.Get("administrator")
 	if !ok {

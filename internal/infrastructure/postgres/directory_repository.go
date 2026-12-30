@@ -28,6 +28,10 @@ import (
 // DirectoryRepository сохраняет связь с каталогом, не связывая аккаунты по совпадению email.
 type DirectoryRepository struct{ db *gorm.DB }
 
+// NewDirectoryRepository создаёт репозиторий учётных записей каталога LDAP.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewDirectoryRepository(db *gorm.DB) *DirectoryRepository {
 	return &DirectoryRepository{db: db.Session(&gorm.Session{Logger: logger.Discard})}
 }
@@ -40,9 +44,14 @@ type ldapIdentity struct {
 	LastSeenAt time.Time
 }
 
+// TableName возвращает имя таблицы ldap_identities для сопоставления модели в GORM.
 func (ldapIdentity) TableName() string { return "ldap_identities" }
 
 // lockLDAPSettings сериализует изменение настроек с применением данных и выдачей SID.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - revision: ожидаемая версия настроек каталога.
 func lockLDAPSettings(tx *gorm.DB, revision int64) error {
 	var row struct {
 		Revision int64
@@ -61,11 +70,19 @@ func lockLDAPSettings(tx *gorm.DB, revision int64) error {
 	return nil
 }
 
-// Все изменения привязок каталога используют один порядок блокировок.
+// lockLDAPDirectory сериализует изменения привязок LDAP с единым порядком блокировок.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
 func lockLDAPDirectory(tx *gorm.DB) error {
 	return tx.Exec("SELECT pg_advisory_xact_lock(1297301840, 1)").Error
 }
 
+// validateLDAPEntry нормализует и проверяет идентификационные данные записи каталога перед
+// сохранением.
+//
+// @Parameters:
+//   - entry: сведения о пользователе из каталога LDAP.
 func validateLDAPEntry(entry directory.Entry) (directory.Entry, error) {
 	entry.Email = users.NormalizeEmail(entry.Email)
 	entry.Login = strings.TrimSpace(entry.Login)
@@ -83,6 +100,10 @@ func validateLDAPEntry(entry directory.Entry) (directory.Entry, error) {
 	return entry, nil
 }
 
+// directoryWriteError преобразует конфликт привязки LDAP в прикладную ошибку.
+//
+// @Parameters:
+//   - err: ошибка при обращении к PostgreSQL.
 func directoryWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -92,6 +113,9 @@ func directoryWriteError(err error) error {
 }
 
 // BeginLDAPLogin фиксирует текущий снимок и время начала чтения по часам PostgreSQL.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (r *DirectoryRepository) BeginLDAPLogin(ctx context.Context) (directory.LoginObservation, error) {
 	var observation directory.LoginObservation
 	result := r.db.WithContext(ctx).Raw("SELECT clock_timestamp() AS started_at, last_snapshot_at FROM ldap_directory_state WHERE singleton").Scan(&observation)
@@ -105,6 +129,12 @@ func (r *DirectoryRepository) BeginLDAPLogin(ctx context.Context) (directory.Log
 }
 
 // UpsertLDAP выполняется только после успешной проверки пароля в каталоге.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - entry: сведения о пользователе из каталога LDAP.
+//   - revision: ожидаемая версия настроек каталога.
+//   - observation: версия и время начала проверки пользователя в каталоге.
 func (r *DirectoryRepository) UpsertLDAP(ctx context.Context, entry directory.Entry, revision int64, observation directory.LoginObservation) (users.User, error) {
 	if observation.StartedAt.IsZero() {
 		return users.User{}, apperrors.ErrInvalidInput
@@ -143,6 +173,12 @@ func (r *DirectoryRepository) UpsertLDAP(ctx context.Context, entry directory.En
 }
 
 // applyLDAPEntry обновляет профиль по неизменяемой привязке; cutoff защищает от устаревшего снимка.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - entry: сведения о пользователе из каталога LDAP.
+//   - seenAt: момент наблюдения записи в каталоге.
+//   - cutoff: граница времени для защиты от устаревших данных каталога.
 func applyLDAPEntry(tx *gorm.DB, entry directory.Entry, seenAt time.Time, cutoff *time.Time) (users.User, bool, bool, error) {
 	var identity ldapIdentity
 	err := tx.Where("provider_id='ldap' AND external_id=?", entry.ExternalID).Take(&identity).Error
@@ -190,6 +226,11 @@ func applyLDAPEntry(tx *gorm.DB, entry directory.Entry, seenAt time.Time, cutoff
 	return user, false, disabled, err
 }
 
+// revokeLDAPSessions отзывает сеансы указанных аккаунтов каталога.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - ids: идентификаторы локальных аккаунтов каталога.
 func revokeLDAPSessions(tx *gorm.DB, ids []string) error {
 	if len(ids) == 0 {
 		return nil
@@ -200,7 +241,14 @@ func revokeLDAPSessions(tx *gorm.DB, ids []string) error {
 	return tx.Exec("UPDATE auth_legacy_tokens SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE user_id IN ?", ids).Error
 }
 
-// ApplyLDAPSnapshot применяет только полный снимок одной транзакцией; ошибка откатывает все изменения.
+// ApplyLDAPSnapshot применяет только полный снимок одной транзакцией; ошибка откатывает все
+// изменения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - entries: полный проверенный набор пользователей каталога.
+//   - revision: ожидаемая версия настроек каталога.
+//   - startedAt: время начала получения снимка каталога.
 func (r *DirectoryRepository) ApplyLDAPSnapshot(ctx context.Context, entries []directory.Entry, revision int64, startedAt time.Time) (directory.LDAPApplyResult, error) {
 	var out directory.LDAPApplyResult
 	if startedAt.IsZero() || len(entries) > directory.MaxUsers {

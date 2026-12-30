@@ -193,8 +193,13 @@ func (s *Service) signIn(ctx context.Context, user users.User) (users.LoginRespo
 	return s.issueLogin(ctx, user, nil)
 }
 
-// The QR flow persists the new session and consumes its approval atomically.
-// All token generation, account policy and email checks are shared with login.
+// issueLogin выполняет общие проверки аккаунта и выдаёт токены входа. При входе по QR-коду создание
+// сеанса и погашение подтверждения атомарны.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: данные проверяемого аккаунта.
+//   - create: функция сохранения нового сеанса входа.
 func (s *Service) issueLogin(ctx context.Context, user users.User, create func(context.Context, users.AuthSession) error) (users.LoginResponse, error) {
 	if err := s.requireAccountMode(ctx, user); err != nil {
 		return users.LoginResponse{}, err

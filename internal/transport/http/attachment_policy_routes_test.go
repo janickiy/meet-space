@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -19,6 +27,10 @@ type attachmentPolicyReader struct {
 	calls int
 }
 
+// Snapshot подсчитывает запросы политики вложений и проверяет срок получения настроек.
+//
+// @Parameters:
+//   - ctx: Контекст с предельным временем чтения настроек.
 func (r *attachmentPolicyReader) Snapshot(ctx context.Context) (settings.Values, error) {
 	r.calls++
 	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 3*time.Second {
@@ -26,6 +38,12 @@ func (r *attachmentPolicyReader) Snapshot(ctx context.Context) (settings.Values,
 	}
 	return settings.Values{AttachmentMaxBytes: r.max, SMTPHost: "private-not-in-policy"}, r.err
 }
+
+// TestAttachmentPolicyRequiresAuthAndReturnsCurrentLimit проверяет авторизацию и выдачу
+// действующего лимита вложений.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAttachmentPolicyRequiresAuthAndReturnsCurrentLimit(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	reader := &attachmentPolicyReader{max: 1 << 20}
@@ -35,6 +53,11 @@ func TestAttachmentPolicyRequiresAuthAndReturnsCurrentLimit(t *testing.T) {
 			c.AbortWithStatus(401)
 		}
 	})
+
+	// get запрашивает правила загрузки вложений.
+	//
+	// @Parameters:
+	//   - auth: Нужно ли добавить заголовок Authorization.
 	get := func(auth bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", APIV1Prefix+"/attachments/policy", nil)
 		if auth {

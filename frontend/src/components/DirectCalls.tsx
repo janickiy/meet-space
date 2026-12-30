@@ -31,10 +31,20 @@ import "./direct-calls.css";
 // собственности не копируется.
 const clientId = crypto.randomUUID();
 const changedEvent = "meet:direct-call";
+/**
+ * Определяет, продолжается ли звонок.
+ *
+ * @param call — Сведения о личном звонке.
+ */
 const ongoing = (call: DirectCall) =>
   ["ringing", "accepted"].includes(call.status);
 
-/** Принимаем только полные события аккаунта; REST остаётся полномочным после повторного подключения. */
+/**
+ * Принимаем только полные события аккаунта; REST остаётся полномочным после повторного подключения.
+ *
+ * @param raw — Исходные данные до проверки формата.
+ * @param userId — Идентификатор пользователя.
+ */
 export function receiveDirectCallEvent(raw: string, userId: string): boolean {
   try {
     const event = JSON.parse(raw);
@@ -75,13 +85,18 @@ const DirectCallsContext = createContext<{
   error: Error | null;
 } | null>(null);
 
+/** Возвращает команды и состояние личных звонков. */
 export function useDirectCalls() {
   const context = useContext(DirectCallsContext);
   if (!context) throw new Error("DirectCallsProvider is required");
   return context;
 }
 
-/** Менеджер вызовов для одного аккаунта сохраняется при переходе между маршрутами в рабочей области; медиафайлы монтируются только в документе с ответом. */
+/**
+ * Менеджер вызовов для одного аккаунта сохраняется при переходе между маршрутами в рабочей области; медиафайлы монтируются только в документе с ответом.
+ *
+ * @param children — Вложенное содержимое компонента.
+ */
 export function DirectCallsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.guestConferenceId ? undefined : user?.id;
@@ -98,6 +113,11 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
   current.current = call;
   const intent = useRef(new Set<string>());
   const trigger = useRef<HTMLElement | null>(null);
+  /**
+   * Применяет актуальное состояние звонка.
+   *
+   * @param next — Новое состояние звонка.
+   */
   const apply = useCallback((next: DirectCall | null) => {
     if (
       !next ||
@@ -121,6 +141,11 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
   }, []);
   const active = useQuery({
     queryKey: ["direct-call-active", userId],
+    /**
+     * Проверяет наличие активного звонка.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.activeDirectCall(signal),
     enabled: !!userId,
     refetchInterval: 10000,
@@ -129,6 +154,11 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
   });
   const detail = useQuery({
     queryKey: ["direct-call", userId, call?.id],
+    /**
+     * Уточняет состояние открытого звонка.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.directCall(call!.id, signal),
     enabled: !!userId && !!call && ongoing(call),
     refetchInterval: 3000,
@@ -157,6 +187,11 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
   }, [userId]);
   useEffect(() => {
     if (!userId) return;
+    /**
+     * Принимает событие об изменении звонка.
+     *
+     * @param event — Событие изменения состояния звонка.
+     */
     const receive = (event: Event) => {
       const value = (event as CustomEvent<{ userId: string; call: DirectCall }>)
         .detail;
@@ -190,6 +225,7 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
     const abort = new AbortController();
     let sending = false;
     lastHeartbeat.current = Date.now();
+    /** Подтверждает активность клиента во время звонка. */
     const beat = async () => {
       if (sending || abort.signal.aborted) return;
       sending = true;
@@ -228,11 +264,17 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
     };
   }, [call?.id, call?.status, owned, userId, apply]);
   useEffect(() => {
+    /** Останавливает медиа при скрытии сеанса. */
     const hide = () => setMediaStopped(true);
     window.addEventListener("pagehide", hide);
     return () => window.removeEventListener("pagehide", hide);
   }, []);
 
+  /**
+   * Начинает исходящий звонок.
+   *
+   * @param targetUserId — Идентификатор вызываемого пользователя.
+   */
   const startCall = async (targetUserId: string) => {
     if (
       !userId ||
@@ -277,6 +319,11 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
       }
     }
   };
+  /**
+   * Передаёт выбранное действие управления звонком.
+   *
+   * @param kind — Действие участника звонка.
+   */
   const action = async (kind: "accept" | "decline" | "cancel" | "end") => {
     if (!call || operation.current || !userId) return;
     if (kind === "accept" && conferencePage) {
@@ -321,6 +368,7 @@ export function DirectCallsProvider({ children }: { children: ReactNode }) {
       }
     }
   };
+  /** Закрывает текущий звонок. */
   const close = () => {
     if (call && ongoing(call)) {
       if (call.status === "ringing")
@@ -389,6 +437,11 @@ type CallDevices = Pick<
 
 // Сохранить выбор, сделанный перед ответом, при переходе от локального предварительного
 // просмотра к комнате.
+/**
+ * Выбирает экран ожидания или активного разговора.
+ *
+ * @param props — Параметры активного сеанса звонка.
+ */
 function CallSession(props: {
   call: DirectCall;
   userId: string;
@@ -405,9 +458,19 @@ function CallSession(props: {
     microphoneEnabled: readDevicePreferences(props.userId).microphoneEnabled,
     cameraEnabled: false,
   }));
+  /**
+   * Меняет состояние микрофона звонка.
+   *
+   * @param enabled — Включено ли действие.
+   */
   const setMicrophone = useCallback((enabled: boolean) => {
     setDevices((old) => ({ ...old, microphoneEnabled: enabled }));
   }, []);
+  /**
+   * Меняет состояние камеры звонка.
+   *
+   * @param enabled — Включено ли действие.
+   */
   const setCamera = useCallback((enabled: boolean) => {
     setDevices((old) => ({ ...old, cameraEnabled: enabled }));
   }, []);
@@ -439,6 +502,22 @@ function CallSession(props: {
   );
 }
 
+/**
+ * Показывает входящий или исходящий вызов до начала разговора.
+ *
+ * @param call — Сведения о личном звонке.
+ * @param userId — Идентификатор пользователя.
+ * @param incoming — Входящее направление звонка.
+ * @param owned — Принадлежит ли вызов текущему клиенту.
+ * @param pending — Выполняемая команда звонка.
+ * @param mediaStopped — Остановлена ли передача аудио и видео.
+ * @param previewBlocked — Недоступен ли предварительный просмотр камеры.
+ * @param devices — Состояние микрофона и камеры перед ответом.
+ * @param setMicrophone — Управление включением микрофона.
+ * @param setCamera — Управление включением камеры.
+ * @param onAccept — Обработчик принятия звонка.
+ * @param onEnd — Обработчик завершения звонка.
+ */
 function CallRinging({
   call,
   userId,
@@ -475,10 +554,12 @@ function CallRinging({
   const [microphoneArmed, setMicrophoneArmed] = useState(!incoming && owned);
   const previewEnabled =
     call.status === "ringing" && !mediaStopped && !previewBlocked;
+  /** Отключает недоступный микрофон. */
   const microphoneUnavailable = useCallback(
     () => setMicrophone(false),
     [setMicrophone],
   );
+  /** Отключает недоступную камеру. */
   const cameraUnavailable = useCallback(() => setCamera(false), [setCamera]);
   const microphone = useCallPreview(
     "audio",
@@ -514,6 +595,7 @@ function CallRinging({
     let release: (() => void) | undefined;
     let preferences = readDevicePreferences(userId);
     audio.volume = preferences.signalVolume;
+    /** Воспроизводит сигнал вызова. */
     const play = async () => {
       const version = ++playbackVersion;
       ownsRingtone = true;

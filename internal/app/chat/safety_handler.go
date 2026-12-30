@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chatapp
 
 import (
@@ -14,13 +22,36 @@ import (
 )
 
 type SafetyRepository interface {
+	// BlockedByCaller проверяет, заблокировал ли инициатор указанного пользователя.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, инициировавшего операцию.
+	//   - arg3: идентификатор второго пользователя.
 	BlockedByCaller(context.Context, string, string) (bool, error)
+	// SetUserBlock устанавливает или снимает блокировку другого пользователя.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, инициировавшего операцию.
+	//   - arg3: идентификатор второго пользователя.
+	//   - arg4: true для установки блокировки, false для её снятия.
 	SetUserBlock(context.Context, string, string, bool) error
+	// SubmitSafetyReport регистрирует жалобу на содержимое чата или его участника.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, инициировавшего операцию.
+	//   - arg3: объект жалобы и указанные заявителем основания.
 	SubmitSafetyReport(context.Context, string, chat.SafetyReportRequest) error
 }
 
 type SafetyHandler struct{ Repo SafetyRepository }
 
+// Block возвращает или изменяет состояние блокировки выбранного пользователя.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *SafetyHandler) Block(c *gin.Context) {
 	target, ok := parameter(c, "userId")
 	if !ok {
@@ -47,6 +78,10 @@ func (h *SafetyHandler) Block(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "blocked": blocked})
 }
 
+// Report принимает жалобу текущего пользователя.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *SafetyHandler) Report(c *gin.Context) {
 	var request chat.SafetyReportRequest
 	if !httpresponse.BindJSON(c, &request, false) {

@@ -27,6 +27,7 @@ type ownedTCPConn struct {
 	owner *ownedTCPListener
 }
 
+// Accept принимает TCP-соединение и регистрирует его для закрытия вместе со слушателем.
 func (l *ownedTCPListener) Accept() (net.Conn, error) {
 	conn, err := l.Listener.Accept()
 	if err != nil {
@@ -43,6 +44,7 @@ func (l *ownedTCPListener) Accept() (net.Conn, error) {
 	return owned, nil
 }
 
+// Close прекращает приём соединений и закрывает все принадлежащие слушателю подключения.
 func (l *ownedTCPListener) Close() error {
 	l.mu.Lock()
 	if l.closed {
@@ -62,6 +64,7 @@ func (l *ownedTCPListener) Close() error {
 	return err
 }
 
+// Close закрывает TCP-соединение и исключает его из реестра слушателя.
 func (c *ownedTCPConn) Close() error {
 	err := c.Conn.Close()
 	c.owner.mu.Lock()

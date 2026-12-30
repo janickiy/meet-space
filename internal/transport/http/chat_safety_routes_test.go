@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -21,20 +29,43 @@ type safetyRouteRepository struct {
 	reports []chat.SafetyReportRequest
 }
 
+// BlockedByCaller возвращает заданный признак блокировки собеседника.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор инициатора запроса.
+//   - arg3: Идентификатор собеседника.
 func (r *safetyRouteRepository) BlockedByCaller(context.Context, string, string) (bool, error) {
 	return r.blocked, nil
 }
 
+// SetUserBlock сохраняет тестовое состояние блокировки собеседника.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор инициатора.
+//   - arg3: Идентификатор собеседника.
+//   - blocked: Требуемое состояние блокировки.
 func (r *safetyRouteRepository) SetUserBlock(_ context.Context, _, _ string, blocked bool) error {
 	r.blocked = blocked
 	return nil
 }
 
+// SubmitSafetyReport сохраняет поданную жалобу в тестовом списке.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор заявителя.
+//   - report: Содержание жалобы.
 func (r *safetyRouteRepository) SubmitSafetyReport(_ context.Context, _ string, report chat.SafetyReportRequest) error {
 	r.reports = append(r.reports, report)
 	return nil
 }
 
+// TestChatSafetyRouteContract проверяет HTTP-запросы блокировки собеседника и подачи жалобы.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestChatSafetyRouteContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor, target, scope := uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -43,6 +74,15 @@ func TestChatSafetyRouteContract(t *testing.T) {
 	auth := middleware.Authenticate(reactionRouteTokens{userID: actor})
 	account := &personalapp.Handler{Repo: reactionRouteAccounts{}}
 	RegisterChatSafetyRoutes(router, &chatapp.SafetyHandler{Repo: repo}, auth, account.AccountOnly, nil)
+
+	// request выполняет запрос к разделу безопасности чата и сверяет код ответа.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - suffix: Продолжение пути после /safety.
+	//   - body: Тело запроса.
+	//   - authenticated: Нужно ли добавить заголовок Authorization.
+	//   - want: Ожидаемый код HTTP.
 	request := func(method, suffix, body string, authenticated bool, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, APIV1Prefix+"/safety"+suffix, strings.NewReader(body))

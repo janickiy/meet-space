@@ -1,6 +1,10 @@
 import type { AuthProviders } from "./types";
 
-/** Неизвестная или неполная политика не открывает регистрацию и восстановление. */
+/**
+ * Неизвестная или неполная политика не открывает регистрацию и восстановление.
+ *
+ * @param value — Ответ сервера со списком способов входа.
+ */
 export function validateAuthProviders(value: unknown): AuthProviders {
   const policy = value as Partial<AuthProviders> | null;
   if (

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package auth
 
 import (
@@ -18,7 +26,21 @@ type profileUsers struct {
 	patch   users.UpdateProfileRequest
 }
 
+// GetByID возвращает тестового пользователя для проверки изменений профиля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (r *profileUsers) GetByID(context.Context, string) (users.User, error) { return r.user, nil }
+
+// UpdateProfile сохраняет изменения профиля и версию авторизации для
+// проверки частичного обновления.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - p: Переданные поля профиля.
+//   - version: Ожидаемая версия авторизации.
 func (r *profileUsers) UpdateProfile(_ context.Context, _ string, p users.UpdateProfileRequest, version int64) (users.User, error) {
 	r.calls++
 	r.version = version
@@ -34,9 +56,19 @@ func (r *profileUsers) UpdateProfile(_ context.Context, _ string, p users.Update
 
 type profilePolicy bool
 
+// Snapshot возвращает заданный признак включения LDAP в настройках профиля.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p profilePolicy) Snapshot(context.Context) (settings.Values, error) {
 	return settings.Values{LDAPEnabled: bool(p)}, nil
 }
+
+// TestProfileBioLDAPAndGuestScope проверяет ограничения изменения описания профиля для
+// пользователей LDAP и гостей.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestProfileBioLDAPAndGuestScope(t *testing.T) {
 	bio, name := "О себе", "Новое имя"
 	guest := "00000000-0000-4000-8000-000000000001"

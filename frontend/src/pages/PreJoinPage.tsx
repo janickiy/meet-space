@@ -49,7 +49,11 @@ interface JoinIdentity {
   guestEntry: boolean;
 }
 
-/** Локальный захват служит только предпросмотру. Клиент SFU создаётся после допуска. */
+/**
+ * Локальный захват служит только предпросмотру. Клиент SFU создаётся после допуска.
+ *
+ * @param invitation — Признак входа по приглашению.
+ */
 export function PreJoinPage({
   invitation,
 }: { invitation?: { code: string; meeting: Invite } } = {}) {
@@ -82,6 +86,11 @@ export function PreJoinPage({
   const client = useQueryClient();
   const conference = useQuery({
     queryKey: ["prejoin-conference", user?.id, id, inviteCode],
+    /**
+     * Получает сведения для входа по приглашению или идентификатору встречи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       inviteCode ? api.invite(inviteCode, signal) : api.conference(id, signal),
     enabled: !!id && (!rawInviteCode || !!inviteCode),
@@ -104,6 +113,11 @@ export function PreJoinPage({
   const identityGeneration = useRef(0);
 
   // Обновление от старого пользователя не может изменить настройки новой сессии.
+  /**
+   * Обновляет настройки устройств перед входом.
+   *
+   * @param update — Изменение настроек устройств.
+   */
   const setPreferences = useCallback(
     (update: (current: DevicePreferences) => DevicePreferences) => {
       setOwnedPreferences((current) =>
@@ -140,6 +154,7 @@ export function PreJoinPage({
     typeof HTMLMediaElement !== "undefined" &&
     "setSinkId" in HTMLMediaElement.prototype;
 
+  /** Перечитывает список устройств браузера. */
   const refreshDevices = useCallback(async () => {
     const owner = preferencesOwnerRef.current;
     const expectedIdentity = identityGeneration.current;
@@ -188,6 +203,11 @@ export function PreJoinPage({
     }
   }, [setPreferences]);
 
+  /**
+   * Останавливает захват выбранного источника.
+   *
+   * @param kind — Вид устройства захвата или воспроизведения.
+   */
   const stopInput = useCallback((kind: InputKind) => {
     generation.current[kind] += 1;
     const track = tracks.current[kind];
@@ -295,6 +315,11 @@ export function PreJoinPage({
     const samples = new Uint8Array(analyser.fftSize);
     let frame = 0;
     let lastUpdate = 0;
+    /**
+     * Измеряет громкость микрофона для предварительного просмотра.
+     *
+     * @param at — Время текущего замера в миллисекундах.
+     */
     const sample = (at: number) => {
       analyser.getByteTimeDomainData(samples);
       if (at - lastUpdate >= 100) {
@@ -315,6 +340,13 @@ export function PreJoinPage({
     };
   }, [audioTrack]);
 
+  /**
+   * Запускает или прекращает захват звука либо видео.
+   *
+   * @param kind — Вид устройства захвата или воспроизведения.
+   * @param enabled — Включено ли действие.
+   * @param preferredId — Идентификатор предпочтительного устройства.
+   */
   async function capture(
     kind: InputKind,
     enabled: boolean,
@@ -345,6 +377,11 @@ export function PreJoinPage({
     }
     const request = generation.current[kind];
     setBusy((current) => ({ ...current, [kind]: true }));
+    /**
+     * Формирует ограничения захвата для выбранного устройства.
+     *
+     * @param deviceId — Идентификатор устройства.
+     */
     const constraints = (deviceId: string): MediaStreamConstraints =>
       kind === "audio"
         ? {
@@ -424,6 +461,7 @@ export function PreJoinPage({
         .filter((item) => item !== track)
         .forEach((item) => item.stop());
       tracks.current[kind] = track;
+      /** Обновляет предварительный просмотр после остановки дорожки устройства. */
       track.onended = () => {
         if (
           !mounted.current ||
@@ -543,6 +581,7 @@ export function PreJoinPage({
   }
 
   const join = useMutation({
+    /** Запрашивает вход в конференцию. */
     mutationFn: async () => {
       if (!preferencesReady || startupError)
         throw new Error("prejoin_preferences_not_ready");
@@ -594,6 +633,14 @@ export function PreJoinPage({
         identity,
       };
     },
+    /**
+     * Переходит к встрече после проверки актуальности аккаунта.
+     *
+     * @param membership — Данные и права текущего участника встречи.
+     * @param userId — Идентификатор пользователя.
+     * @param entryPreferences — Настройки устройств перед входом.
+     * @param identity — Данные для проверки неизменности аккаунта.
+     */
     onSuccess: ({ membership, userId, entryPreferences, identity }) => {
       if (!joinIdentityIsCurrent(identity, userId)) return;
       saveDevicePreferences(userId, entryPreferences);
@@ -681,6 +728,12 @@ export function PreJoinPage({
   const restricted =
     self.data?.status === "rejected" || self.data?.status === "kicked";
   const canJoin = !closed && meeting.status !== "scheduled" && !restricted;
+  /**
+   * Готовит варианты выбора микрофона или камеры.
+   *
+   * @param kind — Вид устройства захвата или воспроизведения.
+   * @param selected — Выбранное устройство.
+   */
   const inputOptions = (kind: MediaDeviceKind, selected: string) => {
     const options = devices.filter(
       (device) => device.kind === kind && device.deviceId,

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -16,19 +24,39 @@ type mailSettingsFixture struct {
 	err    error
 }
 
+// Snapshot возвращает тестовые настройки почты или заданную ошибку.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *mailSettingsFixture) Snapshot(context.Context) (settings.Values, error) {
 	return p.values, p.err
 }
+
+// SMTP возвращает параметры тестового SMTP-сервера или заданную ошибку.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
 func (p *mailSettingsFixture) SMTP(context.Context) (settings.SMTPConfig, error) {
 	return p.smtp, p.err
 }
 
 type mailFallbackFixture struct{ calls int }
 
+// Send подсчитывает вызовы резервного почтового провайдера.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Тестовое письмо.
 func (p *mailFallbackFixture) Send(context.Context, integrations.EmailMessage) error {
 	p.calls++
 	return nil
 }
+
+// TestSettingsEmailModeAndDisableApplyWithoutRestart проверяет смену режима отправки и
+// отключение почты без перезапуска.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsEmailModeAndDisableApplyWithoutRestart(t *testing.T) {
 	ctx := context.Background()
 	settings := &mailSettingsFixture{}
@@ -56,6 +84,12 @@ func TestSettingsEmailModeAndDisableApplyWithoutRestart(t *testing.T) {
 		t.Fatal("send ignores settings failure")
 	}
 }
+
+// TestSettingsEmailKeepsExistingHTTPProvider проверяет сохранение действующего
+// HTTP-провайдера отправки писем.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSettingsEmailKeepsExistingHTTPProvider(t *testing.T) {
 	fallback := &mailFallbackFixture{}
 	provider := settingsEmail{settings: &mailSettingsFixture{}, fallback: fallback, fallbackMode: "http"}

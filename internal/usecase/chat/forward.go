@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package chat
 
 import (
@@ -10,14 +18,47 @@ import (
 )
 
 type ForwardRepository interface {
+	// PrepareForward проверяет право пересылки и возвращает снимок исходных сообщений.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, от имени которого выполняется запрос.
+	//   - arg3: идентификатор чата назначения.
+	//   - arg4: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+	//   - arg5: отпечаток параметров запроса для проверки повторной пересылки.
 	PrepareForward(context.Context, string, string, domain.ForwardRequest, string) (domain.ForwardPlan, error)
+	// CommitForward фиксирует пересылку после повторной проверки сообщений и скопированных
+	// вложений.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор пользователя, от имени которого выполняется запрос.
+	//   - arg3: идентификатор чата назначения.
+	//   - arg4: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
+	//   - arg5: отпечаток параметров запроса для проверки повторной пересылки.
+	//   - arg6: снимок исходных сообщений до начала копирования.
+	//   - arg7: соответствие идентификаторов исходных вложений идентификаторам их копий.
 	CommitForward(context.Context, string, string, domain.ForwardRequest, string, []domain.Message, map[string]string) ([]domain.Message, bool, error)
 }
 
 type ForwardStorage interface {
+	// CopyAttachment создаёт независимую закрытую копию вложения с сохранением MIME-типа и
+	// контрольной суммы.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ключ исходного объекта в хранилище.
+	//   - arg3: ключ создаваемой копии вложения в хранилище.
 	CopyAttachment(context.Context, string, string) error
 }
 
+// Forward пересылает разрешённые сообщения в целевой чат с независимыми копиями вложений.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - request: исходный чат, упорядоченные идентификаторы сообщений и ключ повтора.
 func (s *Service) Forward(ctx context.Context, user, target string, request domain.ForwardRequest) ([]domain.Message, bool, error) {
 	request, fingerprint, err := domain.NormalizeForward(request)
 	if err != nil {
@@ -61,6 +102,14 @@ func (s *Service) Forward(ctx context.Context, user, target string, request doma
 	return result, created, err
 }
 
+// copyForwardAttachment копирует одно вложение в хранилище целевого чата.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - target: идентификатор чата назначения.
+//   - batch: идентификатор пакета пересылки.
+//   - source: метаданные исходного вложения.
 func (s *Service) copyForwardAttachment(ctx context.Context, user, target, batch string, source domain.Attachment) (result domain.Attachment, err error) {
 	storage, ok := s.storage.(ForwardStorage)
 	if !ok {

@@ -5,6 +5,12 @@ const PLATFORM_LOGOS = {
   windows: "/branding/windows.svg",
 } as const;
 
+/**
+ * Выводит логотип выбранной платформы.
+ *
+ * @param platform — Платформа клиентского приложения.
+ * @param size — Размер значка в пикселях.
+ */
 export function PlatformLogo({
   platform,
   size = 24,

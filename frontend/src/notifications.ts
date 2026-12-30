@@ -112,9 +112,6 @@ export function useNotificationStream(userId?: string) {
       const sound = createNotificationSound(userId);
       /**
        * connect открывает соединение, обрабатывает события и назначает повтор после временного отказа.
-       *
-       *
-       * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
        */
       const connect = async () => {
         try {

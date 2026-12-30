@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package errorlogs
 
 import (
@@ -9,6 +17,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestSanitizeDropsRawDiagnosticsAndBoundsFrames проверяет удаление исходной диагностики и
+// ограничение числа кадров стека.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestSanitizeDropsRawDiagnosticsAndBoundsFrames(t *testing.T) {
 	secret := "private_password_and_SQL_payload"
 	e := Sanitize(Event{Service: "api", Instance: "instance", Level: "ERROR", Code: "unrecognized." + secret, Message: secret, Route: "/api/v1/reset?token=" + secret, RequestID: secret, Release: "release-1", Stack: []Frame{{File: "https://private.invalid/" + secret, Line: 1, Column: 1}, {File: "index-abcdefgh123.js", Line: 3, Column: 9}}})
@@ -28,6 +41,11 @@ func TestSanitizeDropsRawDiagnosticsAndBoundsFrames(t *testing.T) {
 		t.Fatal("safe caller digest lost")
 	}
 }
+
+// TestErrorQueryAndCursorValidation проверяет параметры поиска ошибок и формат курсора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestErrorQueryAndCursorValidation(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	e := Event{ID: uuid.NewString(), LastSeen: now}
@@ -48,6 +66,11 @@ func TestErrorQueryAndCursorValidation(t *testing.T) {
 	}
 }
 
+// TestUUIDsAreCanonicalForBoundedStorage проверяет каноническую длину и формат
+// UUID для хранения в журнале.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUUIDsAreCanonicalForBoundedStorage(t *testing.T) {
 	id := uuid.New()
 	urn := id.URN()

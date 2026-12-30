@@ -5,6 +5,11 @@ export const LOGOUT_KEY = "meet.auth.logout.v1";
 export const ACCOUNT_CHANGE_KEY = "meet.auth.account-change.v1";
 // Доступ к вкладкам предоставляется только общедоступным пользователям ID и nonce; учетные
 // данные не предоставляются.
+/**
+ * Уведомляет другие вкладки о выбранном аккаунте без передачи токена.
+ *
+ * @param id — Идентификатор выбранного пользователя или null при выходе.
+ */
 export function announceAccount(id: string | null) {
   try {
     localStorage.setItem(
@@ -15,6 +20,7 @@ export function announceAccount(id: string | null) {
     /* Память все еще работает. */
   }
 }
+/** Читает проверенный идентификатор последнего выбранного аккаунта. */
 export function selectedAccountID(): string | undefined {
   try {
     const value = JSON.parse(
@@ -41,9 +47,9 @@ export interface Session {
 }
 
 /**
- * Return the client-side token lifetime ceiling for the supplied user.
- * This cache hint never replaces the server's JWT and membership checks.
- * @param user User metadata returned by the API or validated from the session cache.
+ * Определяет верхнюю границу срока хранения токена в браузере без подмены серверной проверки.
+ *
+ * @param user — Учётная запись пользователя.
  */
 export function accessTokenTTLSeconds(
   user?: Pick<User, "guestConferenceId">,
@@ -57,8 +63,7 @@ export function accessTokenTTLSeconds(
 /**
  * readSession читает и проверяет сохранённую клиентскую сессию и отвергает повреждённое значение.
  *
- *
- * @returns Session | null — вычисленное значение: data as Session; null.
+ * @returns Сохранённая сессия или null, если данные отсутствуют или повреждены.
  */
 export function readSession(): Session | null {
   try {
@@ -115,8 +120,6 @@ export function readSession(): Session | null {
  *
  * @args
  *   - session (Session | null) — проверенная клиентская сессия либо null для удаления.
- *
- * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
  */
 export function saveSession(session: Session | null) {
   try {
@@ -136,6 +139,7 @@ export function hasLogoutMarker(): boolean {
   }
 }
 
+/** Сохраняет отметку о явном выходе пользователя. */
 export function markLogout(): void {
   try {
     localStorage.setItem(LOGOUT_KEY, `${Date.now()}:${crypto.randomUUID()}`);
@@ -144,6 +148,7 @@ export function markLogout(): void {
   }
 }
 
+/** Снимает отметку о выходе. */
 export function clearLogoutMarker(): void {
   try {
     localStorage.removeItem(LOGOUT_KEY);
@@ -155,7 +160,7 @@ export function clearLogoutMarker(): void {
  * safeNext проверяет локальный путь возврата после авторизации и исключает внешний переход.
  *
  * @args
- *   - value (string | null) — значение для проверки, преобразования или отображения.
+ *   - value (string | null) — предложенный адрес перехода после входа.
  *
  * @return Поддерживаемый путь приложения с параметрами либо "/" для небезопасного адреса.
  */
@@ -197,9 +202,9 @@ const RETURN_DESTINATIONS = [
  * inviteCode извлекает допустимый код приглашения из кода или ссылки.
  *
  * @args
- *   - value (string) — значение для проверки, преобразования или отображения.
+ *   - value (string) — код приглашения или ссылка на встречу.
  *
- * @returns string | null — вычисленное значение: trimmed; null; match?.[1] || null.
+ * @returns Код приглашения или null, если строка не подходит.
  */
 export function inviteCode(value: string): string | null {
   const trimmed = value.trim();
@@ -221,7 +226,7 @@ export function inviteCode(value: string): string | null {
  * @args
  *   - code (string) — проверенный код приглашения.
  *
- * @returns вычисленные данные текущего шага, которые использует вызывающая операция.
+ * @returns Абсолютная ссылка на приглашение для текущего сайта.
  */
 export const inviteLink = (code: string) =>
   `${window.location.origin}/i/${encodeURIComponent(code)}`;
@@ -229,9 +234,9 @@ export const inviteLink = (code: string) =>
  * formatDate форматирует временную отметку для отображения даты и времени встречи.
  *
  * @args
- *   - value (string) — значение для проверки, преобразования или отображения.
+ *   - value (string) — дата и время в строковом представлении.
  *
- * @returns вычисленные данные текущего шага, которые использует вызывающая операция.
+ * @returns Дата и время в русском формате и часовом поясе пользователя.
  */
 export const formatDate = (value: string) =>
   new Intl.DateTimeFormat("ru-RU", {
@@ -242,9 +247,9 @@ export const formatDate = (value: string) =>
  * utf8Bytes считает длину строки в байтах UTF-8.
  *
  * @args
- *   - value (string) — значение для проверки, преобразования или отображения.
+ *   - value (string) — строка для измерения длины в байтах.
  *
- * @returns вычисленное значение: new TextEncoder().encode(value).length.
+ * @returns Количество байтов в представлении UTF-8.
  */
 export const utf8Bytes = (value: string) =>
   new TextEncoder().encode(value).length;
@@ -252,9 +257,9 @@ export const utf8Bytes = (value: string) =>
  * passwordLength считает символы Unicode пароля без привязки к числу байтов.
  *
  * @args
- *   - value (string) — значение для проверки, преобразования или отображения.
+ *   - value (string) — пароль для подсчёта символов.
  *
- * @returns вычисленное значение: Array.from(value).length.
+ * @returns Количество кодовых точек Unicode в пароле.
  */
 export const passwordLength = (value: string) => Array.from(value).length;
 /**

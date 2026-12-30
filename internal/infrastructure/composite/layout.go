@@ -65,6 +65,10 @@ func GridLayout(tracks []media.Track, width, height int) Layout {
 		}
 	}
 
+	// less сортирует дорожки по идентификатору участника, а затем по идентификатору дорожки.
+	//
+	// @Parameters:
+	//   - items: срез дорожек, порядок которых меняется на месте.
 	less := func(items []media.Track) {
 		sort.Slice(items,
 

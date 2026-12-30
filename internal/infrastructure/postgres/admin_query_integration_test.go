@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -22,14 +30,32 @@ type adminQueryTrace struct {
 	statements []string
 }
 
+// Trace добавляет выполненный SQL-запрос в журнал теста.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Время начала запроса.
+//   - query: Функция получения SQL и числа строк.
+//   - arg4: Ошибка выполнения.
 func (l *adminQueryTrace) Trace(_ context.Context, _ time.Time, query func() (string, int64), _ error) {
 	sql, _ := query()
 	l.statements = append(l.statements, sql)
 }
 
+// TestAuditAdminConferencePageUsesRecordingIndex проверяет использование индекса записей на
+// странице конференций администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminConferencePageUsesRecordingIndex(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
+
+	// exec выполняет SQL-команду в тестовой базе и останавливает тест при ошибке.
+	//
+	// @Parameters:
+	//   - query: Текст SQL-команды.
+	//   - args: Значения параметров команды.
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if err := db.Exec(query, args...).Error; err != nil {
@@ -79,6 +105,11 @@ func TestAuditAdminConferencePageUsesRecordingIndex(t *testing.T) {
 	}
 }
 
+// TestAuditAdminSearchIndexesAndPredicates проверяет наличие поисковых индексов и условия их
+// использования в административных запросах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminSearchIndexesAndPredicates(t *testing.T) {
 	db := auditDatabase(t)
 	for attempt := 0; attempt < 2; attempt++ {
@@ -106,6 +137,11 @@ func TestAuditAdminSearchIndexesAndPredicates(t *testing.T) {
 	}
 }
 
+// TestAuditAdminIndexedSearchPreservesFieldAndLiteralSemantics проверяет поиск по отдельным полям и
+// буквальную обработку спецсимволов после индексации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminIndexedSearchPreservesFieldAndLiteralSemantics(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -153,6 +189,11 @@ func TestAuditAdminIndexedSearchPreservesFieldAndLiteralSemantics(t *testing.T) 
 	}
 }
 
+// TestAuditAdminQueryCancellationReleasesPoolWaiters проверяет прекращение ожидания свободного
+// соединения при отмене запроса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminQueryCancellationReleasesPoolWaiters(t *testing.T) {
 	db := auditDatabase(t)
 	sqlDB, err := db.DB()
@@ -197,6 +238,11 @@ func TestAuditAdminQueryCancellationReleasesPoolWaiters(t *testing.T) {
 	}
 }
 
+// TestAuditAdminPaginationStableForEqualSortValues проверяет устойчивый порядок страниц при
+// одинаковых значениях поля сортировки.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditAdminPaginationStableForEqualSortValues(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

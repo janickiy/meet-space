@@ -28,7 +28,11 @@ export function MeetingInvitationLink({ link }: { link: string }) {
   );
 }
 
-/** Показывает QR-код ссылки приглашения в карточке встречи или окне отправки ссылки. */
+/**
+ * Показывает QR-код ссылки приглашения в карточке встречи или окне отправки ссылки.
+ *
+ * @param link — Ссылка для перехода.
+ */
 export function MeetingInvitationQRCode({ link }: { link: string }) {
   return (
     <figure className="meeting-share-qr">

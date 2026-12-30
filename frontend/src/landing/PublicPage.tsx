@@ -4,7 +4,11 @@ import { DownloadPage, SelfHostedOverview } from "../pages/MarketingPages";
 import { LegalPage } from "../pages/LegalPages";
 import type { PublicPath } from "./metadata";
 
-/** Public rendering deliberately excludes account, API, and appearance providers. */
+/**
+ * Отображает публичную страницу без контекстов аккаунта, API и оформления.
+ *
+ * @param path — Путь к запрашиваемому ресурсу.
+ */
 export function PublicPage({ path }: { path: PublicPath }) {
   if (path === "/docs" || path.startsWith("/docs/")) {
     return (

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package config
 
 import (
@@ -17,7 +25,12 @@ type AdminConfig struct {
 	TrustedProxies []string
 }
 
-// LoadAdmin validates an independent HTTPS origin; request forwarding headers never determine it.
+// LoadAdmin проверяет отдельный HTTPS-адрес административного интерфейса независимо от заголовков
+// прокси.
+//
+// @Parameters:
+//   - publicURL: публичный адрес приложения для проверки разделения источников.
+//   - trustedProxies: адреса и подсети доверенных прокси.
 func LoadAdmin(publicURL string, trustedProxies []string) (AdminConfig, error) {
 	c := AdminConfig{HTTPPort: 8082, HTTPSPort: 8081, TrustedProxies: trustedProxies}
 	var err error

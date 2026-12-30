@@ -2,6 +2,11 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
 
+/**
+ * Формирует воспроизводимый UUID для строки списка.
+ *
+ * @param number — числовая часть идентификатора.
+ */
 const uuid = (number) =>
   `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const stamp = "2026-01-15T12:00:00Z";
@@ -13,6 +18,11 @@ const user = {
   createdAt: stamp,
   updatedAt: stamp,
 };
+/**
+ * Создаёт двенадцать записей для проверки перехода между страницами.
+ *
+ * @param make — функция создания записи по её порядковому номеру.
+ */
 const fixtures = (make) => Array.from({ length: 12 }, (_, i) => make(i + 1));
 const meetings = fixtures((number) => ({
   id: uuid(100 + number),
@@ -45,13 +55,28 @@ const notifications = fixtures((number) => ({
   readAt: null,
 }));
 
+/**
+ * Перехватывает запросы списков и подставляет тестовые страницы данных.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ */
 async function mockAPI(page) {
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.replace("/api/v1", "");
     const offset = Number(url.searchParams.get("offset") || 0);
     const limit = Number(url.searchParams.get("limit") || 10);
+    /**
+     * Передаёт клиенту тестовый ответ для списка.
+     *
+     * @param json — данные для ответа в формате JSON.
+     */
     const send = (json) => route.fulfill({ json });
+    /**
+     * Выделяет запрошенную страницу списка с учётом смещения и лимита.
+     *
+     * @param items — весь набор записей.
+     */
     const sendPage = (items) =>
       send({
         items: items.slice(offset, offset + limit),
@@ -75,6 +100,12 @@ async function mockAPI(page) {
   });
 }
 
+/**
+ * Проверяет, что навигация расположена ниже последней строки списка.
+ *
+ * @param rows — локатор строк списка.
+ * @param navigation — локатор панели навигации.
+ */
 async function assertBelow(rows, navigation) {
   const last = rows.last();
   await last.waitFor({ state: "visible" });

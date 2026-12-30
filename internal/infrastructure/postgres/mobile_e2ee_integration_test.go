@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -28,12 +36,22 @@ import (
 
 type mobileTestLimiter struct{}
 
+// Allow разрешает запросы в тесте мобильного клиента без ограничения частоты.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ счётчика.
+//   - arg3: Лимит запросов.
+//   - arg4: Длительность окна.
 func (mobileTestLimiter) Allow(context.Context, string, int, time.Duration) (ratelimit.Result, error) {
 	return ratelimit.Result{Allowed: true}, nil
 }
 
-// Exercise the actual mobile asset and the independent web bundle against
-// production API handlers and an isolated, disposable PostgreSQL schema.
+// TestAuditMobileE2EE проверяет совместимость мобильной сборки и отдельного веб-клиента через
+// штатные обработчики API и временную схему PostgreSQL.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditMobileE2EE(t *testing.T) {
 	if os.Getenv("MEETSPACE_MOBILE_TEST") != "1" {
 		t.Skip("requires npm run build:mobile, Chrome and Playwright")
@@ -50,6 +68,8 @@ func TestAuditMobileE2EE(t *testing.T) {
 		t.Fatal(err)
 	}
 	auth.WithSessions(NewAuthSessionRepository(db))
+
+	// signIn создаёт тестовую учётную запись и выполняет вход для мобильного клиента.
 	signIn := func() users.LoginResponse {
 		id := reactionAccount(t, db)
 		result, err := auth.Login(ctx, users.LoginRequest{Email: id + "@example.invalid", Password: "synthetic-password"})

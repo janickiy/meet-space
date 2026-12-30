@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -29,8 +37,21 @@ type blockedList struct {
 	started chan struct{}
 }
 
+// Account имитирует успешную проверку аккаунта для получения списка переписок.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (r *blockedList) Account(context.Context, string) error { return nil }
 
+// ListFiltered сигнализирует о начале чтения переписок и моделирует отмену запроса.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Курсор страницы.
+//   - arg4: Размер страницы.
+//   - arg5: Фильтр переписок.
 func (r *blockedList) ListFiltered(ctx context.Context, _, _ string, _ int, _ personal.ListFilter) (personal.Page, error) {
 	close(r.started)
 	select {
@@ -45,12 +66,21 @@ type blockedProviders struct {
 	started chan struct{}
 }
 
+// Enabled дожидается отмены контекста и возвращает ошибку чтения настроек входа.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
 func (p *blockedProviders) Enabled(ctx context.Context) (bool, error) {
 	close(p.started)
 	<-ctx.Done()
 	return false, fmt.Errorf("load provider settings: %w", ctx.Err())
 }
 
+// TestAuthProvidersClientDisconnect проверяет отмену чтения способов входа при
+// разрыве соединения клиентом.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuthProvidersClientDisconnect(t *testing.T) {
 	reader := &blockedProviders{started: make(chan struct{})}
 	assertClientDisconnect(t, "/auth/providers", reader.started, func(router *gin.Engine) {
@@ -58,6 +88,11 @@ func TestAuthProvidersClientDisconnect(t *testing.T) {
 	})
 }
 
+// TestConversationListClientDisconnect проверяет отмену получения списка
+// переписок при отключении клиента.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConversationListClientDisconnect(t *testing.T) {
 	repo := &blockedList{started: make(chan struct{})}
 	assertClientDisconnect(t, "/conversations", repo.started, func(router *gin.Engine) {
@@ -66,7 +101,14 @@ func TestConversationListClientDisconnect(t *testing.T) {
 	})
 }
 
-// Use a real HTTP connection so net/http cancels the request, just as on a tab reload.
+// assertClientDisconnect обрывает реальное HTTP-соединение после начала обработки, воспроизводя
+// отмену запроса при перезагрузке вкладки.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - path: Путь запрашиваемого ресурса.
+//   - started: Сигнал начала обработки запроса.
+//   - register: Функция регистрации проверяемого маршрута.
 func assertClientDisconnect(t *testing.T, path string, started <-chan struct{}, register func(*gin.Engine)) {
 	t.Helper()
 	original := slog.Default()
@@ -114,10 +156,22 @@ func assertClientDisconnect(t *testing.T, path string, started <-chan struct{}, 
 
 type interruptedLimiter struct{ err error }
 
+// Allow имитирует ошибку обращения к Redis при проверке частоты запросов.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Ключ счётчика.
+//   - arg3: Лимит запросов.
+//   - arg4: Длительность окна.
 func (l interruptedLimiter) Allow(context.Context, string, int, time.Duration) (ratelimit.Result, error) {
 	return ratelimit.Result{}, fmt.Errorf("check redis rate limit: %w", l.err)
 }
 
+// TestRateLimitCancellation проверяет обработку отмены запроса во время
+// обращения к ограничителю частоты.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRateLimitCancellation(t *testing.T) {
 	for _, tc := range []struct {
 		name string

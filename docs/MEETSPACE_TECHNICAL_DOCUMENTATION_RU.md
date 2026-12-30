@@ -514,7 +514,7 @@ MeetSpace предназначен для встреч и повседневно
 
 Параметры определены в `internal/config/composite.go`: `RECORDING_WIDTH`, `RECORDING_HEIGHT`, `RECORDING_FPS`, `RECORDING_FFMPEG_CONCURRENCY` (по умолчанию 1), `RECORDING_MAX_ACTIVE` (2), `RECORDING_MAX_MIB` (10240), `RECORDING_MAX_DURATION` (4h), сроки временного права обработки и интервалы опроса, `RECORDING_KEEP_LOCAL` (false). Ограничение объёма при приёме учитывает только полученные байты RTP. Это не квота на весь каталог временных файлов (Spool), где также находятся перекодированные копии. На обработку одного сегмента FFmpeg отводится не более двух минут.
 
-Источники: `internal/infrastructure/composite/capture.go`, `internal/infrastructure/composite/composer.go`, `internal/infrastructure/composite/layout.go`, `internal/infrastructure/composite/audio.go`, `internal/infrastructure/composite/archive.go`, `internal/config/composite.go`.
+Источники: `internal/infrastructure/composite/capture.go`, `internal/infrastructure/composite/composer.go`, `internal/infrastructure/composite/layout.go`, `internal/infrastructure/composite/archive.go`, `internal/config/composite.go`.
 
 <a id="section-015"></a>
 
@@ -824,7 +824,7 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 ## 4.3. Конференции, участники и приглашения
 
-Регистрация маршрутов и обработчики: `internal/transport/http/guest_routes.go`, `internal/transport/http/invitation_routes.go`, `internal/transport/http/platform_routes.go`.
+Регистрация маршрутов и обработчики: `internal/transport/http/invitation_routes.go`, `internal/transport/http/platform_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
@@ -903,7 +903,7 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 ## 4.6. Управление чатом конференции
 
-Регистрация маршрутов и обработчики: `internal/transport/http/chat_actions_routes.go`.
+Регистрация маршрутов и обработчики: `internal/transport/http/chat_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
@@ -977,7 +977,7 @@ Cookie `meetrix_session` и `meetrix_account_<UUID>` имеют атрибуты
 
 ## 4.9. Поиск в диалогах и защищённые файлы групп
 
-Регистрация маршрутов и обработчики: `internal/transport/http/personal_asset_routes.go`, `internal/transport/http/personal_search_routes.go`.
+Регистрация маршрутов и обработчики: `internal/transport/http/personal_routes.go`.
 
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
@@ -1102,7 +1102,7 @@ SSE (Server-Sent Events) — длительное HTTP-соединение дл
 | Метод и путь | Доступ и назначение | Запрос | Ответ и ошибки |
 |---|---|---|---|
 | `GET /api/v1/capabilities` | Bearer; доступ разрешён и гостям<br>Узнать, какие функции доступны в текущей конфигурации платформы | Без тела и параметров query | 200: status,capabilities: liveCaptions,transcription,aiSummary,semanticSearch,meetingAnalytics,recordingModes; buildVersion<br>Ошибки: 401 |
-| `GET /api/v1/admin/summary` | Bearer аккаунта; users.is_admin=true; признак проверяется в БД при каждом запросе<br>Получить административную сводку о работе платформы | Без тела и параметров query | 200: status,item: asOf,activeConferences,joinedParticipants,activeRecordings,queuedJobs,failed*24h,apiReady,mediaWorkerReady,dependencies,recentFailures<br>Ошибки: 401; 403 — пользователь не является глобальным администратором; 503 — зависимости недоступны |
+| `GET /api/v1/platform/summary` | Bearer аккаунта; users.is_admin=true; признак проверяется в БД при каждом запросе<br>Получить административную сводку о работе платформы | Без тела и параметров query | 200: status,item: asOf,activeConferences,joinedParticipants,activeRecordings,queuedJobs,failed*24h,apiReady,mediaWorkerReady,dependencies,recentFailures<br>Ошибки: 401; 403 — пользователь не является глобальным администратором; 503 — зависимости недоступны |
 | `POST /api/v1/client-errors` | Публичный маршрут; CLIENT_TELEMETRY_ENABLED=true<br>Передать ограниченный набор сведений об ошибке браузера | Content-Type — application/json; размер ≤8192 байт; JSON version*,route* из разрешённого списка,code*=uncaught_error/unhandled_rejection/react_render_error,browser*=chromium/firefox/safari/edge/other,stack — до 5 элементов {file,line,column}; file — имя JS-файла сборки | 202, без тела<br>Ошибки: 404 — функция отключена; 415 — неверный MIME-тип; 413 — превышен размер; 400 — неверный JSON или значение вне разрешённого списка; 429 — превышены 30 запросов на IP либо 300 запросов глобально в минуту |
 
 <a id="section-038"></a>

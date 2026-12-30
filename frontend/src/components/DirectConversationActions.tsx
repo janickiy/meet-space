@@ -16,7 +16,7 @@ import {
   updateDirectConversation,
 } from "../directConversations";
 import { revokePersonalConversation } from "../personalRealtime";
-import { personalInfoLink } from "../personalInfoNavigation";
+import { personalInfoLink } from "../navigation";
 import type { DirectConversation } from "../types";
 import { FolderPicker } from "./FolderPicker";
 import { ItemActions } from "./ItemActions";
@@ -73,15 +73,25 @@ export function DirectConversationActions({
       controller.current?.abort();
     };
   }, []);
+  /** Возвращает фокус на кнопку меню. */
   const returnFocus = () =>
     root.current?.querySelector<HTMLButtonElement>("button") || null;
-  /** Проверяет, что ответ относится к текущей операции, а не к прежней учётной записи или диалогу. */
+  /**
+   * Проверяет, что ответ относится к текущей операции, а не к прежней учётной записи или диалогу.
+   *
+   * @param pending — Параметры ожидающей операции.
+   */
   const currentOperation = (pending: DirectConversationOperation) =>
     mounted.current &&
     activeScope.current === pending.scope &&
     operation.current === pending;
   const write = useMutation({
     mutationKey,
+    /**
+     * Выполняет выбранную операцию с перепиской.
+     *
+     * @param pending — Параметры ожидающей операции.
+     */
     mutationFn: (
       pending: DirectConversationOperation,
     ): Promise<{
@@ -110,6 +120,12 @@ export function DirectConversationActions({
         signal,
       );
     },
+    /**
+     * Обновляет данные после действия с перепиской.
+     *
+     * @param response — Ответ сервера.
+     * @param pending — Параметры ожидающей операции.
+     */
     onSuccess: (response, pending) => {
       if (!currentOperation(pending)) return;
       const action = pending.action;
@@ -163,6 +179,12 @@ export function DirectConversationActions({
         invalidateFolders(client, actorId),
       ]);
     },
+    /**
+     * Показывает ошибку актуальной операции.
+     *
+     * @param error — Ошибка операции.
+     * @param pending — Параметры ожидающей операции.
+     */
     onError: (error, pending) => {
       if (!currentOperation(pending)) return;
       if (error instanceof ApiError && [403, 404].includes(error.status)) {
@@ -180,6 +202,13 @@ export function DirectConversationActions({
           navigate(personalInfoLink("", location.search), { replace: true });
       }
     },
+    /**
+     * Завершает ожидание ответа для текущей операции.
+     *
+     * @param _data — Результат запроса, который не требуется для очистки.
+     * @param _error — Ошибка операции, обрабатываемая отдельно.
+     * @param pending — Параметры ожидающей операции.
+     */
     onSettled: (_data, _error, pending) => {
       if (!currentOperation(pending)) return;
       operation.current = null;
@@ -199,6 +228,11 @@ export function DirectConversationActions({
     };
   }, [scope, write.reset]);
   const busy = otherBusy || write.isPending;
+  /**
+   * Запускает действие над диалогом.
+   *
+   * @param action — Команда меню переписки.
+   */
   const run = (action: "mute" | "clear" | "hide") => {
     if (gate.current || busy || !user) return;
     gate.current = true;
@@ -214,10 +248,16 @@ export function DirectConversationActions({
     controller.current = pending.controller;
     write.mutate(pending);
   };
+  /**
+   * Показывает выбранную форму действий.
+   *
+   * @param value — Выбранный диалог подтверждения.
+   */
   const open = (value: typeof dialog) => {
     write.reset();
     setDialog(value);
   };
+  /** Закрывает меню диалога. */
   const close = () => {
     if (!gate.current) setDialog(null);
   };
@@ -231,6 +271,7 @@ export function DirectConversationActions({
             label: "Информация",
             icon: <Info size={19} aria-hidden="true" />,
             disabled: busy,
+            /** Открывает сведения о собеседнике. */
             run: () =>
               navigate(
                 personalInfoLink(
@@ -250,18 +291,21 @@ export function DirectConversationActions({
               <BellOff size={19} aria-hidden="true" />
             ),
             disabled: busy,
+            /** Переключает уведомления диалога. */
             run: () => run("mute"),
           },
           {
             label: "Добавить в папку",
             icon: <FolderPlus size={19} aria-hidden="true" />,
             disabled: busy,
+            /** Открывает выбор папки. */
             run: () => open("folder"),
           },
           {
             label: "Очистить историю",
             icon: <Eraser size={19} aria-hidden="true" />,
             disabled: busy,
+            /** Открывает подтверждение очистки истории. */
             run: () => open("clear"),
           },
           {
@@ -269,6 +313,7 @@ export function DirectConversationActions({
             icon: <Trash2 size={19} aria-hidden="true" />,
             danger: true,
             disabled: busy,
+            /** Открывает подтверждение скрытия чата. */
             run: () => open("hide"),
           },
         ]}

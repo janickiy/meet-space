@@ -42,18 +42,39 @@ type ldapHTTPResources struct {
 	directory *directoryusecase.Service
 }
 
+// DirectoryStatus запрашивает состояние синхронизации тестового каталога.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
 func (r ldapHTTPResources) DirectoryStatus(ctx context.Context) (directory.SyncStatus, error) {
 	return r.directory.Status(ctx)
 }
+
+// DirectoryTest передаёт сервису каталога запрос проверки указанной версии настроек.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - revision: Версия конфигурации LDAP.
+//   - arg3: Данные для журнала администратора.
 func (r ldapHTTPResources) DirectoryTest(ctx context.Context, revision int64, _ admin.AuditInput) (directory.TestResult, error) {
 	return r.directory.Test(ctx, revision)
 }
+
+// DirectorySync ставит ручную синхронизацию каталога в очередь с записью в журнал.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - revision: Версия конфигурации LDAP.
+//   - audit: Данные действия администратора.
 func (r ldapHTTPResources) DirectorySync(ctx context.Context, revision int64, audit admin.AuditInput) error {
 	return r.directory.Enqueue(ctx, true, audit, revision)
 }
 
-// Проверка реальных HTTP-обработчиков, PostgreSQL и локального LLDAP. Членство Bob
-// временно меняется и восстанавливается; рабочая БД приложения не используется.
+// TestLocalLDAPEndToEnd проверяет полный путь входа через HTTP, изолированную базу PostgreSQL и
+// локальный LLDAP. Временное изменение членства Bob отменяется после теста.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLocalLDAPEndToEnd(t *testing.T) {
 	if os.Getenv("LDAP_DEV_E2E") != "1" {
 		t.Skip("set LDAP_DEV_E2E=1 and disposable MEETSPACE_AUDIT_POSTGRES_DSN")
@@ -113,6 +134,14 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// adminRequest отправляет запрос к административному API с cookie сессии администратора.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - path: Путь относительно корня административного API.
+	//   - body: Данные для сериализации в JSON.
+	//   - csrf: Нужно ли добавить токен защиты от CSRF.
 	adminRequest := func(method, path string, body any, csrf bool) *httptest.ResponseRecorder {
 		encoded, _ := json.Marshal(body)
 		req := httptest.NewRequest(method, admin.CookiePath+path, bytes.NewReader(encoded))
@@ -153,6 +182,13 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 		t.Fatalf("LDAP test did not see two allowed users: HTTP %d", checked.Code)
 	}
 	jobsRepo := NewJobRepository(db)
+
+	// syncNow ставит синхронизацию LDAP в очередь, выполняет задание и сверяет итоговый статус.
+	//
+	// @Parameters:
+	//   - revision: Версия настроек каталога.
+	//   - wantTotal: Ожидаемое число записей в отчёте.
+	//   - wantFailure: Ожидается ли ошибка синхронизации.
 	syncNow := func(revision int64, wantTotal int, wantFailure bool) {
 		t.Helper()
 		res := adminRequest("POST", "/directory/sync", map[string]int64{"revision": revision}, true)
@@ -205,6 +241,15 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 	public.POST("/api/v1/auth/login", handler.Login)
 	public.POST("/api/v1/auth/refresh", handler.Refresh)
 	public.GET("/api/v1/auth/me", httpmiddleware.Authenticate(auth), handler.Me)
+
+	// request отправляет запрос к публичному API с заданными данными авторизации.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - path: Путь запроса.
+	//   - body: Данные для сериализации в JSON.
+	//   - access: Токен доступа или пустая строка для запроса без токена.
+	//   - cookies: Файлы cookie, передаваемые с запросом.
 	request := func(method, path string, body any, access string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(body)
 		req := httptest.NewRequest(method, path, bytes.NewReader(data))
@@ -220,6 +265,14 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 		public.ServeHTTP(res, req)
 		return res
 	}
+
+	// login проверяет статус входа через LDAP, а при успехе также источник авторизации и защиту
+	// cookie сессии.
+	//
+	// @Parameters:
+	//   - email: Электронный адрес сотрудника.
+	//   - password: Пароль для проверки входа.
+	//   - expected: Ожидаемый код HTTP.
 	login := func(email, password string, expected int) (users.LoginResponse, []*http.Cookie) {
 		t.Helper()
 		res := request("POST", "/api/v1/auth/login", users.LoginRequest{Email: email, Password: password}, "", nil)
@@ -267,6 +320,11 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 	syncNow(1, 1, false)
 	meCode := request("GET", "/api/v1/auth/me", nil, bob.AccessToken, nil).Code
 	refreshCode := request("POST", "/api/v1/auth/refresh", map[string]any{}, "", bobCookies).Code
+
+	// denied определяет, указывает ли ответ сервера на отказ в доступе.
+	//
+	// @Parameters:
+	//   - code: Полученный код HTTP.
 	denied := func(code int) bool { return code == 401 || code == 403 }
 	if !denied(meCode) || !denied(refreshCode) {
 		t.Fatalf("removed user retained SID access: me=%d refresh=%d", meCode, refreshCode)
@@ -329,9 +387,23 @@ func TestLocalLDAPEndToEnd(t *testing.T) {
 	t.Log("LDAPS settings, CSRF/revision, import, unified email login/SID, group removal, stable identity, exclusive modes and no local fallback passed")
 }
 
+// localLLDAPGroupMembership возвращает функцию изменения членства
+// пользователя в группе локального LLDAP.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - password: Пароль администратора тестового каталога.
 func localLLDAPGroupMembership(t *testing.T, password string) func(string, bool) {
 	t.Helper()
 	client := &http.Client{Timeout: 10 * time.Second}
+
+	// post отправляет команду управления локальным сервером LLDAP и разбирает ответ.
+	//
+	// @Parameters:
+	//   - path: Путь к методу API тестового сервера.
+	//   - token: Токен доступа или пустая строка для запроса без токена.
+	//   - body: Данные команды в формате JSON.
+	//   - result: Указатель для разбора JSON-ответа.
 	post := func(path, token string, body any, result any) {
 		t.Helper()
 		encoded, _ := json.Marshal(body)

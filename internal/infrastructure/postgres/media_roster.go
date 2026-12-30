@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,6 +23,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// MediaEncryption возвращает состояние шифрования медиапотоков и доступные участнику данные
+// комнаты.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор конференции.
 func (r *ConferenceRepository) MediaEncryption(ctx context.Context, user, id string) (media.EncryptionState, error) {
 	state := media.EncryptionState{Roster: []media.EncryptedPeer{}, Envelopes: []media.Envelope{}}
 	if !media.ValidID(id) {
@@ -48,9 +63,12 @@ func (r *ConferenceRepository) MediaEncryption(ctx context.Context, user, id str
 	return state, err
 }
 
-// Compare the full ordered, signed roster, including device certificates.
-// A membership change clears the old envelope atomically. Never derive the
-// version from the digest: a previous set of devices may meet again.
+// mediaRoster сверяет упорядоченный состав устройств с сертификатами. При изменении атомарно
+// сбрасывает конверт и обновляет версию, даже если состав уже встречался.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - id: идентификатор конференции.
 func mediaRoster(tx *gorm.DB, id string) (media.EncryptionState, error) {
 	out := media.EncryptionState{Enabled: true, Roster: []media.EncryptedPeer{}, Envelopes: []media.Envelope{}}
 	err := tx.Raw(`SELECT e.user_id,e.device_id,i.root_key,d.public_key,d.certificate,
@@ -84,6 +102,13 @@ func mediaRoster(tx *gorm.DB, id string) (media.EncryptionState, error) {
 	return out, err
 }
 
+// RegisterMediaPeer регистрирует подписанное подключение устройства в защищённой комнате.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор конференции.
+//   - req: подписанные данные медиаподключения.
 func (r *ConferenceRepository) RegisterMediaPeer(ctx context.Context, user, id string, req media.PeerRegistration) error {
 	if !media.ValidID(id) || !media.ValidID(req.PeerID) || (req.ClientID != "" && !media.ValidID(req.ClientID)) {
 		return apperrors.ErrInvalidInput
@@ -156,6 +181,14 @@ func (r *ConferenceRepository) RegisterMediaPeer(ctx context.Context, user, id s
 	})
 }
 
+// LeaveMediaPeer исключает медиаподключение из комнаты по подписанному запросу.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор конференции.
+//   - peerID: идентификатор закрываемого медиаподключения.
+//   - signature: подпись запроса на выход из комнаты.
 func (r *ConferenceRepository) LeaveMediaPeer(ctx context.Context, user, id, peerID string, signature []byte) error {
 	if !media.ValidID(id) || !media.ValidID(peerID) {
 		return apperrors.ErrInvalidInput
@@ -188,6 +221,13 @@ func (r *ConferenceRepository) LeaveMediaPeer(ctx context.Context, user, id, pee
 	})
 }
 
+// PublishMediaEnvelope публикует зашифрованные данные ключа для текущего состава комнаты.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор конференции.
+//   - e: подписанный конверт с данными ключа.
 func (r *ConferenceRepository) PublishMediaEnvelope(ctx context.Context, user, id string, e media.Envelope) error {
 	if !media.ValidID(id) {
 		return apperrors.ErrInvalidInput

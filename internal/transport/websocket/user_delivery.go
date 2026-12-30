@@ -13,11 +13,13 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/janickiy/meet-space/internal/domain/chat"
 	"github.com/janickiy/meet-space/internal/domain/personal"
 	domain "github.com/janickiy/meet-space/internal/domain/realtime"
+	personalusecase "github.com/janickiy/meet-space/internal/usecase/personal"
 )
 
 type conversationAccessChecker interface {
@@ -142,6 +144,7 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 		Type           string        `json:"type"`
 		UserID         string        `json:"userId"`
 		Message        *chat.Message `json:"message"`
+		Typing         *bool         `json:"typing"`
 	}
 	if json.Unmarshal(event.Data, &payload) != nil || (payload.Type != "direct" && payload.Type != "group") {
 		return nil
@@ -149,6 +152,32 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 	conversation, err := uuid.Parse(payload.ConversationID)
 	if err != nil || conversation == uuid.Nil || conversation.String() != payload.ConversationID {
 		return nil
+	}
+	if event.Type == domain.ConversationTyping {
+		access, ok := h.accounts.(personalusecase.TypingAccess)
+		actor, err := chat.UUID(payload.UserID)
+		if !ok || err != nil || actor == user || event.ConferenceID != "" || payload.Type != "direct" ||
+			payload.Typing == nil || time.Since(event.Timestamp) > 5*time.Second {
+			return nil
+		}
+		// A block or a removal may have happened while the event was queued.
+		lookup, cancel := context.WithTimeout(ctx, time.Second)
+		peer, err := access.TypingPeer(lookup, actor, payload.ConversationID)
+		cancel()
+		if err != nil || peer != user {
+			return nil
+		}
+		event.Data, err = json.Marshal(domain.TypingUpdate{
+			ConversationID: payload.ConversationID, Type: "direct", UserID: actor, Typing: *payload.Typing,
+		})
+		if err != nil {
+			return err
+		}
+		outbound, err := json.Marshal(event)
+		if err != nil {
+			return err
+		}
+		return write(outbound)
 	}
 	// Для отмены подписки пользователю достаточно этого события жизненного цикла, чтобы
 	// очистить локальные кэши.  Отклоняйте запросы на отмену подписки, содержащие
@@ -264,6 +293,14 @@ func (h *UserHandler) deliver(ctx context.Context, user string, data []byte, wri
 	return nil
 }
 
+// deliverMessageReactionsUpdated передаёт событие изменения реакций после проверки доступа
+// получателя к сообщению.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор получателя уведомления.
+//   - event: уведомление об изменении реакций.
+//   - write: функция отправки закодированного уведомления в сокет.
 func (h *UserHandler) deliverMessageReactionsUpdated(ctx context.Context, user string, event domain.Envelope, write func([]byte) error) error {
 	guard, ok := h.accounts.(conversationMessageDeliveryGuard)
 	var payload domain.MessageReactionsUpdate

@@ -21,6 +21,11 @@ import (
 	u "github.com/janickiy/meet-space/internal/usecase/integrations"
 )
 
+// TestCalendarSyncUsesOnePoolConnection проверяет синхронизацию календаря при
+// единственном доступном соединении пула.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCalendarSyncUsesOnePoolConnection(t *testing.T) {
 	db := auditDatabase(t)
 	pool, err := db.DB()

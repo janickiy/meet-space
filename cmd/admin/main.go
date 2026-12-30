@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 // meetspace-admin only accepts secrets on standard input. It is never an HTTP endpoint.
 package main
 
@@ -18,6 +26,12 @@ import (
 	adminusecase "github.com/janickiy/meet-space/internal/usecase/admin"
 )
 
+// run выполняет команду управления администраторами и выводит результат.
+//
+// @Parameters:
+//   - args: команда оператора без имени исполняемого файла.
+//   - in: поток ввода данных администратора.
+//   - out: поток вывода результата команды.
 func run(args []string, in io.Reader, out io.Writer) error {
 	if len(args) != 1 || (args[0] != "status" && args[0] != "bootstrap" && args[0] != "reset-password") {
 		return errors.New("usage: meetspace-admin status|bootstrap|reset-password; credentials are JSON on stdin")
@@ -91,6 +105,11 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	}
 	return json.NewEncoder(out).Encode(map[string]any{"username": a.Username, "reset": true})
 }
+
+// safeError оставляет в сообщении для оператора только публичное описание ошибки.
+//
+// @Parameters:
+//   - err: исходная ошибка административной команды.
 func safeError(err error) error {
 	var e *apperrors.Error
 	if errors.As(err, &e) {
@@ -98,6 +117,8 @@ func safeError(err error) error {
 	}
 	return errors.New("administrative operation failed")
 }
+
+// main запускает консоль управления администраторами и выставляет код завершения.
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err.Error())

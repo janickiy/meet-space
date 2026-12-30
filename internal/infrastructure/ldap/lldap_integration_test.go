@@ -19,6 +19,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/directory"
 )
 
+// TestLocalLLDAPReadOnly проверяет чтение каталога без изменений на локальном стенде LLDAP.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLocalLLDAPReadOnly(t *testing.T) {
 	if os.Getenv("LDAP_DEV_INTEGRATION") != "1" {
 		t.Skip("set LDAP_DEV_INTEGRATION=1 to test the local LLDAP stand")

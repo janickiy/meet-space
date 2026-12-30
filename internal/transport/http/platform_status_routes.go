@@ -25,14 +25,9 @@ import (
 //   - auth: Промежуточное ПО для аутентификации или обработчик учётных записей.
 //   - checker: Проверка сохранённого доступа администратора.
 func RegisterPlatformStatusRoutes(router gin.IRouter, handler *platformapp.Handler, auth gin.HandlerFunc, checker middleware.AdminChecker) {
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	router.GET(APIV1Prefix+"/capabilities", private, auth, handler.Capabilities)
+	router.GET(APIV1Prefix+"/capabilities", privateResponse, auth, handler.Capabilities)
 	// Preserve the existing read-only diagnostics capability on the public app,
 	// outside the independent administrator identity/API namespace.
-	diagnostics := router.Group(APIV1Prefix+"/platform", private, auth, middleware.RequireAdmin(checker))
+	diagnostics := router.Group(APIV1Prefix+"/platform", privateResponse, auth, middleware.RequireAdmin(checker))
 	diagnostics.GET("/summary", handler.Summary)
 }

@@ -13,7 +13,7 @@ import { Button, ErrorNotice } from "./ui";
 import { formatDate } from "../utils";
 import { isAdmitted } from "../collaboration";
 import { RecordingPlayback } from "./RecordingPlayback";
-import { useCapabilities } from "../useCapabilities";
+import { useCapabilities } from "../queries";
 import { useAuth } from "../auth";
 
 const labels = {
@@ -70,7 +70,7 @@ export function RecordingPanel({
      * @args
      *   - объект параметров: signal — сигнал отмены запроса или потока.
      *
-     * @returns вычисленное значение: api.recordings(conference.id, signal).
+     * @returns Список записей конференции.
      */
     queryFn: ({ signal }) => api.recordings(conference.id, signal),
     enabled: !conference.mediaE2ee && isAdmitted(membership),
@@ -146,9 +146,6 @@ export function RecordingPanel({
     },
     /**
      * onSettled обрабатывает соответствующее событие интерфейса и изменяет состояние текущего действия.
-     *
-     *
-     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
      */
     onSettled: () => {
       commandPending.current = false;

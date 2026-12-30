@@ -8,7 +8,15 @@ export const DEFAULT_AVATAR_CROP: Readonly<AvatarCrop> = {
   y: 0,
 };
 
-/** Compute the square in source pixels. Positive offsets move the photo right or down. */
+/**
+ * Рассчитывает квадрат обрезки в пикселях исходного снимка.
+ *
+ * @param width — Ширина исходного изображения в пикселях.
+ * @param height — Высота исходного изображения в пикселях.
+ * @param zoom — Масштаб исходного фото.
+ * @param x — Смещение фотографии вправо от центра.
+ * @param y — Смещение фотографии вниз от центра.
+ */
 export function avatarCropBounds(
   width: number,
   height: number,
@@ -23,7 +31,11 @@ export function avatarCropBounds(
   };
 }
 
-/** Validate a source photo before decoding; SVG and GIF are excluded. */
+/**
+ * Проверяет фото до декодирования и исключает SVG и GIF.
+ *
+ * @param file — Исходный файл фотографии.
+ */
 export function avatarSourceError(
   file: Pick<File, "size" | "type">,
 ): string | undefined {
@@ -33,7 +45,12 @@ export function avatarSourceError(
     return "Для аватара подходят PNG, JPEG и WebP.";
 }
 
-/** Decode the oriented photo. The caller owns and closes the returned bitmap. */
+/**
+ * Декодирует снимок с учётом ориентации. Освободить изображение должен вызывающий код.
+ *
+ * @param file — Исходный файл фотографии.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function decodeAvatar(
   file: Blob,
   signal: AbortSignal,
@@ -61,7 +78,13 @@ export async function decodeAvatar(
   }
 }
 
-/** Export the selected crop as a metadata-free square JPEG. */
+/**
+ * Сохраняет выбранный квадрат в JPEG без исходных метаданных.
+ *
+ * @param image — Декодированная фотография.
+ * @param crop — Координаты и размер области кадрирования.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function encodeAvatar(
   image: ImageBitmap,
   crop: AvatarCrop,
@@ -103,7 +126,12 @@ export async function encodeAvatar(
   return new File([blob], "avatar.jpg", { type: "image/jpeg" });
 }
 
-/** Keep the centered crop for the group avatar picker. */
+/**
+ * Готовит фото профиля с центральной обрезкой.
+ *
+ * @param file — Исходный файл фотографии.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function prepareAvatar(
   file: File,
   signal: AbortSignal,

@@ -16,6 +16,10 @@ import (
 
 type ConferenceSearchRepository struct{ db *gorm.DB }
 
+// NewConferenceSearchRepository создаёт репозиторий поиска конференций в PostgreSQL.
+//
+// @Parameters:
+//   - db: подключение к PostgreSQL через GORM.
 func NewConferenceSearchRepository(db *gorm.DB) *ConferenceSearchRepository {
 	return &ConferenceSearchRepository{db: db}
 }
@@ -34,6 +38,12 @@ const conferenceSearchSQL = `WITH searchquery AS (SELECT websearch_to_tsquery('s
  left(c.title,240) AS snippet,ts_rank(c.search_vector,q.query) AS rank
  FROM permitted c CROSS JOIN searchquery q WHERE c.search_vector@@q.query) `
 
+// Search ищет конференции по условиям запроса и правам пользователя.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - query: поисковая строка и ограничения выборки конференций.
 func (r *ConferenceSearchRepository) Search(ctx context.Context, userID string, query domain.Query) (domain.Page, error) {
 	page := domain.Page{Items: []domain.Result{}, Limit: query.Limit, Offset: query.Offset}
 	args := []any{query.Query, userID, query.ConferenceID, query.ConferenceID, query.Membership, query.Membership, userID, query.Membership, userID, query.ParticipantID, query.ParticipantID, query.From, query.From, query.To, query.To}

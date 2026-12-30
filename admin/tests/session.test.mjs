@@ -13,6 +13,11 @@ test("logout cancels both session discovery and resource requests before clearin
   });
   const signals = [];
   const completions = [];
+  /**
+   * Запоминает сигнал и откладывает завершение запроса до явного ответа теста.
+   *
+   * @param options — параметры запроса с сигналом отмены.
+   */
   const request = ({ signal }) => {
     signals.push(signal);
     return new Promise((resolve) => completions.push(resolve));
@@ -45,8 +50,24 @@ test("logout cancels both session discovery and resource requests before clearin
 test("a failed server logout cannot silently restore cookie auth after a page reload", () => {
   const entries = new Map();
   const storage = {
+    /**
+     * Читает запись из тестового хранилища сеанса.
+     *
+     * @param key — ключ записи.
+     */
     getItem: (key) => entries.get(key),
+    /**
+     * Сохраняет запись в тестовом хранилище сеанса.
+     *
+     * @param key — ключ записи.
+     * @param value — сохраняемая строка.
+     */
     setItem: (key, value) => entries.set(key, value),
+    /**
+     * Удаляет запись из тестового хранилища сеанса.
+     *
+     * @param key — ключ записи.
+     */
     removeItem: (key) => entries.delete(key),
   };
   assert.equal(readSignedOut(storage), false);
@@ -60,12 +81,15 @@ test("a failed server logout cannot silently restore cookie auth after a page re
 
 test("disabled browser storage does not prevent local logout", () => {
   const storage = {
+    /** Имитирует запрет чтения хранилища браузером. */
     getItem() {
       throw new Error("denied");
     },
+    /** Имитирует запрет записи в хранилище браузера. */
     setItem() {
       throw new Error("denied");
     },
+    /** Имитирует запрет удаления данных браузера. */
     removeItem() {
       throw new Error("denied");
     },

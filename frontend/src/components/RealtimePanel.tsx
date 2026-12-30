@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  Hand,
   Mic,
   MicOff,
   Settings,
@@ -42,7 +43,7 @@ import { UserAvatar } from "./UserAvatar";
 
 /**
  * MediaTile воспроизводит существующий поток и показывает состояние участника.
- * Уровень звука синхронно меняет яркость рамки и заполнение значка микрофона.
+ * Во время речи рамка в конференции остаётся зелёной, микрофон пульсирует.
  * Экран, выключенный микрофон и восстанавливаемое соединение не получают
  * подсветку. Смена потока снимает
  * только DOM-привязку, не останавливая общие дорожки WebRTC.
@@ -53,6 +54,9 @@ import { UserAvatar } from "./UserAvatar";
  * microphoneEnabled — состояние микрофона; audioLevel — уровень звука от 0 до 1;
  * role — роль участника; reconnecting — восстанавливается ли медиасвязь;
  * covered — скрыть плитку на время показа экрана, сохранив воспроизведение звука.
+ *   - volume — уровень громкости.
+ *   - handPosition — место участника в очереди поднятых рук.
+ *
  * @return видеоплитка или аудиоплитка с подписью и индикаторами состояния.
  */
 export const MediaTile = memo(function MediaTile({
@@ -67,6 +71,7 @@ export const MediaTile = memo(function MediaTile({
   volume = DEFAULT_AUDIO_VOLUMES.speakerVolume,
   microphoneEnabled = false,
   audioLevel = 0,
+  handPosition,
   role,
   reconnecting = false,
   covered = false,
@@ -82,6 +87,7 @@ export const MediaTile = memo(function MediaTile({
   volume?: number;
   microphoneEnabled?: boolean;
   audioLevel?: number;
+  handPosition?: number;
   role?: Participant["role"];
   reconnecting?: boolean;
   covered?: boolean;
@@ -94,6 +100,11 @@ export const MediaTile = memo(function MediaTile({
   } | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [sinkError, setSinkError] = useState(false);
+  /**
+   * Привязывает поток к элементу воспроизведения.
+   *
+   * @param node — Элемент воспроизведения медиапотока.
+   */
   const bindElement = useCallback((node: HTMLMediaElement | null) => {
     element.current = node;
   }, []);
@@ -110,9 +121,6 @@ export const MediaTile = memo(function MediaTile({
   }, [local, volume, stream, video]);
   /**
    * play запускает воспроизведение потока, учитывая ограничения браузера.
-   *
-   *
-   * @returns Promise, который после завершения операции возвращает: значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   const play = useCallback(async () => {
     const media = element.current;
@@ -142,6 +150,7 @@ export const MediaTile = memo(function MediaTile({
     if (local || !media || !selectOutput) return;
     const previous = outputRequest.current;
     let active = true;
+    /** Последовательно применяет настройки аудиовыхода. */
     const task = async () => {
       // Браузер может завершать смену выхода в произвольном порядке.
       // Последовательность нужна только для одного и того же DOM-элемента.
@@ -214,6 +223,16 @@ export const MediaTile = memo(function MediaTile({
               />
             )}
           </>
+        )}
+        {!screen && handPosition && (
+          <span
+            className="media-tile-hand"
+            role="img"
+            aria-label={`Рука поднята, место в очереди — ${handPosition}`}
+          >
+            <Hand size={17} aria-hidden="true" />
+            {handPosition}
+          </span>
         )}
         <div className="media-tile-label">
           <span>
@@ -306,6 +325,9 @@ export const MediaTile = memo(function MediaTile({
  * reconnectTarget — необязательный отдельный контейнер кнопки переподключения;
  * controlsTarget — контейнер общей панели управления вне видеоколонки;
  * endControls — завершающие действия, например выход из встречи.
+ *   - mediaE2ee — включено ли сквозное шифрование медиапотоков.
+ *   - handPositions — места участников в очереди по их идентификаторам.
+ *
  * @return Панель потоков и состояния связи; кнопки монтируются в указанные контейнеры
  * или остаются внутри панели, если контейнеры не заданы.
  */
@@ -316,6 +338,7 @@ export function RealtimePanel({
   live,
   shortcutsEnabled = true,
   participants = [],
+  handPositions,
   controls,
   reconnectTarget,
   controlsTarget,
@@ -327,6 +350,7 @@ export function RealtimePanel({
   live: ReturnType<typeof useRealtime>;
   shortcutsEnabled?: boolean;
   participants?: Participant[];
+  handPositions?: ReadonlyMap<string, number>;
   controls?: ReactNode;
   reconnectTarget?: HTMLElement | null;
   controlsTarget?: HTMLElement | null;
@@ -377,6 +401,7 @@ export function RealtimePanel({
   const hasSelection = hasDevicePreferences(user?.id || "guest");
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
+    /** Сверяет доступность сети с состоянием браузера. */
     const refresh = () => setOnline(navigator.onLine);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
@@ -451,6 +476,7 @@ export function RealtimePanel({
         })),
     ],
     media.running && !connectionProblem,
+    "speaking",
   );
   const localAudioLevel =
     media.view.microphoneEnabled &&
@@ -459,6 +485,11 @@ export function RealtimePanel({
     onlineRoster.has(membership.id)
       ? (speaking.get(membership.id) ?? 0)
       : 0;
+  /**
+   * Применяет сочетание клавиш к доступным устройствам встречи.
+   *
+   * @param event — Событие клавиатуры.
+   */
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     const key = meetingShortcut(event, ["m", "v"]);
     if (key === "m" && !membership.microphoneBlocked) {
@@ -471,6 +502,11 @@ export function RealtimePanel({
   });
   useEffect(() => {
     if (!shortcutsEnabled || !media.running || busy) return;
+    /**
+     * Обрабатывает сочетания клавиш конференции.
+     *
+     * @param event — Событие нажатия клавиши.
+     */
     const onKeyDown = (event: KeyboardEvent) => onShortcut(event);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -495,6 +531,11 @@ export function RealtimePanel({
       <span className="sr-only">Переподключиться</span>
     </Button>
   );
+  /**
+   * Размещает кнопки управления в целевом контейнере.
+   *
+   * @param children — Вложенное содержимое компонента.
+   */
   const renderControls = (children: ReactNode) =>
     controlsTarget ? createPortal(children, controlsTarget) : children;
   return (
@@ -813,6 +854,7 @@ export function RealtimePanel({
                 name={membership.displayName || "Вы"}
                 microphoneEnabled={media.view.microphoneEnabled}
                 audioLevel={localAudioLevel}
+                handPosition={handPositions?.get(membership.id)}
                 role={membership.role}
                 reconnecting={connectionProblem}
                 covered={showingScreen}
@@ -833,6 +875,11 @@ export function RealtimePanel({
                   covered={showingScreen && !remote.screen}
                   stream={remote.stream}
                   audioLevel={speaking.get(remote.participantId) ?? 0}
+                  handPosition={
+                    remote.screen
+                      ? undefined
+                      : handPositions?.get(remote.participantId)
+                  }
                   video={
                     !preferences.hideParticipantVideo &&
                     remote.kinds.includes("video")
@@ -852,6 +899,7 @@ export function RealtimePanel({
             {participantsWithoutStream.map((person) => (
               <MediaTile
                 key={`waiting-${person.id}`}
+                handPosition={handPositions?.get(person.id)}
                 name={person.displayName || "Участник"}
                 local={person.id === membership.id}
                 video={false}

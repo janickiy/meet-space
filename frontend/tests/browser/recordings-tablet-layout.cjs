@@ -2,6 +2,11 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, serve } = require("../../../admin/tests/browser/harness.cjs");
 
+/**
+ * Строит постоянный UUID для тестовых записей.
+ *
+ * @param number — числовой суффикс идентификатора.
+ */
 const uuid = (number) =>
   `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const stamp = "2026-01-15T12:00:00Z";
@@ -92,6 +97,12 @@ audio.writeUInt16LE(16, 34);
 audio.write("data", 36);
 audio.writeUInt32LE(audio.length - 44, 40);
 
+/**
+ * Подменяет ответы списка и файлов записей и собирает статистику запросов.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ * @param user — профиль тестового пользователя.
+ */
 async function mockAPI(page, user) {
   let deleteRequests = 0;
   const recordingRequests = [];
@@ -105,7 +116,17 @@ async function mockAPI(page, user) {
     const request = route.request();
     const url = new URL(request.url());
     const endpoint = url.pathname.replace("/api/v1", "");
+    /**
+     * Отправляет данные тестового API записей.
+     *
+     * @param json — данные для ответа в формате JSON.
+     */
     const send = (json) => route.fulfill({ json });
+    /**
+     * Возвращает выбранный диапазон записей и их общее количество.
+     *
+     * @param items — полный список записей.
+     */
     const sendPage = (items) => {
       const offset = Number(url.searchParams.get("offset") || 0);
       const limit = Number(url.searchParams.get("limit") || 10);
@@ -167,9 +188,18 @@ async function mockAPI(page, user) {
       return route.fulfill({ status: 204 });
     return sendPage([]);
   });
-  return { deleteRequests: () => deleteRequests, recordingRequests };
+  return {
+    /** Возвращает количество запросов на удаление записей. */
+    deleteRequests: () => deleteRequests,
+    recordingRequests,
+  };
 }
 
+/**
+ * Дожидается видимости элемента и получает его координаты и размеры.
+ *
+ * @param locator — локатор проверяемого элемента.
+ */
 async function box(locator) {
   await locator.waitFor({ state: "visible" });
   const result = await locator.boundingBox();
@@ -177,6 +207,14 @@ async function box(locator) {
   return result;
 }
 
+/**
+ * Проверяет список записей и доступность действий на экране заданной ширины.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ * @param base — базовый адрес приложения.
+ * @param width — ширина экрана в пикселях.
+ * @param user — профиль тестового пользователя.
+ */
 async function verifyList(page, base, width, user) {
   const { deleteRequests, recordingRequests } = await mockAPI(page, user);
   await page.goto(`${base}/recordings?conference=${meeting.id}`);
@@ -256,6 +294,13 @@ async function verifyList(page, base, width, user) {
   return first;
 }
 
+/**
+ * Проверяет переход в карточку записи и положение её элементов.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ * @param first — локатор первой строки списка.
+ * @param width — ширина экрана в пикселях.
+ */
 async function verifyDetail(page, first, width) {
   const target = first.getByRole("link", {
     name: `Открыть запись: ${meeting.title}`,
@@ -326,6 +371,11 @@ async function verifyDetail(page, first, width) {
   );
 }
 
+/**
+ * Проверяет карточки аудиозаписей и возврат к списку.
+ *
+ * @param page — страница Playwright с тестовым клиентом.
+ */
 async function verifyAudioDetails(page) {
   const rows = page.getByTestId("recordings-row");
   const back = page.getByRole("link", { name: "К списку записей" });

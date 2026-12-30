@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package admin
 
 import (
@@ -17,7 +25,16 @@ import (
 )
 
 type Passwords interface {
+	// Hash вычисляет хеш пароля администратора для хранения.
+	//
+	// @Parameters:
+	//   - arg1: пароль пользователя.
 	Hash(string) (string, error)
+	// Verify сверяет введённый пароль администратора с сохранённым хешем.
+	//
+	// @Parameters:
+	//   - arg1: пароль пользователя.
+	//   - arg2: сохранённый хеш пароля с параметрами вычисления.
 	Verify(string, string) (bool, error)
 }
 type Service struct {
@@ -27,6 +44,11 @@ type Service struct {
 	work      chan struct{}
 }
 
+// NewService создаёт службу администрирования с репозиторием и обработчиком паролей.
+//
+// @Parameters:
+//   - repo: хранилище администраторов и их сеансов.
+//   - passwords: компонент хеширования и проверки паролей администраторов.
 func NewService(repo domain.Repository, passwords Passwords) (*Service, error) {
 	dummy, err := passwords.Hash("unusable-dummy-" + uuid.NewString())
 	if err != nil {
@@ -34,6 +56,13 @@ func NewService(repo domain.Repository, passwords Passwords) (*Service, error) {
 	}
 	return &Service{Repo: repo, passwords: passwords, dummy: dummy, work: make(chan struct{}, 2)}, nil
 }
+
+// passwordWork ограничивает параллельное выполнение ресурсоёмких операций с паролями
+// администраторов.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - fn: операция хеширования или проверки пароля.
 func (s *Service) passwordWork(ctx context.Context, fn func() error) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -46,18 +75,45 @@ func (s *Service) passwordWork(ctx context.Context, fn func() error) error {
 		return apperrors.New(apperrors.ErrRateLimited, "Слишком много попыток. Повторите позже")
 	}
 }
+
+// HashToken вычисляет хеш токена административного сеанса.
+//
+// @Parameters:
+//   - token: токен административного сеанса.
 func HashToken(token string) string {
 	v := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(v[:])
 }
+
+// CSRFToken формирует токен защиты от CSRF для административного сеанса.
+//
+// @Parameters:
+//   - token: токен административного сеанса.
 func CSRFToken(token string) string { return HashToken("meetspace-admin-csrf:" + token) }
+
+// ValidToken проверяет формат токена административного сеанса.
+//
+// @Parameters:
+//   - token: токен административного сеанса.
 func ValidToken(token string) bool {
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
 	return err == nil && len(raw) == 32
 }
+
+// VerifyCSRF сверяет предъявленный токен CSRF с ожидаемым для данного сеанса.
+//
+// @Parameters:
+//   - token: токен административного сеанса.
+//   - csrf: значение CSRF, предъявленное клиентом.
 func VerifyCSRF(token, csrf string) bool {
 	return len(csrf) == 64 && subtle.ConstantTimeCompare([]byte(CSRFToken(token)), []byte(csrf)) == 1
 }
+
+// Authenticate проверяет действительность токена и возвращает администратора сеанса.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - token: токен административного сеанса.
 func (s *Service) Authenticate(ctx context.Context, token string) (domain.Administrator, error) {
 	if !ValidToken(token) {
 		return domain.Administrator{}, apperrors.ErrUnauthorized
@@ -71,6 +127,13 @@ type LoginResult struct {
 	Token         string               `json:"-"`
 }
 
+// Login проверяет учётные данные и открывает административный сеанс.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - username: логин администратора.
+//   - password: введённый пароль администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) Login(ctx context.Context, username, password string, audit domain.AuditInput) (LoginResult, error) {
 	var out LoginResult
 	username = strings.ToLower(strings.TrimSpace(username))
@@ -125,9 +188,24 @@ func (s *Service) Login(ctx context.Context, username, password string, audit do
 	a.LastLoginAt = &now
 	return LoginResult{Administrator: a, CSRFToken: CSRFToken(token), Token: token}, nil
 }
+
+// Logout отзывает сеанс администратора и регистрирует выход.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - token: токен административного сеанса.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) Logout(ctx context.Context, token string, audit domain.AuditInput) error {
 	return s.Repo.RevokeSession(ctx, HashToken(token), audit)
 }
+
+// Create создаёт администратора в обычном режиме или при первоначальной настройке.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - input: данные нового администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
+//   - bootstrap: создаётся ли первый администратор системы.
 func (s *Service) Create(ctx context.Context, input domain.CreateRequest, audit domain.AuditInput, bootstrap bool) (domain.Administrator, error) {
 	var out domain.Administrator
 	username, err := domain.NormalizeUsername(input.Username)
@@ -158,6 +236,14 @@ func (s *Service) Create(ctx context.Context, input domain.CreateRequest, audit 
 	}
 	return s.Repo.Create(ctx, out, audit)
 }
+
+// Update проверяет и применяет изменения административного аккаунта.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - input: изменяемые поля административного аккаунта.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) Update(ctx context.Context, id string, input domain.UpdateRequest, audit domain.AuditInput) (domain.Administrator, error) {
 	canonical, err := canonicalID(id)
 	if err != nil {
@@ -197,6 +283,11 @@ func (s *Service) Update(ctx context.Context, id string, input domain.UpdateRequ
 	}
 	return s.Repo.Update(ctx, id, input, audit)
 }
+
+// canonicalID проверяет UUID администратора и возвращает его каноническую запись.
+//
+// @Parameters:
+//   - id: идентификатор администратора.
 func canonicalID(id string) (string, error) {
 	parsed, err := uuid.Parse(id)
 	if err != nil {
@@ -204,6 +295,13 @@ func canonicalID(id string) (string, error) {
 	}
 	return parsed.String(), nil
 }
+
+// Delete проверяет идентификатор и удаляет административный аккаунт.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) Delete(ctx context.Context, id string, audit domain.AuditInput) error {
 	canonical, err := canonicalID(id)
 	if err != nil {
@@ -212,6 +310,16 @@ func (s *Service) Delete(ctx context.Context, id string, audit domain.AuditInput
 	id = canonical
 	return s.Repo.Delete(ctx, id, audit)
 }
+
+// Password меняет пароль администратора с проверкой текущего пароля либо в режиме восстановления.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор администратора.
+//   - current: действующий пароль администратора.
+//   - password: новый пароль администратора.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
+//   - recovery: выполняется ли восстановление без ввода прежнего пароля.
 func (s *Service) Password(ctx context.Context, id, current, password string, audit domain.AuditInput, recovery bool) error {
 	canonical, err := canonicalID(id)
 	if err != nil {
@@ -250,6 +358,14 @@ func (s *Service) Password(ctx context.Context, id, current, password string, au
 	}
 	return s.Repo.ChangePassword(ctx, id, hash, expected, audit)
 }
+
+// SetUserStatus проверяет идентификатор и меняет статус пользовательского аккаунта.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - id: идентификатор пользовательского аккаунта.
+//   - status: новый статус аккаунта пользователя.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) SetUserStatus(ctx context.Context, id, status string, audit domain.AuditInput) (domain.UserView, error) {
 	canonical, err := canonicalID(id)
 	if err != nil {

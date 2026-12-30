@@ -4,6 +4,11 @@ export type SettingsDraft = Record<string, string | boolean>;
 export type SettingsChanges = Record<string, string | number | boolean>;
 export const mebibyte = 1024 * 1024;
 
+/**
+ * Определяет, содержит ли параметр секрет.
+ *
+ * @param item — Описание редактируемого параметра.
+ */
 export function isSecretSetting(item: Setting): boolean {
   return (
     item.secret ||
@@ -12,6 +17,11 @@ export function isSecretSetting(item: Setting): boolean {
   );
 }
 
+/**
+ * Подбирает начальные поля для выбранного типа LDAP-каталога.
+ *
+ * @param mode — Тип каталога LDAP, включая Active Directory.
+ */
 export function ldapPreset(mode: string): SettingsDraft {
   const ad = mode === "ad";
   return {
@@ -29,6 +39,11 @@ export function ldapPreset(mode: string): SettingsDraft {
 }
 
 // Even an erroneous backend response must not put a write-only secret in cache.
+/**
+ * Исключает значения секретов из настроек редактора.
+ *
+ * @param data — Сохранённые настройки сервера.
+ */
 export function sanitizeSettings(data: Settings): Settings {
   return {
     ...data,
@@ -38,10 +53,20 @@ export function sanitizeSettings(data: Settings): Settings {
   };
 }
 
+/**
+ * Возвращает коэффициент перевода единиц для поля формы.
+ *
+ * @param item — Описание редактируемого параметра.
+ */
 export function settingScale(item: Setting): number {
   return item.key === "attachmentMaxBytes" ? mebibyte : 1;
 }
 
+/**
+ * Преобразует значение настройки в формат поля ввода.
+ *
+ * @param item — Описание редактируемого параметра.
+ */
 export function settingInput(item: Setting): string | boolean {
   if (isSecretSetting(item)) return "";
   if (item.type === "boolean") return item.value === true;
@@ -52,6 +77,11 @@ export function settingInput(item: Setting): string | boolean {
 
 // Only saved values count. Draft SMTP data must be saved successfully before
 // it can unlock the registration policy in another group.
+/**
+ * Проверяет заполнение параметров почтового сервера.
+ *
+ * @param data — Сохранённые настройки сервера.
+ */
 export function smtpConfigured(data: Settings): boolean {
   const values = Object.fromEntries(
     data.items.map((item) => [item.key, item.value]),
@@ -70,6 +100,13 @@ export function smtpConfigured(data: Settings): boolean {
   );
 }
 
+/**
+ * Собирает изменённые параметры раздела для отправки.
+ *
+ * @param data — Сохранённые настройки сервера.
+ * @param drafts — Несохранённые значения настроек.
+ * @param group — Раздел настроек для сохранения.
+ */
 export function buildSettingsChanges(
   data: Settings,
   drafts: SettingsDraft,
@@ -247,6 +284,12 @@ export function buildSettingsChanges(
   return { changes, errors };
 }
 
+/**
+ * Готовит сообщение об ошибке без раскрытия введённых секретов.
+ *
+ * @param error — Ошибка операции.
+ * @param drafts — Несохранённые значения настроек.
+ */
 export function settingsFailureMessage(
   error: unknown,
   drafts: SettingsDraft,

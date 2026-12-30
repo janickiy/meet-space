@@ -17,6 +17,7 @@ spec.loader.exec_module(wizard)
 
 
 class AdministratorInstallerTest(unittest.TestCase):
+    # Проверяет создание отдельного закрытого ключа провайдера без перезаписи существующего.
     def test_fresh_provider_key_is_independent_private_and_never_overwritten(self):
         with tempfile.TemporaryDirectory(prefix='meetspace-admin-key-') as scratch:
             root = Path(scratch)
@@ -48,6 +49,7 @@ class AdministratorInstallerTest(unittest.TestCase):
                 self.assertEqual(env_path.read_text(), before)
                 self.assertNotIn(key, output.getvalue())
 
+    # Проверяет, что при наличии администратора установщик не запрашивает и не сбрасывает пароль.
     def test_existing_administrators_are_never_prompted_or_reset(self):
         with mock.patch.object(wizard, 'administrator_command', return_value={
                 'exists': True, 'username': 'existing.admin'}) as command, \
@@ -58,6 +60,7 @@ class AdministratorInstallerTest(unittest.TestCase):
         ask.assert_not_called()
         password.assert_not_called()
 
+    # Проверяет передачу пароля только через стандартный ввод.
     def test_password_is_only_passed_on_stdin(self):
         fake_password = '13579024'  # Synthetic eight-digit fixture, never a real credential.
         with mock.patch.object(wizard, 'run', side_effect=[
@@ -73,6 +76,7 @@ class AdministratorInstallerTest(unittest.TestCase):
         self.assertEqual(json.loads(second.kwargs['data']), {
             'username': 'admin', 'password': fake_password})
 
+    # Проверяет остановку установки до запроса пароля при ошибке проверки статуса.
     def test_status_error_aborts_before_reading_password(self):
         with mock.patch.object(wizard, 'administrator_command', side_effect=
                                subprocess.CalledProcessError(1, ['admin', 'status'])), \
@@ -81,6 +85,7 @@ class AdministratorInstallerTest(unittest.TestCase):
                 wizard.bootstrap_administrator([])
         password.assert_not_called()
 
+    # Исключает создание администратора при неоднозначном ответе о состоянии системы.
     def test_ambiguous_status_does_not_bootstrap(self):
         for status in ({}, {'exists': 'false'}, {'exists': True}):
             with self.subTest(status=status), \
@@ -89,6 +94,7 @@ class AdministratorInstallerTest(unittest.TestCase):
                     wizard.bootstrap_administrator([])
                 command.assert_called_once()
 
+    # Проверяет, что отсутствие подтверждения создания администратора считается ошибкой.
     def test_missing_bootstrap_confirmation_is_a_failure(self):
         with mock.patch.object(wizard, 'administrator_command', side_effect=[{'exists': False}, {}]), \
                 mock.patch.object(wizard, 'ask', return_value='admin'), \
@@ -96,6 +102,7 @@ class AdministratorInstallerTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'не подтверждено'):
                 wizard.bootstrap_administrator([])
 
+    # Проверяет отклонение слишком коротких и несовпадающих паролей при скрытом вводе.
     def test_hidden_input_rejects_seven_characters_and_mismatching_passwords(self):
         with mock.patch.object(wizard.getpass, 'getpass', side_effect=[
                 '1357902', '1357902', '13579024', '13579025',
@@ -103,6 +110,7 @@ class AdministratorInstallerTest(unittest.TestCase):
             self.assertEqual(wizard.administrator_password(), '13579024')
         self.assertEqual(getpass.call_count, 6)
 
+    # Проверяет приём пароля длиной восемь символов без требований к классам символов.
     def test_eight_character_password_does_not_require_letters_or_digits(self):
         for password in ('13579024', 'abcdefgh', '🔒' * 8):
             with self.subTest(password_kind='numeric' if password.isdecimal() else 'non-numeric'), \
@@ -110,6 +118,7 @@ class AdministratorInstallerTest(unittest.TestCase):
                 self.assertEqual(wizard.administrator_password(), password)
                 self.assertEqual(getpass.call_count, 2)
 
+    # Проверяет подсчёт символов Unicode и предельного размера пароля в UTF-8.
     def test_unicode_character_and_utf8_upper_bound(self):
         limit = '🔒' * 128
         with mock.patch.object(wizard.getpass, 'getpass', side_effect=[
@@ -118,6 +127,7 @@ class AdministratorInstallerTest(unittest.TestCase):
         self.assertEqual(len(limit.encode('utf-8')), 512)
         self.assertEqual(getpass.call_count, 6)
 
+    # Проверяет сброс на числовой пароль с передачей секрета через стандартный ввод.
     def test_reset_accepts_numeric_password_and_keeps_secret_on_stdin(self):
         fake_password = '13579024'
         output = io.StringIO()
@@ -140,11 +150,13 @@ class AdministratorInstallerTest(unittest.TestCase):
         self.assertNotIn(fake_password, output.getvalue())
         self.assertEqual(json.loads(call.kwargs['data']), {'username': 'admin', 'password': fake_password})
 
+    # Проверяет отказ от ввода пароля при невозможности скрыть символы.
     def test_echo_fallback_is_never_allowed(self):
         with mock.patch.object(wizard.getpass, 'getpass', side_effect=wizard.getpass.GetPassWarning):
             with self.assertRaisesRegex(RuntimeError, 'интерактивный терминал'):
                 wizard.administrator_password()
 
+    # Проверяет имя HTTPS-сервера при локальном подключении и запрет публичного доступа.
     def test_https_checks_real_hostname_on_loopback_and_public_denial(self):
         with mock.patch.object(wizard, 'run', side_effect=['200', '401', '404']) as run:
             wizard.verify_administrator_https({'domain': 'meet.example.com', 'adminHTTPSPort': 9443})
@@ -156,6 +168,7 @@ class AdministratorInstallerTest(unittest.TestCase):
             self.assertNotIn('--insecure', call.args)
             self.assertNotIn('-k', call.args)
 
+    # Проверяет остановку установки при доступности административного API на публичном порту.
     def test_public_api_leak_fails_installation_verification(self):
         with mock.patch.object(wizard, 'run', side_effect=['200', '401', '200'] * 12), \
                 mock.patch.object(wizard.time, 'sleep'):

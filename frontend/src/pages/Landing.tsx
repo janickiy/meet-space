@@ -58,6 +58,12 @@ const navigation = [
   ["На своём сервере", "/self-hosted"],
 ] as const;
 
+/**
+ * Показывает логотип со ссылкой на главную.
+ *
+ * @param onNavigate — Переход к выбранному разделу.
+ * @param reloadLinks — Выполнять полную загрузку страницы при переходе.
+ */
 export function LandingBrand({
   onNavigate,
   reloadLinks,
@@ -86,6 +92,12 @@ interface LandingNavigationOptions {
   showAccountLinks?: boolean;
 }
 
+/**
+ * Выводит шапку сайта и навигацию.
+ *
+ * @param reloadLinks — Выполнять полную загрузку страницы при переходе.
+ * @param showAccountLinks — Показывать ссылки на вход и аккаунт.
+ */
 export function LandingHeader({
   reloadLinks,
   showAccountLinks = true,
@@ -104,6 +116,7 @@ export function LandingHeader({
       document.body.style.overflow = previous;
     };
   }, [open]);
+  /** Закрывает мобильное меню сайта. */
   function close() {
     setOpen(false);
     trigger.current?.focus();
@@ -193,6 +206,11 @@ export function LandingHeader({
   );
 }
 
+/**
+ * Предлагает загрузку приложения для выбранной платформы.
+ *
+ * @param platform — Платформа клиентского приложения.
+ */
 function DownloadCard({ platform }: { platform: (typeof DOWNLOADS)[number] }) {
   const architectures = [
     ...new Set(platform.assets.map((asset) => asset.architecture)),
@@ -396,6 +414,7 @@ const featureIcons = [
 ];
 const audienceIcons = [Code2, Building2, GraduationCap, Heart, Server];
 
+/** Представляет основные возможности MeetSpace. */
 function FeatureSection() {
   return (
     <section
@@ -443,6 +462,7 @@ function FeatureSection() {
   );
 }
 
+/** Иллюстрирует экран встречи. */
 function MeetingVisual() {
   return (
     <div
@@ -473,6 +493,7 @@ function MeetingVisual() {
   );
 }
 
+/** Иллюстрирует переписку. */
 function ChatVisual() {
   return (
     <div
@@ -525,6 +546,7 @@ function ChatVisual() {
   );
 }
 
+/** Иллюстрирует организацию данных по папкам. */
 function FolderVisual() {
   return (
     <div
@@ -580,6 +602,7 @@ function FolderVisual() {
   );
 }
 
+/** Показывает подробное описание возможностей продукта. */
 function ProductDetails() {
   return (
     <div className="lp-product-details lp-container">
@@ -643,6 +666,11 @@ function ProductDetails() {
   );
 }
 
+/**
+ * Представляет установку на собственном сервере.
+ *
+ * @param standalone — Отображать раздел как самостоятельную страницу.
+ */
 export function SelfHostedSection({
   standalone = false,
 }: {
@@ -740,6 +768,7 @@ export function SelfHostedSection({
   );
 }
 
+/** Показывает шаги установки. */
 export function InstallSection() {
   return (
     <section
@@ -766,6 +795,7 @@ export function InstallSection() {
   );
 }
 
+/** Выводит справку по установке. */
 function InstallationHelp() {
   return (
     <section className="lp-install-help" aria-labelledby="client-install-title">
@@ -866,6 +896,11 @@ function InstallationHelp() {
   );
 }
 
+/**
+ * Группирует ссылки на приложения по платформам.
+ *
+ * @param standalone — Отображать раздел как самостоятельную страницу.
+ */
 export function DownloadSection({
   standalone = false,
 }: {
@@ -932,6 +967,7 @@ export function DownloadSection({
   );
 }
 
+/** Показывает сценарии использования продукта. */
 function AudienceSection() {
   return (
     <section
@@ -959,6 +995,7 @@ function AudienceSection() {
   );
 }
 
+/** Выводит ответы на частые вопросы. */
 function FaqSection() {
   return (
     <section
@@ -996,6 +1033,7 @@ function FaqSection() {
   );
 }
 
+/** Предлагает перейти к использованию MeetSpace. */
 function FinalCta() {
   return (
     <section className="lp-cta-wrap">
@@ -1018,6 +1056,12 @@ function FinalCta() {
   );
 }
 
+/**
+ * Выводит ссылки и навигацию в подвале сайта.
+ *
+ * @param reloadLinks — Выполнять полную загрузку страницы при переходе.
+ * @param showAccountLinks — Показывать ссылки на вход и аккаунт.
+ */
 export function LandingFooter({
   reloadLinks,
   showAccountLinks = true,
@@ -1116,6 +1160,7 @@ export function LandingFooter({
   );
 }
 
+/** Собирает главную страницу продукта. */
 export function Landing() {
   return (
     <div className="lp-site">

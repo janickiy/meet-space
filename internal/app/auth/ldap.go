@@ -20,18 +20,35 @@ import (
 )
 
 type ldapLoginService interface {
+	// LDAPLogin проверяет учётные данные LDAP и открывает сеанс.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: логин и пароль корпоративного пользователя.
 	LDAPLogin(context.Context, users.LDAPLoginRequest) (users.LoginResponse, error)
 }
 
 type ldapAvailability interface {
+	// Enabled сообщает, включён ли вход через LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	Enabled(context.Context) (bool, error)
 }
 
+// WithLDAPProviders подключает источник настроек входа через LDAP.
+//
+// @Parameters:
+//   - reader: источник признака доступности LDAP.
 func (h *Handler) WithLDAPProviders(reader ldapAvailability) *Handler {
 	h.ldap = reader
 	return h
 }
 
+// Providers возвращает доступные способы входа без кэширования ответа.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) Providers(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	enabled := false
@@ -56,6 +73,10 @@ func (h *Handler) Providers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"mode": mode, "registrationEnabled": !enabled, "passwordRecoveryEnabled": !enabled, "ldap": gin.H{"enabled": enabled, "label": "Корпоративный вход"}})
 }
 
+// LDAPLogin принимает учётные данные для входа через LDAP.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) LDAPLogin(c *gin.Context) {
 	if !h.sameOrigin(c) {
 		return

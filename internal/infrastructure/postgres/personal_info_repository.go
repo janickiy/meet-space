@@ -18,8 +18,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// authorizeConversationInfo keeps profile/material reads behind the same
-// membership, hidden-chat and account boundaries as the conversation itself.
+// authorizeConversationInfo проверяет членство, видимость переписки и доступ аккаунта перед чтением
+// профиля или материалов.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор переписки.
 func authorizeConversationInfo(tx *gorm.DB, user, id string) error {
 	if _, err := NewDirectChatRepository(tx).authorize(tx, user, id, false, false); err != nil {
 		return err
@@ -34,8 +39,14 @@ func authorizeConversationInfo(tx *gorm.DB, user, id string) error {
 	return nil
 }
 
-// ConversationProfile exposes contact details only inside an active shared
-// conversation. It does not extend the global user search projection.
+// ConversationProfile читает профиль участника, доступный в общей переписке. Эти данные не попадают
+// в результаты глобального поиска пользователей.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор переписки.
+//   - target: идентификатор владельца запрашиваемого профиля.
 func (r *PersonalRepository) ConversationProfile(ctx context.Context, user, id, target string) (personal.Profile, error) {
 	var item personal.Profile
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -51,8 +62,16 @@ func (r *PersonalRepository) ConversationProfile(ctx context.Context, user, id, 
 	return item, err
 }
 
-// ConversationMaterials pages individual attachments/links, including multiple
-// items in one message, and never crosses the caller's cleared-history boundary.
+// ConversationMaterials возвращает страницу видимых пользователю материалов чата по типу. Ссылки и
+// вложения одного сообщения учитываются по отдельности. Очищенная история исключается.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - id: идентификатор переписки.
+//   - kind: категория материалов переписки.
+//   - cursor: граница предыдущей страницы материалов переписки.
+//   - limit: максимальное число элементов страницы.
 func (r *PersonalRepository) ConversationMaterials(ctx context.Context, user, id, kind, cursor string, limit int) (chat.MaterialPage, error) {
 	page := chat.MaterialPage{Items: []chat.Material{}}
 	if kind == "image" {

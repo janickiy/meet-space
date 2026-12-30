@@ -21,6 +21,7 @@ import {
 import { useSpeakingParticipants } from "../useSpeakingParticipants";
 import { meetingShortcut } from "../conferenceShortcuts";
 import { MediaTile } from "./RealtimePanel";
+import { CallClock } from "./CallClock";
 import { useAccountSettings } from "./AccountSettingsContext";
 import { UserAvatar } from "./UserAvatar";
 import { Button, ErrorNotice } from "./ui";
@@ -29,6 +30,13 @@ import { Button, ErrorNotice } from "./ui";
  * В приватной комнате для двоих используется медиа-клиент для конференций и настройки аккаунта.
  * Документ, в котором находится вызов, поддерживает работу потоков, пока открыты настройки
  * аккаунта.
+ *
+ * @param call — Сведения о личном звонке.
+ * @param userId — Идентификатор пользователя.
+ * @param clientId — Идентификатор экземпляра приложения.
+ * @param initialDevices — Выбранные устройства на момент начала звонка.
+ * @param onEnd — Обработчик завершения звонка.
+ * @param pending — Выполняемая команда звонка.
  */
 export function DirectCallMedia({
   call,
@@ -62,21 +70,19 @@ export function DirectCallMedia({
     readDevicePreferences(userId),
   );
   const [online, setOnline] = useState(() => navigator.onLine);
-  const [now, setNow] = useState(Date.now);
   const started = useRef("");
   const body = useRef<HTMLDivElement>(null);
   const desired = useRef({ ...initialDevices });
   const self = call.caller.id === userId ? call.caller : call.callee;
   useEffect(() => subscribeDevicePreferences(userId, setPreferences), [userId]);
   useEffect(() => {
+    /** Сверяет доступность сети с состоянием браузера. */
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
-      window.clearInterval(timer);
     };
   }, []);
   useEffect(() => {
@@ -166,16 +172,14 @@ export function DirectCallMedia({
     media.running && !connectionProblem,
   );
   const localLevel = speaking.get(self.id) ?? 0;
-  const seconds = Math.max(
-    0,
-    Math.floor((now - Date.parse(call.acceptedAt || call.createdAt)) / 1000),
-  );
-  const elapsed = `${Math.floor(seconds / 60)
-    .toString()
-    .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
   useEffect(() => {
     const dialog = body.current?.closest('[role="dialog"]');
     if (!dialog) return;
+    /**
+     * Обрабатывает событие медиасеанса звонка.
+     *
+     * @param event — Событие изменения состояния звонка.
+     */
     const handle = (event: Event) => {
       const key = meetingShortcut(event as KeyboardEvent, ["m", "v"], dialog);
       if (!busy && key) {
@@ -213,7 +217,10 @@ export function DirectCallMedia({
             {media.view.encryptionReady ? "E2EE" : "Проверка…"}
           </span>
         )}
-        <time aria-label={`Длительность звонка: ${elapsed}`}>{elapsed}</time>
+        <CallClock
+          mode="direct"
+          startedAt={call.acceptedAt || call.createdAt}
+        />
       </div>
       <div ref={body} className="direct-call-body">
         <div className="direct-call-stage">

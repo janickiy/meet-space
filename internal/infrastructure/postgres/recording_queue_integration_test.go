@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -15,6 +23,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestRecordingQueueWorkerSettlesStopDuringDrain проверяет завершение команды остановки записи при
+// выключении обработчика очереди.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingQueueWorkerSettlesStopDuringDrain(t *testing.T) {
 	db := auditDatabase(t)
 	seedActiveLeases(t, db, 1)
@@ -59,6 +72,11 @@ func TestRecordingQueueWorkerSettlesStopDuringDrain(t *testing.T) {
 	}
 }
 
+// TestRecordingQueueOrdersCommandsAcrossWorkers проверяет соблюдение порядка команд
+// записи несколькими обработчиками.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingQueueOrdersCommandsAcrossWorkers(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := t.Context()
@@ -88,12 +106,19 @@ func TestRecordingQueueOrdersCommandsAcrossWorkers(t *testing.T) {
 		}
 	}
 	other := NewConferenceRecordingRepository(db)
+
+	// assertBlocked проверяет, что второй обработчик не может получить команду записи.
 	assertBlocked := func() {
 		t.Helper()
 		if cmd, err := other.ClaimCommand(ctx, true); !errors.Is(err, apperrors.ErrNotFound) {
 			t.Fatalf("unexpected delivery: %+v, %v", cmd, err)
 		}
 	}
+
+	// expire имитирует истечение срока аренды команды записи.
+	//
+	// @Parameters:
+	//   - id: Идентификатор команды в таблице recording_outbox.
 	expire := func(id int64) {
 		t.Helper()
 		if err := db.Exec("UPDATE recording_outbox SET claimed_until = clock_timestamp() - interval '1 second' WHERE id = ?", id).Error; err != nil {
@@ -150,6 +175,11 @@ func TestRecordingQueueOrdersCommandsAcrossWorkers(t *testing.T) {
 	}
 }
 
+// TestRecordingQueueSkipsLockedRecordAndQuarantinesFailure проверяет пропуск заблокированной записи
+// и изоляцию ошибочной команды.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingQueueSkipsLockedRecordAndQuarantinesFailure(t *testing.T) {
 	db := auditDatabase(t)
 	seedActiveLeases(t, db, 2)
@@ -194,6 +224,11 @@ func TestRecordingQueueSkipsLockedRecordAndQuarantinesFailure(t *testing.T) {
 	}
 }
 
+// TestRecordingQueueUpgradeReplaysOnlyUnfinishedTransitions проверяет повторное выполнение только
+// незавершённых переходов при обновлении очереди записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingQueueUpgradeReplaysOnlyUnfinishedTransitions(t *testing.T) {
 	db := auditDatabase(t, 0)
 	if err := RunMigrations(db, copyTableMigrations(t, 108)); err != nil {

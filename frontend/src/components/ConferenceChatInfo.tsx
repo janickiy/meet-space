@@ -7,7 +7,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { Link, useNavigate } from "react-router";
-import { conferenceLink } from "../conferenceNavigation";
+import { conferenceLink } from "../navigation";
 import {
   onlineManager,
   useInfiniteQuery,
@@ -72,7 +72,15 @@ const titles: Record<ConferenceChatView, string> = {
   edit: "Название и описание",
 };
 
-/** Все панели остаются в контексте собрания и сохраняют доступ к серверу. */
+/**
+ * Все панели остаются в контексте собрания и сохраняют доступ к серверу.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param initialView — Раздел для открытия при первом показе.
+ * @param onClose — Обработчик закрытия.
+ * @param returnFocus — Элемент для возврата фокуса после закрытия.
+ * @param onLeft — Обработчик выхода из чата.
+ */
 export function ConferenceChatInfoModal({
   conference,
   initialView = "info",
@@ -97,6 +105,11 @@ export function ConferenceChatInfoModal({
   const key = ["conference-chat-info", conference.id, user?.id];
   const query = useQuery({
     queryKey: key,
+    /**
+     * Запрашивает сведения о чате встречи.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.conferenceChatInfo(conference.id, signal),
     retry: false,
   });
@@ -105,8 +118,18 @@ export function ConferenceChatInfoModal({
   const canEdit = info?.canEdit === true && user?.id === conference.ownerId;
   const canInvite = !past && query.isSuccess && info?.canInvite === true;
   const notifications = useMutation({
+    /**
+     * Сохраняет выбор уведомлений для чата.
+     *
+     * @param enabled — Желаемое состояние уведомлений чата.
+     */
     mutationFn: (enabled: boolean) =>
       api.setConferenceChatNotifications(conference.id, enabled),
+    /**
+     * Обновляет показанную настройку уведомлений.
+     *
+     * @param item — Запись переписки из кэша до обновления.
+     */
     onSuccess: ({ item }) => {
       client.setQueryData<{ item: ConferenceChatInfo }>(key, (current) =>
         current
@@ -125,7 +148,9 @@ export function ConferenceChatInfoModal({
     },
   });
   const leave = useMutation({
+    /** Отправляет запрос выхода из чата встречи. */
     mutationFn: () => api.leaveConferenceChat(conference.id),
+    /** Закрывает чат после подтверждённого выхода. */
     onSuccess: async () => {
       client.removeQueries({ queryKey: ["chat", conference.id] });
       client.removeQueries({ queryKey: ["chat-read", conference.id] });
@@ -409,6 +434,14 @@ export function ConferenceChatInfoModal({
   );
 }
 
+/**
+ * Показывает форму изменения сведений о чате встречи.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param info — Текущие сведения о чате.
+ * @param onSaved — Обработчик успешного сохранения.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
+ */
 function EditConferenceChat({
   conferenceId,
   info,
@@ -425,6 +458,7 @@ function EditConferenceChat({
   const [description, setDescription] = useState(info.description);
   const [validation, setValidation] = useState("");
   const mutation = useMutation({
+    /** Сохраняет изменённые сведения о чате. */
     mutationFn: () =>
       api.updateConferenceChatInfo(conferenceId, {
         title: title.trim(),
@@ -436,6 +470,11 @@ function EditConferenceChat({
     onBusyChange(mutation.isPending);
     return () => onBusyChange(false);
   }, [mutation.isPending, onBusyChange]);
+  /**
+   * Проверяет и отправляет форму сведений.
+   *
+   * @param event — Событие отправки формы.
+   */
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setValidation("");
@@ -499,6 +538,16 @@ const statuses: Record<Participant["status"], string> = {
   kicked: "Исключён",
 };
 
+/**
+ * Показывает участников встречи с возможностью открыть профиль.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param ownerId — Идентификатор организатора.
+ * @param selectedMember — Выбранный участник чата.
+ * @param onSelect — Обработчик выбора элемента.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatMembers({
   conferenceId,
   ownerId,
@@ -528,6 +577,7 @@ function ConferenceChatMembers({
   const memberTrigger = useRef<HTMLButtonElement | null>(null);
   const profileWasOpen = useRef(false);
   useEffect(() => {
+    /** Отслеживает видимость страницы для обновления статусов. */
     const visibility = () => {
       const next = document.visibilityState !== "hidden";
       setVisible(next);
@@ -554,8 +604,19 @@ function ConferenceChatMembers({
   const query = useInfiniteQuery({
     queryKey: ["conference-chat-members", conferenceId, user?.id],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает очередную страницу участников.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.conferenceChatMembers(conferenceId, pageParam, signal),
+    /**
+     * Возвращает курсор продолжения списка участников.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
     staleTime: 5000,
@@ -704,11 +765,27 @@ function ConferenceChatMembers({
   );
 }
 
+/**
+ * Форматирует статус присутствия участника.
+ *
+ * @param member — Сведения об участнике.
+ * @param known — Известно ли актуальное состояние участника.
+ */
 function memberPresenceLabel(member: ConferenceChatMember, known: boolean) {
   if (!known || typeof member.online !== "boolean") return "Статус недоступен";
   return member.online ? "В сети" : "Не в сети";
 }
 
+/**
+ * Показывает профиль участника и переход к диалогу.
+ *
+ * @param member — Сведения об участнике.
+ * @param presenceKnown — Известен ли статус пользователя.
+ * @param presenceError — Ошибка получения статуса присутствия.
+ * @param onRefresh — Повторная загрузка данных.
+ * @param onBusyChange — Обработчик изменения состояния занятости.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatUserProfile({
   member,
   presenceKnown,
@@ -737,7 +814,13 @@ function ConferenceChatUserProfile({
     member.userId !== user.id &&
     member.isGuest === false;
   const direct = useMutation({
+    /** Открывает личную переписку с выбранным участником. */
     mutationFn: () => api.createPersonalConversation(member.userId!),
+    /**
+     * Переходит к полученному диалогу.
+     *
+     * @param item — Полученный личный диалог.
+     */
     onSuccess: ({ item }) => {
       if (!mounted.current) return;
       client.setQueryData(["personal-detail", item.id, user?.id], {
@@ -748,6 +831,7 @@ function ConferenceChatUserProfile({
       onNavigate();
       navigate(`/personal/${encodeURIComponent(item.id)}`);
     },
+    /** Снимает блокировку действий после запроса. */
     onSettled: () => {
       directPending.current = false;
     },
@@ -819,6 +903,12 @@ function ConferenceChatUserProfile({
   );
 }
 
+/**
+ * Ищет сообщения в чате встречи.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatSearch({
   conference,
   onNavigate,
@@ -836,9 +926,20 @@ function ConferenceChatSearch({
   const query = useInfiniteQuery({
     queryKey: ["conference-chat-search", conference.id, user?.id, search],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает страницу результатов поиска.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.searchConferenceChat(conference.id, search, pageParam, signal),
     enabled: Array.from(search).length >= 2,
+    /**
+     * Возвращает курсор продолжения поиска.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
   });
@@ -892,6 +993,12 @@ function ConferenceChatSearch({
   );
 }
 
+/**
+ * Показывает отмеченные сообщения встречи.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatImportant({
   conference,
   onNavigate,
@@ -903,8 +1010,19 @@ function ConferenceChatImportant({
   const query = useInfiniteQuery({
     queryKey: ["conference-chat-pins", conference.id, user?.id],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает страницу важных сообщений.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.conferenceChatPins(conference.id, pageParam, signal),
+    /**
+     * Возвращает курсор списка важных сообщений.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
   });
@@ -949,6 +1067,12 @@ function ConferenceChatImportant({
   );
 }
 
+/**
+ * Показывает материалы чата по категориям.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatMaterials({
   conference,
   onNavigate,
@@ -961,8 +1085,19 @@ function ConferenceChatMaterials({
   const query = useInfiniteQuery({
     queryKey: ["conference-chat-materials", conference.id, user?.id, kind],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает материалы выбранной категории.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.conferenceChatMaterials(conference.id, kind, pageParam, signal),
+    /**
+     * Возвращает курсор следующей страницы материалов.
+     *
+     * @param page — Полученная страница результатов.
+     */
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
   });
@@ -1031,6 +1166,14 @@ function ConferenceChatMaterials({
   );
 }
 
+/**
+ * Выводит сообщения со ссылками на исходную переписку.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param messages — Сообщения выбранной переписки.
+ * @param important — Требуемая отметка важности.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatMessageList({
   conference,
   messages,
@@ -1058,6 +1201,16 @@ function ConferenceChatMessageList({
   );
 }
 
+/**
+ * Показывает сообщение или материал со связанными действиями.
+ *
+ * @param conference — Данные выбранной встречи.
+ * @param message — Сообщение чата.
+ * @param attachment — Данные вложения сообщения.
+ * @param url — Адрес ресурса.
+ * @param important — Требуемая отметка важности.
+ * @param onNavigate — Переход к выбранному разделу.
+ */
 function ConferenceChatMessageCard({
   conference,
   message,
@@ -1077,8 +1230,10 @@ function ConferenceChatMessageCard({
   const { user } = useAuth();
   const marked = important ?? !!message.important;
   const pin = useMutation({
+    /** Меняет отметку важности. */
     mutationFn: () =>
       api.setConferenceChatImportant(conference.id, message.id, !marked),
+    /** Обновляет сведения о важных сообщениях. */
     onSuccess: () => {
       void client.invalidateQueries({
         queryKey: ["conference-chat-pins", conference.id, user?.id],
@@ -1144,6 +1299,12 @@ function ConferenceChatMessageCard({
   );
 }
 
+/**
+ * Показывает файл из чата встречи.
+ *
+ * @param conferenceId — Идентификатор конференции.
+ * @param file — Метаданные вложения.
+ */
 function ConferenceChatFile({
   conferenceId,
   file,
@@ -1156,7 +1317,13 @@ function ConferenceChatFile({
     expiresAt: string;
   } | null>(null);
   const request = useMutation({
+    /** Запрашивает ссылку для скачивания файла. */
     mutationFn: () => api.attachmentDownload(conferenceId, file.id),
+    /**
+     * Открывает полученную ссылку на вложение.
+     *
+     * @param result — Результат операции.
+     */
     onSuccess: (result) => setDownload(result),
   });
   useEffect(() => {

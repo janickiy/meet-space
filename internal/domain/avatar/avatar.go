@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 // Package avatar validates and normalizes small raster profile images.
 package avatar
 
@@ -16,8 +24,12 @@ import (
 const MaxUploadBytes int64 = 2 << 20
 const MaxStoredBytes = 256 << 10
 
-// Normalize validates body against contentType, caps decoding dimensions, and
-// returns a square JPEG without source metadata. Callers must bound concurrency.
+// Normalize проверяет тип и размеры изображения, затем создаёт квадратный JPEG без исходных
+// метаданных. Вызывающий код ограничивает число параллельных преобразований.
+//
+// @Parameters:
+//   - body: поток байтов загруженного изображения.
+//   - contentType: заявленный MIME-тип фотографии.
 func Normalize(body io.Reader, contentType string) ([]byte, error) {
 	typ := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
 	if typ != "image/jpeg" && typ != "image/png" {
@@ -44,6 +56,10 @@ func Normalize(body io.Reader, contentType string) ([]byte, error) {
 		for x := range size {
 			pixel := color.NRGBAModel.Convert(source.At(x0+x*side/size, y0+y*side/size)).(color.NRGBA)
 			a := uint32(pixel.A)
+			// flatten смешивает цветовой канал пикселя с белым фоном с учётом прозрачности.
+			//
+			// @Parameters:
+			//   - value: исходная яркость красного, зелёного или синего канала.
 			flatten := func(value uint8) uint8 { return uint8((uint32(value)*a + 255*(255-a)) / 255) }
 			thumbnail.SetRGBA(x, y, color.RGBA{R: flatten(pixel.R), G: flatten(pixel.G), B: flatten(pixel.B), A: 255})
 		}
@@ -57,7 +73,10 @@ func Normalize(body io.Reader, contentType string) ([]byte, error) {
 
 type boundedBuffer struct{ bytes.Buffer }
 
-// Write appends data only while the normalized image stays within its budget.
+// Write записывает очередную порцию данных, пока изображение укладывается в лимит размера.
+//
+// @Parameters:
+//   - data: очередная часть нормализованного изображения.
 func (b *boundedBuffer) Write(data []byte) (int, error) {
 	if b.Len()+len(data) > MaxStoredBytes {
 		return 0, apperrors.ErrInvalidInput

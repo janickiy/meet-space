@@ -20,12 +20,23 @@ import (
 )
 
 type Repository interface {
+	// Search находит доступные пользователю конференции по заданным критериям.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: поисковая строка и ограничения выборки конференций.
 	Search(context.Context, string, domain.Query) (domain.Page, error)
 }
 
 type Service struct{ Repo Repository }
 
-// Search validates bounded keyword filters before querying authorized meetings.
+// Search проверяет ограничения поискового запроса и ищет доступные пользователю встречи.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - query: поисковая строка и ограничения выборки конференций.
 func (s *Service) Search(ctx context.Context, userID string, query domain.Query) (domain.Page, error) {
 	if query.Mode == "" {
 		query.Mode = "keyword"

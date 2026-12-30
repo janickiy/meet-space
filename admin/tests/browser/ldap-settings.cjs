@@ -1,6 +1,14 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, serve, fixture } = require("./harness.cjs");
+/**
+ * Создаёт запись редактируемой настройки LDAP.
+ *
+ * @param key — ключ параметра.
+ * @param type — тип поля.
+ * @param value — текущее значение.
+ * @param extra — дополнительные свойства настройки.
+ */
 const item = (key, type, value, extra = {}) => ({
   key,
   label: key,
@@ -58,6 +66,11 @@ const item = (key, type, value, extra = {}) => ({
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install();
   await fixture(page, {
+    /**
+     * Имитирует загрузку и сохранение настроек LDAP с проверкой CSRF.
+     *
+     * @param route — путь API, запрос Playwright и функция отправки ответа.
+     */
     intercept: async ({ endpoint, request, fulfill }) => {
       if (endpoint === "/settings") {
         if (request.method() === "PATCH") {

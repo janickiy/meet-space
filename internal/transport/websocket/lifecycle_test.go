@@ -27,6 +27,13 @@ type pendingMedia struct {
 	release chan struct{}
 }
 
+// Handle удерживает обработку медиакоманды до отмены или явного разрешения продолжить.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Сеанс участника.
+//   - arg3: Срок действия авторизации.
+//   - arg4: Команда медиасервиса.
 func (m pendingMedia) Handle(ctx context.Context, _ domain.Session, _ time.Time, _ domain.Envelope) error {
 	close(m.started)
 	select {
@@ -37,6 +44,11 @@ func (m pendingMedia) Handle(ctx context.Context, _ domain.Session, _ time.Time,
 	}
 }
 
+// TestConferenceStopCancelsMediaCommand проверяет отмену выполняемой медиакоманды при
+// остановке подключения к конференции.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConferenceStopCancelsMediaCommand(t *testing.T) {
 	media := pendingMedia{started: make(chan struct{}), release: make(chan struct{})}
 	c := queueClient()
@@ -62,6 +74,12 @@ type pendingTicket struct {
 	release chan struct{}
 }
 
+// ConsumeTicket приостанавливает погашение билета до отмены запроса или сигнала теста.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Одноразовый билет.
+//   - arg3: Идентификатор конференции.
 func (t pendingTicket) ConsumeTicket(ctx context.Context, _, _ string) (domain.Identity, error) {
 	close(t.started)
 	select {
@@ -71,6 +89,11 @@ func (t pendingTicket) ConsumeTicket(ctx context.Context, _, _ string) (domain.I
 	return domain.Identity{}, context.Canceled
 }
 
+// TestUserSocketShutdownHonorsDeadlineDuringHandshake проверяет соблюдение срока остановки
+// пользовательского WebSocket во время установления связи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestUserSocketShutdownHonorsDeadlineDuringHandshake(t *testing.T) {
 	tickets := pendingTicket{started: make(chan struct{}), release: make(chan struct{})}
 	h := NewUserHandler(nil, tickets, nil, config.RealtimeConfig{}, nil, nil, nil)

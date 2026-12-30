@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -15,12 +23,45 @@ import (
 
 type qrService interface {
 	persistentService
+	// StartQR создаёт запрос на вход нового устройства по QR-коду.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: подписанные данные запроса нового устройства.
 	StartQR(context.Context, string, users.QRStart) (string, error)
+	// RequestQR возвращает доверенному устройству запрос для сверки перед подтверждением.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: идентификатор запроса на вход по QR-коду.
+	//   - arg4: идентификатор авторизованного сеанса входа.
 	RequestQR(context.Context, string, string, string) (users.QRRequest, error)
+	// ApproveQR сохраняет подтверждение входа с доверенного устройства.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg4: идентификатор авторизованного сеанса входа.
+	//   - arg5: подписанное одобрение запроса доверенным устройством.
 	ApproveQR(context.Context, string, string, string, users.QRApproval) error
+	// ProveQR проверяет подпись нового устройства для просмотра подтверждения или завершения входа.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: адрес сервера, к которому привязан запрос входа.
+	//   - arg3: подписанное доказательство владения ключом нового устройства.
+	//   - arg4: true для завершения входа, false для предварительного просмотра.
 	ProveQR(context.Context, string, users.QRProof, bool) (*users.QRPreview, *users.QRLoginResponse, error)
 }
 
+// bindQR проверяет источник запроса на вход по QR-коду и разбирает его тело.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - request: указатель на структуру для декодирования тела запроса.
 func (h *Handler) bindQR(c *gin.Context, request any) (qrService, string) {
 	c.Header("Cache-Control", "no-store")
 	if !h.sameOrigin(c) {
@@ -43,6 +84,10 @@ func (h *Handler) bindQR(c *gin.Context, request any) (qrService, string) {
 	return service, origin
 }
 
+// StartQR принимает запрос нового устройства на вход по QR-коду.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) StartQR(c *gin.Context) {
 	var req users.QRStart
 	service, origin := h.bindQR(c, &req)
@@ -57,6 +102,10 @@ func (h *Handler) StartQR(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"nonce": nonce})
 }
 
+// RequestQR отдаёт сведения о запросе на вход устройству с активным сеансом.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) RequestQR(c *gin.Context) {
 	var req struct {
 		ID string `json:"id"`
@@ -73,6 +122,10 @@ func (h *Handler) RequestQR(c *gin.Context) {
 	c.JSON(http.StatusOK, q)
 }
 
+// ApproveQR принимает подписанное подтверждение входа нового устройства.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) ApproveQR(c *gin.Context) {
 	var req users.QRApproval
 	service, origin := h.bindQR(c, &req)
@@ -86,9 +139,23 @@ func (h *Handler) ApproveQR(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// PreviewQR возвращает подтверждение для проверки без создания сеанса.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *Handler) PreviewQR(c *gin.Context) { h.proveQR(c, false) }
-func (h *Handler) FinishQR(c *gin.Context)  { h.proveQR(c, true) }
 
+// FinishQR завершает подтверждённый вход по QR-коду.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+func (h *Handler) FinishQR(c *gin.Context) { h.proveQR(c, true) }
+
+// proveQR проверяет доказательство владения ключом и при завершении входа выдаёт данные сеанса.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
+//   - finish: true для завершения входа, false для предварительного просмотра.
 func (h *Handler) proveQR(c *gin.Context, finish bool) {
 	var req users.QRProof
 	service, origin := h.bindQR(c, &req)

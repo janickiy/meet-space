@@ -3,11 +3,25 @@ import { registerHooks } from "node:module";
 import { beforeEach, afterEach, test } from "node:test";
 
 registerHooks({
+  /**
+   * Добавляет расширение .ts при разрешении относительных импортов в тесте.
+   *
+   * @param specifier — имя импортируемого модуля.
+   * @param context — контекст разрешения импорта Node.js.
+   * @param nextResolve — следующий обработчик разрешения импортов.
+   */
   resolve(specifier, context, nextResolve) {
     if (/^\.\.?\//.test(specifier) && !/\.[a-z]+$/i.test(specifier))
       return nextResolve(`${specifier}.ts`, context);
     return nextResolve(specifier, context);
   },
+  /**
+   * Подменяет WAV-файл тестовым модулем и передаёт остальные импорты загрузчику.
+   *
+   * @param url — URL загружаемого модуля.
+   * @param context — контекст загрузчика Node.js.
+   * @param nextLoad — следующий обработчик загрузки.
+   */
   load(url, context, nextLoad) {
     if (url.endsWith(".wav"))
       return {
@@ -31,6 +45,12 @@ const { createNotificationSound } = await import("../src/notificationSound.ts");
 const originals = new Map();
 const audios = [];
 const contexts = [];
+/**
+ * Подменяет глобальное свойство с сохранением его исходного дескриптора.
+ *
+ * @param name — имя свойства.
+ * @param value — значение для теста.
+ */
 function replace(name, value) {
   originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   Object.defineProperty(globalThis, name, { value, configurable: true });
@@ -39,40 +59,64 @@ function replace(name, value) {
 class Track extends EventTarget {
   kind = "audio";
   readyState = "live";
+  /** Возвращает настройки монофонической дорожки. */
   getSettings() {
     return { channelCount: 1 };
   }
+  /** Переводит дорожку в состояние завершённой. */
   stop() {
     this.readyState = "ended";
   }
 }
 class Stream {
+  /**
+   * Создаёт тестовый поток из набора аудиодорожек.
+   *
+   * @param tracks — дорожки потока.
+   */
   constructor(tracks) {
     this.tracks = tracks;
   }
+  /** Возвращает аудиодорожки тестового потока. */
   getAudioTracks() {
     return this.tracks;
   }
 }
 class AudioContextMock extends EventTarget {
   state = "running";
-  gain = { gain: { value: 1 }, connect() {}, disconnect() {} };
+  gain = {
+    gain: { value: 1 },
+    /** Имитирует подключение узла усиления. */
+    connect() {},
+    /** Имитирует отключение узла усиления. */
+    disconnect() {},
+  };
   closed = 0;
+  /** Регистрирует тестовый аудиоконтекст для проверки его жизненного цикла. */
   constructor() {
     super();
     contexts.push(this);
   }
+  /** Имитирует успешное возобновление работы аудиоконтекста. */
   resume() {
     return Promise.resolve();
   }
+  /** Фиксирует закрытие контекста и увеличивает счётчик вызовов. */
   close() {
     this.closed++;
     this.state = "closed";
     return Promise.resolve();
   }
+  /** Создаёт заглушку источника аудиопотока. */
   createMediaStreamSource() {
-    return { connect() {}, disconnect() {} };
+    return {
+      /** Имитирует подключение источника аудио. */
+      connect() {},
+      /** Имитирует отключение источника аудио. */
+      disconnect() {},
+    };
   }
+  /** Возвращает тестовый узел управления громкостью. */
   createGain() {
     return this.gain;
   }
@@ -83,19 +127,29 @@ class AudioMock {
   currentTime = 0;
   sinkId = "";
   loads = 0;
+  /** Регистрирует аудиоэлемент для проверки воспроизведения. */
   constructor() {
     audios.push(this);
   }
+  /** Переводит аудиоэлемент в состояние воспроизведения. */
   async play() {
     this.paused = false;
   }
+  /** Приостанавливает тестовое воспроизведение. */
   pause() {
     this.paused = true;
   }
+  /**
+   * Сохраняет выбранный выход аудиоэлемента.
+   *
+   * @param id — идентификатор устройства вывода.
+   */
   async setSinkId(id) {
     this.sinkId = id;
   }
+  /** Имитирует удаление атрибута аудиоэлемента без обращения к DOM. */
   removeAttribute() {}
+  /** Учитывает повторную загрузку источника аудио. */
   load() {
     this.loads++;
   }
@@ -107,7 +161,18 @@ beforeEach(() => {
   const storage = new Map();
   replace("window", new EventTarget());
   replace("localStorage", {
+    /**
+     * Читает сохранённые в памяти настройки аудио.
+     *
+     * @param key — ключ записи хранилища.
+     */
     getItem: (key) => storage.get(key) ?? null,
+    /**
+     * Записывает настройки аудио в тестовое хранилище.
+     *
+     * @param key — ключ записи.
+     * @param value — строковое представление настроек.
+     */
     setItem: (key, value) => storage.set(key, value),
   });
   replace("navigator", {});

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package profileapp
 
 import (
@@ -13,7 +21,10 @@ import (
 
 type AvatarHandler struct{ Service *profile.AvatarService }
 
-// Put reads a bounded binary image for the authenticated user, not a body user ID.
+// Put принимает изображение ограниченного размера для текущего аккаунта.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *AvatarHandler) Put(c *gin.Context) {
 	controller := http.NewResponseController(c.Writer)
 	_ = controller.SetReadDeadline(time.Now().Add(20 * time.Second))
@@ -27,7 +38,10 @@ func (h *AvatarHandler) Put(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "user": user})
 }
 
-// Delete removes only the current user's avatar.
+// Delete удаляет фотографию только текущего пользователя.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *AvatarHandler) Delete(c *gin.Context) {
 	user, err := h.Service.Delete(c.Request.Context(), httpmiddleware.UserID(c))
 	if err != nil {
@@ -37,7 +51,10 @@ func (h *AvatarHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "success", "user": user})
 }
 
-// Content serves a normalized JPEG to authenticated directory users without caching.
+// Content отдаёт авторизованному пользователю нормализованное изображение JPEG без кэширования.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func (h *AvatarHandler) Content(c *gin.Context) {
 	data, err := h.Service.Get(c.Request.Context(), httpmiddleware.UserID(c), c.Param("id"))
 	if err != nil {

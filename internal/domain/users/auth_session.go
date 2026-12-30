@@ -40,10 +40,19 @@ type LoginClient struct {
 
 type loginClientKey struct{}
 
+// WithLoginClient добавляет к контексту сведения о клиенте, с которого выполнен вход.
+//
+// @Parameters:
+//   - ctx: исходный контекст запроса на вход.
+//   - client: данные об IP, браузере и платформе клиента.
 func WithLoginClient(ctx context.Context, client LoginClient) context.Context {
 	return context.WithValue(ctx, loginClientKey{}, client)
 }
 
+// LoginClientFromContext извлекает сведения о клиенте входа из контекста запроса.
+//
+// @Parameters:
+//   - ctx: контекст запроса на вход.
 func LoginClientFromContext(ctx context.Context) *LoginClient {
 	client, ok := ctx.Value(loginClientKey{}).(LoginClient)
 	if !ok {
@@ -53,6 +62,9 @@ func LoginClientFromContext(ctx context.Context) *LoginClient {
 }
 
 // TokenDigest вычисляет идентификатор секрета сессии для проверки отзыва.
+//
+// @Parameters:
+//   - raw: исходный секрет сеанса.
 func TokenDigest(raw string) string {
 	digest := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(digest[:])

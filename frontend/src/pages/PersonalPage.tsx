@@ -24,8 +24,6 @@ import {
 import {
   ArrowLeft,
   BellOff,
-  LockKeyhole,
-  LockKeyholeOpen,
   MessageCircle,
   MessagesSquare,
   Search,
@@ -39,7 +37,7 @@ import { useAuth } from "../auth";
 import { chatTime } from "../chatPresentation";
 import { ConversationActions } from "../components/FolderPicker";
 import { PersonalInfoScreen } from "../components/PersonalInfoScreen";
-import { personalInfoLink } from "../personalInfoNavigation";
+import { personalInfoLink } from "../navigation";
 import { DirectCallButton } from "../components/DirectCallButton";
 import { PersonalPeerStatus } from "../components/PersonalPeerStatus";
 import { PersonalPeerPresenceProvider } from "../usePersonalPeerPresence";
@@ -53,9 +51,11 @@ import { MessagingSkeleton } from "../components/MessagingSkeleton";
 import { ConversationAvatar, GroupCreateModal } from "../components/GroupChats";
 import type { ConversationFilters, PersonalConversation } from "../types";
 import { revokePersonalConversation } from "../personalRealtime";
+import { useTypingPublisher } from "../personalTyping";
 import "./personal.css";
 
 const EncryptionPanel = lazy(() => import("../e2ee/EncryptionPanel"));
+/** Управляет списком переписок и открытым чатом. */
 export function PersonalPage() {
   const { id } = useParams();
   const location = useLocation();
@@ -71,7 +71,9 @@ export function PersonalPage() {
   const [newDirect, setNewDirect] = useState(false);
   const infoOpen = params.get("view") === "info";
   const profileId = params.get("profile") || undefined;
+  /** Открывает сведения о текущей переписке. */
   const openInfo = () => navigate(personalInfoLink(id!, location.search, true));
+  /** Возвращает от сведений к сообщениям. */
   const closeInfo = () => {
     navigate(personalInfoLink(id!, location.search));
     requestAnimationFrame(() =>
@@ -90,6 +92,7 @@ export function PersonalPage() {
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
+    /** Измеряет доступное место для элементов переписки. */
     const measure = () => {
       const element = root.current;
       if (!element || !window.matchMedia("(max-width:767px)").matches) return;
@@ -150,11 +153,13 @@ export function PersonalPage() {
   });
   const threadVersion = useQuery({
     queryKey: ["personal-thread-version", id, user?.id],
+    /** Задаёт начальное нулевое значение счётчика. */
     queryFn: () => 0,
     initialData: 0,
     staleTime: Infinity,
     enabled: false,
   });
+  /** Очищает недоступную переписку для текущего пользователя. */
   const revoke = useCallback(() => {
     if (!id || !user) return;
     revokePersonalConversation(client, id, user.id);
@@ -186,20 +191,47 @@ export function PersonalPage() {
   const list = useInfiniteQuery({
     queryKey: ["personal-list", user?.id, filters],
     initialPageParam: undefined as string | undefined,
+    /**
+     * Загружает часть списка переписок.
+     *
+     * @param pageParam — Курсор запрашиваемой страницы.
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ pageParam, signal }) =>
       api.personalConversations(pageParam, signal, 50, filters),
+    /**
+     * Возвращает курсор для подгрузки диалогов.
+     *
+     * @param p — Полученная страница диалогов.
+     */
     getNextPageParam: (p) => p.nextCursor || undefined,
     refetchInterval: 30000,
   });
   const detail = useQuery({
     queryKey: ["personal-detail", id, user?.id],
+    /**
+     * Проверяет доступ к выбранной переписке.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) => api.personalConversation(id!, signal),
     enabled: !!id,
+    /**
+     * Выбирает частоту обновления переписки.
+     *
+     * @param query — Состояние запроса в кэше.
+     */
     refetchInterval: (query) =>
       query.state.data?.item.type === "group" ||
       !query.state.data?.item.e2eeEnabled
         ? 15000
         : false,
+    /**
+     * Определяет допустимость повтора запроса переписки.
+     *
+     * @param failures — Число неудачных попыток запроса.
+     * @param error — Ошибка операции.
+     */
     retry: (failures, error) =>
       !(error instanceof ApiError && [403, 404].includes(error.status)) &&
       failures < 3,
@@ -222,11 +254,21 @@ export function PersonalPage() {
   const waitingForDevices = useQuery({
     queryKey: ["e2ee-waiting", user?.id, id],
     enabled: encrypted && !!id && deviceState === "connected",
+    /**
+     * Проверяет готовность устройств к защищённой переписке.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) => {
       const { directory } = await import("../e2ee/devices");
       const roster = await directory(id!, signal);
       return roster.members.some((m) => !m.devices?.length);
     },
+    /**
+     * Определяет частоту проверки реестра устройств.
+     *
+     * @param query — Состояние запроса в кэше.
+     */
     refetchInterval: (query) => (query.state.data ? 30_000 : false),
     staleTime: 30_000,
     retry: false,
@@ -234,11 +276,18 @@ export function PersonalPage() {
   const reminder = useQuery({
     queryKey: ["e2ee-reminder", user?.id],
     enabled: !!user?.id && encrypted && deviceState === "connected",
+    /** Проверяет необходимость напомнить о восстановлении. */
     queryFn: async () =>
       (await import("../e2ee/devices")).recoveryReminder(user!.id),
     retry: false,
   });
   const needsDevice = encrypted && deviceState !== "connected";
+  const threadVisible = !messageSearchOpen && !infoOpen && !encryptionOpen;
+  const onTyping = useTypingPublisher(
+    selected?.type === "direct" && user && threadVisible && !needsDevice
+      ? selected.id
+      : undefined,
+  );
   const cutoff =
     selected?.type === "direct" ? selected.historyClearedThrough : undefined;
   useEffect(() => {
@@ -281,11 +330,13 @@ export function PersonalPage() {
                 {
                   label: "Личный чат",
                   icon: <MessageCircle size={18} />,
+                  /** Открывает создание личного диалога. */
                   run: () => setNewDirect(true),
                 },
                 {
                   label: "Создать группу",
                   icon: <Users size={18} />,
+                  /** Открывает форму новой группы. */
                   run: () => setCreating(true),
                 },
               ]}
@@ -442,6 +493,7 @@ export function PersonalPage() {
                         <strong>{selected.peer.displayName}</strong>
                         <PersonalPeerStatus
                           conversation={selected}
+                          showTyping
                           onAccessDenied={revoke}
                         />
                       </span>
@@ -474,29 +526,6 @@ export function PersonalPage() {
                       name={selected.peer.displayName}
                     />
                   )}
-                  {selected && user && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={
-                        encrypted
-                          ? "Сквозное шифрование включено"
-                          : "Настроить сквозное шифрование"
-                      }
-                      title={
-                        encrypted
-                          ? "Сквозное шифрование включено"
-                          : "Настроить сквозное шифрование"
-                      }
-                      onClick={() => setEncryptionOpen(true)}
-                    >
-                      {encrypted ? (
-                        <LockKeyhole size={19} />
-                      ) : (
-                        <LockKeyholeOpen size={19} />
-                      )}
-                    </button>
-                  )}
                   {selected && (
                     <button
                       ref={messageSearchTrigger}
@@ -524,7 +553,6 @@ export function PersonalPage() {
                 )}
                 {encrypted && (needsDevice || waitingForDevices.data) && (
                   <div className="personal-reconnect" role="status">
-                    <LockKeyhole size={16} aria-hidden="true" />
                     {!deviceState
                       ? "Подключаем шифрование…"
                       : deviceState === "error"
@@ -593,9 +621,8 @@ export function PersonalPage() {
                       encrypted={encrypted}
                       readOnly={needsDevice}
                       readOnlyReason="Для отправки сообщений нужен подключённый браузер."
-                      visible={
-                        !messageSearchOpen && !infoOpen && !encryptionOpen
-                      }
+                      visible={threadVisible}
+                      onTyping={onTyping}
                       focusMessageId={messageFocus?.id}
                       focusRequest={messageFocus?.request}
                       onLatest={() => setMessageFocus(undefined)}
@@ -628,6 +655,7 @@ export function PersonalPage() {
                     else closeInfo();
                   }}
                   onChat={closeInfo}
+                  onEncryption={() => setEncryptionOpen(true)}
                   onProfile={(personId) =>
                     navigate(
                       personalInfoLink(id!, location.search, true, personId),
@@ -687,6 +715,11 @@ export function PersonalPage() {
   );
 }
 
+/**
+ * Выбирает название группы или имя собеседника.
+ *
+ * @param conversation — Сведения о текущей переписке.
+ */
 export function conversationName(conversation: PersonalConversation) {
   return conversation.type === "group"
     ? conversation.name

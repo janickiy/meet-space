@@ -7,8 +7,10 @@ RELEASE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RELEASE_BUILD_SERVICES=(api media-worker record-worker product-worker frontend minio proxy)
 RELEASE_APPLICATIONS=(media-worker record-worker product-worker api frontend)
 
-# select_release_services selects the full artifact inventory, including optional images.
-# Argument $1 is the validated classic or hardened-shared-host layout.
+# select_release_services формирует полный перечень служб релиза с учётом необязательных образов.
+#
+# @args
+#   - $1: проверенный вариант установки classic или hardened-shared-host.
 select_release_services() {
   RELEASE_SERVICES=(api media-worker record-worker product-worker frontend minio postgres redis coturn proxy prometheus)
   if [[ "$1" == classic ]]; then RELEASE_SERVICES+=(grafana); fi
@@ -16,6 +18,9 @@ select_release_services() {
 select_release_services classic
 
 # fail завершает операцию с безопасным сообщением, без содержимого конфигурации.
+#
+# @args
+#   - $*: сообщение об ошибке для стандартного потока ошибок.
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 # file_sha256 возвращает контрольную сумму файла на Linux и macOS.
@@ -26,6 +31,9 @@ file_sha256() {
 }
 
 # parse_release_args разбирает явную цель операции; дополнительные параметры вызывающий скрипт снимает заранее.
+#
+# @args
+#   - $@: пары флагов и значений для окружения, файла настроек, манифеста, проекта и подтверждений.
 parse_release_args() {
   RELEASE_ENVIRONMENT= RELEASE_ENV_FILE= RELEASE_MANIFEST= RELEASE_PROJECT= RELEASE_EVIDENCE=
   while (($#)); do
@@ -43,6 +51,9 @@ parse_release_args() {
 }
 
 # compose вызывает только зафиксированный набор Compose-файлов и явно заданный проект.
+#
+# @args
+#   - $@: подкоманда Docker Compose и её параметры.
 compose() {
   local options=(-f "$RELEASE_ROOT/docker-compose.production.yml")
   if [[ "${RELEASE_LAYOUT:-classic}" == hardened-shared-host ]]; then
@@ -58,13 +69,18 @@ compose() {
   COMPOSE_PROFILES= docker compose --project-name "$RELEASE_PROJECT" --env-file "$RELEASE_ENV_FILE" "${options[@]}" "$@"
 }
 
-# Retire legacy processes before a migration or replacement can start a second recorder.
+# retire_legacy_services выводит устаревшие службы из работы до миграции или запуска второго процесса
+#   записи.
+#
+# @args
+#   - $@: режимы проверки и остановки для retire-legacy-services.py.
 retire_legacy_services() {
   command -v python3 >/dev/null || fail "python3 is required for legacy service retirement"
   python3 -I "$RELEASE_ROOT/scripts/install/retire-legacy-services.py" --project "$RELEASE_PROJECT" "$@"
 }
 
-# Require the exact new inventory; never reinterpret an immutable legacy package.
+# verify_service_inventory требует точного совпадения служб с манифестом и отклоняет несовместимые
+#   старые пакеты.
 verify_service_inventory() {
   jq -e --arg services "${RELEASE_SERVICES[*]}" '
     (.images | keys | sort) == ($services | split(" ") | sort)' "$RELEASE_MANIFEST" >/dev/null \
@@ -201,6 +217,9 @@ validate_release() {
 }
 
 # require_release_approval блокирует production-изменение до привязанного к артефакту решения оператора.
+#
+# @args
+#   - $1: вид операции для проверки подтверждения, по умолчанию deploy.
 require_release_approval() {
   local action="${1:-deploy}"
   if [[ "$RELEASE_ENVIRONMENT" == production ]]; then

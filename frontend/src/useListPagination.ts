@@ -2,6 +2,15 @@ import { hashKey, useQuery, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { listPageSize } from "./listPagination";
 
+/**
+ * Управляет постраничной загрузкой и переходами по списку.
+ *
+ * @param queryKey — Ключ кэша списка.
+ * @param load — Функция загрузки данных с поддержкой отмены.
+ * @param enabled — Включено ли действие.
+ * @param onPageChange — Обработчик смены страницы.
+ * @param refetchInterval — Период обновления списка в миллисекундах.
+ */
 export function useListPagination<T, P extends { items: T[]; total: number }>({
   queryKey,
   load,
@@ -31,8 +40,19 @@ export function useListPagination<T, P extends { items: T[]; total: number }>({
     queryKey: [...queryKey, requested],
     enabled,
     refetchInterval,
+    /**
+     * Загружает данные текущей страницы.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: ({ signal }) =>
       load((requested - 1) * listPageSize, listPageSize, signal),
+    /**
+     * Показывает прежнюю страницу только для совместимого запроса.
+     *
+     * @param previous — Данные предыдущей страницы.
+     * @param previousQuery — Предыдущий запрос со своим ключом.
+     */
     placeholderData: (previous, previousQuery) =>
       previousQuery && hashKey(previousQuery.queryKey.slice(0, -1)) === context
         ? previous
@@ -52,6 +72,11 @@ export function useListPagination<T, P extends { items: T[]; total: number }>({
       setSelection({ context, page, total });
   }, [context, current, page, requested, total]);
 
+  /**
+   * Переключает список на допустимую страницу.
+   *
+   * @param target — Номер запрошенной страницы.
+   */
   function goTo(target: number) {
     if (target < 1 || target > pageCount || target === requested || loading)
       return;

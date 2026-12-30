@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package records
 
 import (
@@ -22,6 +30,7 @@ type LibraryCursor struct {
 	ID int64     `json:"id"`
 }
 
+// Validate проверяет размер страницы и курсор библиотеки записей.
 func (q LibraryQuery) Validate() error {
 	if q.Limit < 1 || q.Limit > 100 {
 		return apperrors.ErrInvalidInput
@@ -30,7 +39,10 @@ func (q LibraryQuery) Validate() error {
 	return err
 }
 
-// DecodeLibraryCursor accepts a bounded canonical encoding and rejects unknown fields.
+// DecodeLibraryCursor разбирает ограниченный по длине курсор библиотеки, отклоняя неизвестные поля.
+//
+// @Parameters:
+//   - value: курсор страницы библиотеки.
 func DecodeLibraryCursor(value string) (*LibraryCursor, error) {
 	if value == "" {
 		return nil, nil
@@ -54,6 +66,10 @@ func DecodeLibraryCursor(value string) (*LibraryCursor, error) {
 	return &cursor, nil
 }
 
+// EncodeLibraryCursor кодирует позицию записи для перехода к следующей странице библиотеки.
+//
+// @Parameters:
+//   - record: последняя запись на странице библиотеки.
 func EncodeLibraryCursor(record Record) string {
 	data, _ := json.Marshal(LibraryCursor{At: record.CreatedAt, ID: record.ID})
 	return base64.RawURLEncoding.EncodeToString(data)

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -22,7 +30,17 @@ import (
 
 type adminRoutePasswords struct{}
 
-func (adminRoutePasswords) Hash(v string) (string, error)    { return "hash:" + v, nil }
+// Hash формирует тестовый хеш пароля администратора.
+//
+// @Parameters:
+//   - v: Пароль для хеширования.
+func (adminRoutePasswords) Hash(v string) (string, error) { return "hash:" + v, nil }
+
+// Verify сравнивает пароль администратора с тестовым хешем.
+//
+// @Parameters:
+//   - v: Пароль для проверки.
+//   - h: Хеш для сравнения.
 func (adminRoutePasswords) Verify(v, h string) (bool, error) { return h == "hash:"+v, nil }
 
 type adminRouteRepo struct {
@@ -37,11 +55,21 @@ type adminDeadlineRepo struct {
 	observed context.Context
 }
 
+// Authenticate сохраняет контекст запроса и имитирует отказ в авторизации.
+//
+// @Parameters:
+//   - ctx: Контекст с сигналом отмены и сроком выполнения.
+//   - arg2: Хеш токена сессии.
 func (r *adminDeadlineRepo) Authenticate(ctx context.Context, _ string) (domain.Administrator, error) {
 	r.observed = ctx
 	return domain.Administrator{}, apperrors.ErrUnauthorized
 }
 
+// TestAdminRequestContextHasBoundedLifetime проверяет ограничение времени жизни контекста и его
+// отмену после ответа администратора.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminRequestContextHasBoundedLifetime(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &adminDeadlineRepo{}
@@ -74,31 +102,76 @@ func TestAdminRequestContextHasBoundedLifetime(t *testing.T) {
 	}
 }
 
+// LoginAllowed имитирует разрешение попытки входа администратора.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: IP-адрес клиента.
+//   - arg3: Имя администратора.
 func (r *adminRouteRepo) LoginAllowed(context.Context, string, string) (bool, error) {
 	return true, nil
 }
+
+// ByUsername ищет тестового администратора по имени.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - v: Имя для входа.
 func (r *adminRouteRepo) ByUsername(_ context.Context, v string) (domain.Administrator, error) {
 	if v == r.account.Username {
 		return r.account, nil
 	}
 	return domain.Administrator{}, apperrors.ErrNotFound
 }
+
+// Audit имитирует успешную запись действия администратора в журнал.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Сведения о действии администратора.
 func (r *adminRouteRepo) Audit(context.Context, domain.AuditInput) error { return nil }
+
+// CreateSession запоминает сессию администратора и сбрасывает признак отзыва.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - s: Создаваемая сессия.
+//   - arg3: Ожидаемый хеш пароля.
+//   - arg4: Событие аудита входа.
 func (r *adminRouteRepo) CreateSession(_ context.Context, s domain.Session, _ string, _ domain.AuditInput) error {
 	r.session = s
 	r.revoked = false
 	return nil
 }
+
+// Authenticate проверяет хеш токена, статус аккаунта и отзыв тестовой сессии.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - h: Хеш токена сессии.
 func (r *adminRouteRepo) Authenticate(_ context.Context, h string) (domain.Administrator, error) {
 	if r.session.TokenHash == h && !r.revoked && r.account.Status == "active" {
 		return r.account, nil
 	}
 	return domain.Administrator{}, apperrors.ErrUnauthorized
 }
+
+// RevokeSession отмечает тестовую сессию администратора отозванной.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Хеш токена сессии.
+//   - arg3: Событие аудита выхода.
 func (r *adminRouteRepo) RevokeSession(context.Context, string, domain.AuditInput) error {
 	r.revoked = true
 	return nil
 }
+
+// TestAdminHTTPBoundary проверяет изоляцию административных HTTP-маршрутов,
+// источников запроса и cookie сессий.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminHTTPBoundary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &adminRouteRepo{account: domain.Administrator{ID: "00000000-0000-4000-8000-000000000001", Username: "admin", PasswordHash: "hash:password12345", Status: "active"}}
@@ -110,6 +183,16 @@ func TestAdminHTTPBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// request отправляет запрос к административному API с заданными заголовками и cookie.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - path: Путь запроса.
+	//   - body: Тело запроса.
+	//   - origin: Значение заголовка Origin или пустая строка.
+	//   - csrf: Токен защиты от CSRF или пустая строка.
+	//   - cookie: Cookie сессии администратора или nil.
 	request := func(method, path, body, origin, csrf string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -219,10 +302,20 @@ func TestAdminHTTPBoundary(t *testing.T) {
 
 type adminPanicRepo struct{ adminRouteRepo }
 
+// Authenticate вызывает контролируемую панику с закрытым диагностическим сообщением.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Хеш токена сессии.
 func (*adminPanicRepo) Authenticate(context.Context, string) (domain.Administrator, error) {
 	panic("synthetic-private-diagnostic")
 }
 
+// TestAdminRecoveryLogsOnlySafeMetadata проверяет, что после паники административного обработчика
+// журнал содержит только безопасные метаданные.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminRecoveryLogsOnlySafeMetadata(t *testing.T) {
 	originalMode, originalWriter, originalLogger := gin.Mode(), gin.DefaultErrorWriter, slog.Default()
 	t.Cleanup(func() {
@@ -271,6 +364,11 @@ type adminFailingAuditRepo struct {
 	independent bool
 }
 
+// Audit фиксирует попытку записи аудита и проверяет отдельный срок выполнения.
+//
+// @Parameters:
+//   - ctx: Контекст записи после ошибки.
+//   - arg2: Событие аудита.
 func (r *adminFailingAuditRepo) Audit(ctx context.Context, _ domain.AuditInput) error {
 	r.attempted = true
 	deadline, bounded := ctx.Deadline()
@@ -278,6 +376,12 @@ func (r *adminFailingAuditRepo) Audit(ctx context.Context, _ domain.AuditInput) 
 	<-ctx.Done()
 	return ctx.Err()
 }
+
+// TestAdminFailureAuditIsBoundedAndPreservesResponse проверяет ограничение времени аудита неудачной
+// операции и сохранение исходного HTTP-ответа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminFailureAuditIsBoundedAndPreservesResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	token := strings.Repeat("A", 43)
@@ -308,10 +412,22 @@ func TestAdminFailureAuditIsBoundedAndPreservesResponse(t *testing.T) {
 	}
 }
 
+// SetUserStatus возвращает тестовое представление пользователя с запрошенным статусом.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - id: Идентификатор пользователя.
+//   - status: Новый статус аккаунта.
+//   - arg4: Событие аудита изменения.
 func (r *adminRouteRepo) SetUserStatus(_ context.Context, id, status string, _ domain.AuditInput) (domain.UserView, error) {
 	return domain.UserView{ID: id, Status: status}, nil
 }
 
+// TestAdminBlockDisconnectsCanonicalUserID проверяет отключение заблокированного пользователя по
+// каноническому идентификатору.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAdminBlockDisconnectsCanonicalUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	token := strings.Repeat("A", 43)

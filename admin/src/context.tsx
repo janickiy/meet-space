@@ -32,6 +32,7 @@ export interface AdminContextValue {
   logout: (signal?: AbortSignal) => Promise<void>;
 }
 export const AdminContext = createContext<AdminContextValue | null>(null);
+/** Возвращает контекст авторизованного администратора. */
 export function useAdmin() {
   const value = useContext(AdminContext);
   if (!value) throw new Error("Admin context is missing");

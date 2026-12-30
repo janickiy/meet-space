@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { pageMetadata, socialMetadata } from "./metadata";
 
-/** Keeps public metadata in sync with SPA navigation and removes it in the app. */
+/**
+ * Обновляет метаданные при навигации по сайту и убирает их в рабочем пространстве.
+ *
+ * @param authenticated — Требуется ли авторизация при скачивании.
+ */
 export function PublicMetadata({
   authenticated = false,
 }: {

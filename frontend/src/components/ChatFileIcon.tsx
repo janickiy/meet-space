@@ -4,6 +4,13 @@ import { canPreviewChatAttachment, type ChatTransport } from "../api";
 import { loadPrivateImage } from "../groupAvatarLoader";
 import type { ChatAttachment } from "../types";
 
+/**
+ * Уменьшает изображение до размера миниатюры.
+ *
+ * @param source — Изображение для создания миниатюры.
+ * @param pixels — Размер миниатюры в пикселях.
+ * @param signal — Сигнал отмены операции.
+ */
 async function thumbnail(source: Blob, pixels: number, signal: AbortSignal) {
   signal.throwIfAborted();
   const image = await createImageBitmap(source, {
@@ -40,6 +47,16 @@ async function thumbnail(source: Blob, pixels: number, signal: AbortSignal) {
   });
 }
 
+/**
+ * Показывает миниатюру или значок типа вложения.
+ *
+ * @param file — Метаданные вложения.
+ * @param scopeId — Идентификатор чата или конференции.
+ * @param transport — Клиент для работы с сообщениями и вложениями.
+ * @param authenticated — Требуется ли авторизация при скачивании.
+ * @param visible — Находится ли элемент в видимой области.
+ * @param tile — Показывать файл в виде плитки.
+ */
 export function ChatFileIcon({
   file,
   scopeId,
@@ -73,6 +90,7 @@ export function ChatFileIcon({
     const controller = new AbortController();
     const { signal } = controller;
     let objectURL: string | undefined;
+    /** Получает миниатюру для видимого вложения. */
     const load = () => {
       void loadPrivateImage(async () => {
         const source = await transport.attachmentPreview(

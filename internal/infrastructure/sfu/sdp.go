@@ -15,16 +15,10 @@ import (
 	"github.com/pion/sdp/v3"
 )
 
-// bundleOnlySections проверяет медиасекции, доступные только для BUNDLE, прежде чем они будут
-// допущены в качестве источников данных.
+// bundleOnlySections проверяет связи BUNDLE и возвращает секции, доступные только в группе.
 //
 // @Parameters:
-//   - description: Разобранное описание сеанса SDP для проверки.
-//
-// @returns:
-//   - result1: Результирующее описание медиаданных]bool.
-//   - result2: nil — в случае успеха; в противном случае — ошибка валидации, доступа,
-//     передачи данных или сохранения.
+//   - description: разобранное описание сеанса SDP для проверки.
 func bundleOnlySections(description *sdp.SessionDescription) (map[*sdp.MediaDescription]bool, error) {
 	sections := map[string]*sdp.MediaDescription{}
 	only := map[*sdp.MediaDescription]bool{}
@@ -94,4 +88,24 @@ func bundleOnlySections(description *sdp.SessionDescription) (map[*sdp.MediaDesc
 		}
 	}
 	return only, nil
+}
+
+// receiveVideoPreference читает настройку приёма видео из SDP. По умолчанию видео включено.
+// Повторяющийся атрибут или неизвестное значение приводят к отказу в согласовании.
+//
+// @Parameters:
+//   - description: описание сеанса с необязательным атрибутом x-meet-receive-video.
+func receiveVideoPreference(description *sdp.SessionDescription) (bool, error) {
+	enabled, seen := true, false
+	for _, attr := range description.Attributes {
+		if attr.Key != "x-meet-receive-video" {
+			continue
+		}
+		if seen || (attr.Value != "0" && attr.Value != "1") {
+			return false, media.ErrInvalid
+		}
+		seen = true
+		enabled = attr.Value == "1"
+	}
+	return enabled, nil
 }

@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httptransport
 
 import (
@@ -21,14 +29,37 @@ type encryptionRouteRepo struct {
 	accountErr error
 }
 
+// Account возвращает заданный результат проверки доступа к аккаунту для маршрутов шифрования.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
 func (r *encryptionRouteRepo) Account(context.Context, string) error { return r.accountErr }
+
+// EncryptionDevices возвращает пустой справочник устройств шифрования.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Идентификатор текущей сессии.
 func (r *encryptionRouteRepo) EncryptionDevices(context.Context, string, string) (personal.OwnDeviceDirectory, error) {
 	return personal.OwnDeviceDirectory{RootKey: []byte{}, Devices: []personal.OwnDevice{}}, nil
 }
+
+// ListEncryptionSync возвращает пустую выборку данных синхронизации шифрования.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Идентификатор пользователя.
+//   - arg3: Вид записей синхронизации.
 func (r *encryptionRouteRepo) ListEncryptionSync(context.Context, string, personal.SyncKind) ([]personal.SyncRecord, error) {
 	return []personal.SyncRecord{}, nil
 }
 
+// TestEncryptionRoutes проверяет HTTP-маршруты управления устройствами и синхронизации шифрования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestEncryptionRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -36,6 +67,16 @@ func TestEncryptionRoutes(t *testing.T) {
 	auth := httpmiddleware.Authenticate(reactionRouteTokens{userID: uuid.NewString()})
 	limit := &reactionRouteLimiter{}
 	RegisterPersonalRoutes(router, &personalapp.Handler{Repo: repo}, chatapp.NewHandler(nil).ForConversations(), auth, limit)
+
+	// request проверяет статус и запрет кеширования ответа API шифрования, затем возвращает тело
+	// ответа.
+	//
+	// @Parameters:
+	//   - method: Метод HTTP.
+	//   - path: Путь после префикса /api/v1.
+	//   - body: Тело запроса.
+	//   - authenticated: Нужно ли добавить заголовок Authorization.
+	//   - want: Ожидаемый код HTTP.
 	request := func(method, path, body string, authenticated bool, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, APIV1Prefix+path, strings.NewReader(body))

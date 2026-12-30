@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -14,6 +22,11 @@ import (
 	chatusecase "github.com/janickiy/meet-space/internal/usecase/chat"
 )
 
+// TestAuditEncryptedAttachmentActivation проверяет допустимые форматы вложений и отмену
+// незавершённых загрузок при включении шифрования.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditEncryptedAttachmentActivation(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()

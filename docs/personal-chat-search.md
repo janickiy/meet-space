@@ -44,8 +44,8 @@ HTTP 200: `status`, `items`, `nextCursor`, `unreadCount`, `lastReadMessageId`.
 
 ## Исходный код
 
-Маршруты: [personal_search_routes.go](../internal/transport/http/personal_search_routes.go),
+Маршруты: [personal_routes.go](../internal/transport/http/personal_routes.go),
 ответ: [search_handler.go](../internal/app/chat/search_handler.go),
-вариант для конференций: [chat_actions_routes.go](../internal/transport/http/chat_actions_routes.go).
+вариант для конференций: [chat_routes.go](../internal/transport/http/chat_routes.go).
 Для этих двух эндпоинтов не нужна отдельная миграция схемы. API и веб-клиент
 должны поддерживать один контракт.

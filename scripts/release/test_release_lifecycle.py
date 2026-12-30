@@ -12,6 +12,7 @@ IMAGE = "sha256:" + "a" * 64
 
 
 class ReleaseLifecycleTest(unittest.TestCase):
+    # setUp создаёт временное окружение со служебными командами для проверки жизненного цикла релиза.
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -78,6 +79,11 @@ else:
 """)
         docker.chmod(0o755)
 
+    # run_release выполняет выбранную операцию релиза в изолированном тестовом окружении.
+    #
+    # @args
+    #   - action: команда сценария релиза.
+    #   - case: настройки тестового случая.
     def run_release(self, action, **case):
         result = subprocess.run(
             ["bash", str(self.script), action], capture_output=True, text=True, timeout=10,
@@ -87,6 +93,7 @@ else:
         actions = self.root / "actions"
         return result, actions.read_text().splitlines() if actions.exists() else []
 
+    # Проверяет применение новой конфигурации без смены образа.
     def test_deploy_applies_new_configuration_without_new_image(self):
         result, actions = self.run_release("deploy", CHANGED_CONFIG="true")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -95,12 +102,14 @@ else:
         self.assertLess(actions.index("drain api"), actions.index("up api"))
         self.assertNotIn("up frontend", actions)
 
+    # Проверяет отказ от возобновления при несовпадении образа остановленного контейнера.
     def test_resume_rejects_mismatched_stopped_container_before_recreating_anything(self):
         result, actions = self.run_release("resume", WRONG_IMAGE="true", STOPPED="true")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("frontend image differs", result.stderr)
         self.assertEqual(actions, [])
 
+    # Проверяет сообщение об остановившемся контейнере при проверке работоспособности.
     def test_health_reports_an_exited_container(self):
         result, _ = self.run_release("deploy", STOPPED="true")
         self.assertNotEqual(result.returncode, 0)

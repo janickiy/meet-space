@@ -22,6 +22,11 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+// TestRecoveryCleanupPreservesReferencedGenerations проверяет сохранение используемых поколений
+// файлов при очистке после восстановления.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecoveryCleanupPreservesReferencedGenerations(t *testing.T) {
 	bucket := "audit-recordings"
 	room, recording, published := uuid.NewString(), uuid.NewString(), uuid.NewString()

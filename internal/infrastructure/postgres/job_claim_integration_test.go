@@ -18,6 +18,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/jobs"
 )
 
+// TestClaimSkipsLockedFutureAndCurrentlyLeasedJobs проверяет пропуск заблокированных, отложенных и
+// арендованных заданий при выборе из очереди.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestClaimSkipsLockedFutureAndCurrentlyLeasedJobs(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := t.Context()

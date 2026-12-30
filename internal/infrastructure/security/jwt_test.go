@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package security
 
 import (
@@ -12,8 +20,11 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
-// TestGuestTokenLifetime verifies the shared guest lifetime without extending
-// ordinary access tokens and rejects a guest token after its expiry.
+// TestGuestTokenLifetime проверяет отдельный срок действия гостевого токена и отклонение
+// просроченного доступа без продления обычных токенов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestGuestTokenLifetime(t *testing.T) {
 	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
 	if err != nil {
@@ -45,6 +56,11 @@ func TestGuestTokenLifetime(t *testing.T) {
 	}
 }
 
+// TestConcurrentGuestIssueWithinOneSecond проверяет независимость гостевых токенов,
+// выданных в пределах одной секунды.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConcurrentGuestIssueWithinOneSecond(t *testing.T) {
 	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
 	if err != nil {
@@ -76,6 +92,11 @@ func TestConcurrentGuestIssueWithinOneSecond(t *testing.T) {
 	}
 }
 
+// TestAccessTokenUsesCanonicalCompactEncoding проверяет каноническую
+// компактную запись токена доступа.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAccessTokenUsesCanonicalCompactEncoding(t *testing.T) {
 	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
 	if err != nil {
@@ -105,8 +126,11 @@ func TestAccessTokenUsesCanonicalCompactEncoding(t *testing.T) {
 	}
 }
 
-// TestTokenClaimsAreRequired checks signature algorithm, expiry, issuer,
-// audience and guest/session separation using synthetic signed tokens.
+// TestTokenClaimsAreRequired проверяет алгоритм подписи, срок, издателя, аудиторию и разделение
+// гостевых и обычных сессий на тестовых токенах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestTokenClaimsAreRequired(t *testing.T) {
 	s, err := NewTokenService("synthetic-audit-secret-32-bytes-long")
 	if err != nil {
@@ -114,6 +138,9 @@ func TestTokenClaimsAreRequired(t *testing.T) {
 	}
 	now := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
+
+	// valid формирует корректные данные сессии для выпуска тестового JWT со сроком действия один
+	// час.
 	valid := func() sessionClaims {
 		return sessionClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: "00000000-0000-4000-8000-000000000001", Issuer: tokenIssuer, Audience: jwt.ClaimStrings{tokenAudience}, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour))}}
 	}

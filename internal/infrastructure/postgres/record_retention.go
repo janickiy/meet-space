@@ -27,6 +27,11 @@ const expiredRecordingBefore = `status IN ('ready','partial_ready','failed','can
 	AND COALESCE(ended_at,stopped_at,updated_at,created_at) <= `
 const expiredRecording = expiredRecordingBefore + `clock_timestamp() - (? * INTERVAL '1 day')`
 
+// retentionDays получает действующий срок хранения записей в днях.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - reader: источник политики хранения записей.
 func retentionDays(ctx context.Context, reader settings.Reader) (int, error) {
 	if reader == nil {
 		return settings.DefaultRecordingRetentionDays, nil
@@ -40,6 +45,12 @@ func retentionDays(ctx context.Context, reader settings.Reader) (int, error) {
 	return value.RecordingRetentionDays, nil
 }
 
+// retentionScope добавляет ограничение по сроку хранения или передаёт ошибку настроек через запрос
+// GORM.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
+//   - reader: источник политики хранения записей.
 func retentionScope(db *gorm.DB, reader settings.Reader) *gorm.DB {
 	days, err := retentionDays(db.Statement.Context, reader)
 	if err != nil {
@@ -120,6 +131,11 @@ func removeRecordingArtifacts(ctx context.Context, tx *gorm.DB, record records.R
 	}).Error
 }
 
+// availableRecordingDays ограничивает выборку записями за указанный срок хранения.
+//
+// @Parameters:
+//   - db: исходный запрос GORM.
+//   - days: срок хранения записей в днях.
 func availableRecordingDays(db *gorm.DB, days int) *gorm.DB {
 	return db.Where("deleted_at IS NULL AND NOT ("+expiredRecording+")", days)
 }

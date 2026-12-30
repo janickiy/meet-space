@@ -19,6 +19,9 @@ import (
 )
 
 // recordingPrefixes вычисляет допустимые префиксы по идентификаторам записи.
+//
+// @Parameters:
+//   - record: сведения о записи конференции.
 func recordingPrefixes(record records.Record) ([]string, error) {
 	if !canonicalUUID(record.UUID) {
 		return nil, fmt.Errorf("invalid recording UUID")
@@ -34,11 +37,20 @@ func recordingPrefixes(record records.Record) ([]string, error) {
 	return prefixes, nil
 }
 
+// canonicalUUID проверяет каноническое строковое представление UUID.
+//
+// @Parameters:
+//   - s: строка с проверяемым UUID.
 func canonicalUUID(s string) bool {
 	id, err := uuid.Parse(s)
 	return err == nil && id.String() == s
 }
 
+// conferenceRecordingPrefix формирует префикс записи в хранилище по проверенным UUID записи и
+// конференции.
+//
+// @Parameters:
+//   - record: сведения о записи конференции.
 func conferenceRecordingPrefix(record records.Record) (string, error) {
 	if !canonicalUUID(record.UUID) || !canonicalUUID(record.ConferenceID) {
 		return "", fmt.Errorf("invalid recording or conference UUID")
@@ -83,6 +95,13 @@ func (c *Client) RemoveRecording(ctx context.Context, record records.Record) err
 }
 
 // RemoveSupersededArtifacts очищает файлы старых попыток после подтверждения новой публикации.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - record: сведения о записи конференции.
+//   - token: маркер текущей публикации записи.
+//   - previousToken: маркер предыдущей попытки публикации, если он известен.
+//   - files: ключи файлов действующей публикации, которые нужно сохранить.
 func (c *Client) RemoveSupersededArtifacts(ctx context.Context, record records.Record, token string, previousToken *string, files []string) error {
 	if !records.IsSFURecording(record) || record.Status != records.StatusReady || record.StorageBucket == nil || *record.StorageBucket != c.bucket {
 		return fmt.Errorf("recording publication is not ready in this bucket")
@@ -138,6 +157,12 @@ func (c *Client) RemoveSupersededArtifacts(ctx context.Context, record records.R
 	return ctx.Err()
 }
 
+// abortIncompleteUpload прерывает незавершённую загрузку объекта и допускает отсутствие такой
+// загрузки.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - key: ключ объекта в хранилище.
 func (c *Client) abortIncompleteUpload(ctx context.Context, key string) error {
 	err := c.minio.RemoveIncompleteUpload(ctx, c.bucket, key)
 	if err != nil && minio.ToErrorResponse(err).Code != minio.NoSuchUpload {

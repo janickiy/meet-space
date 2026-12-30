@@ -14,6 +14,7 @@ import { Switch } from "./Switch";
 import { VolumeControl } from "./VolumeControl";
 import "./device-settings.css";
 
+/** Управляет параметрами и списком доступных устройств. */
 function useSettings() {
   const { user } = useAuth();
   const userId = user?.id || "guest";
@@ -25,6 +26,7 @@ function useSettings() {
   const mounted = useRef(false);
   const available = !!navigator.mediaDevices?.getUserMedia;
   const outputSupported = "setSinkId" in HTMLMediaElement.prototype;
+  /** Повторно запрашивает доступные устройства. */
   const refresh = useCallback(async () => {
     try {
       const found = await navigator.mediaDevices?.enumerateDevices();
@@ -52,6 +54,11 @@ function useSettings() {
       navigator.mediaDevices?.removeEventListener?.("devicechange", refresh);
     };
   }, [refresh]);
+  /**
+   * Сохраняет изменённые параметры устройств.
+   *
+   * @param patch — Изменённые параметры устройств.
+   */
   function update(patch: Partial<DevicePreferences>) {
     const next = { ...preferences, ...patch };
     setPreferences(next);
@@ -68,7 +75,15 @@ function useSettings() {
   };
 }
 
-/** Панель владеет предпросмотром: запоздавшие ответы разрешений останавливаются после закрытия или смены вкладки. */
+/**
+ * Панель владеет предпросмотром: запоздавшие ответы разрешений останавливаются после закрытия или смены вкладки.
+ *
+ * @param kind — Вид устройства захвата или воспроизведения.
+ * @param enabled — Включено ли действие.
+ * @param deviceId — Идентификатор устройства.
+ * @param noiseSuppression — Включить подавление шума.
+ * @param refresh — Обновление списка устройств после выдачи разрешений.
+ */
 function usePreview(
   kind: "audio" | "video",
   enabled: boolean,
@@ -124,10 +139,19 @@ function usePreview(
     stream,
     error,
     loading,
+    /** Перезапускает предварительную проверку устройства. */
     retry: () => setRetry((value) => value + 1),
   };
 }
 
+/**
+ * Показывает уровень звука во время проверки.
+ *
+ * @param stream — Медиапоток для воспроизведения или измерения.
+ * @param playing — Воспроизводится ли тестовый звук.
+ * @param volume — Уровень усиления при измерении.
+ * @param label — Подпись элемента.
+ */
 function LevelMeter({
   stream,
   playing = false,
@@ -188,6 +212,15 @@ function LevelMeter({
   );
 }
 
+/**
+ * Выводит переключатель с пояснением.
+ *
+ * @param label — Подпись элемента.
+ * @param hint — Дополнительная подсказка к настройке.
+ * @param checked — Текущее положение переключателя.
+ * @param onChange — Обработчик изменения значения.
+ * @param disabled — Заблокировано ли действие.
+ */
 function Toggle({
   label,
   hint,
@@ -216,6 +249,16 @@ function Toggle({
   );
 }
 
+/**
+ * Предлагает выбор устройства нужного типа.
+ *
+ * @param devices — Доступные устройства.
+ * @param kind — Вид устройства захвата или воспроизведения.
+ * @param value — Выбранный идентификатор устройства.
+ * @param onChange — Обработчик изменения значения.
+ * @param label — Подпись элемента.
+ * @param disabled — Заблокировано ли действие.
+ */
 function DeviceSelect({
   devices,
   kind,
@@ -264,6 +307,14 @@ function DeviceSelect({
   );
 }
 
+/**
+ * Проверяет звук на выбранном выходе.
+ *
+ * @param sinkId — Идентификатор устройства вывода звука.
+ * @param label — Подпись элемента.
+ * @param volume — Уровень громкости.
+ * @param onPlaying — Обработчик изменения состояния воспроизведения.
+ */
 function SpeakerTest({
   sinkId,
   label,
@@ -288,6 +339,7 @@ function SpeakerTest({
     },
     [sinkId, onPlaying],
   );
+  /** Запускает воспроизведение тестового сигнала. */
   function test() {
     if (cancel.current) {
       cancel.current();
@@ -331,6 +383,7 @@ function SpeakerTest({
   );
 }
 
+/** Отображает параметры микрофона и динамиков. */
 export function AudioSettings() {
   const settings = useSettings();
   const { preferences, devices, update, available, outputSupported } = settings;
@@ -345,6 +398,11 @@ export function AudioSettings() {
   );
   const noiseSupported =
     !!navigator.mediaDevices?.getSupportedConstraints?.().noiseSuppression;
+  /**
+   * Выбирает аудиовыход для указанной настройки.
+   *
+   * @param field — Параметр звукового выхода.
+   */
   async function chooseOutput(field: "audioOutputId" | "notificationOutputId") {
     const media = navigator.mediaDevices as MediaDevices & {
       selectAudioOutput?: (options?: {
@@ -539,6 +597,7 @@ export function AudioSettings() {
   );
 }
 
+/** Отображает настройки и предварительный просмотр камеры. */
 export function VideoSettings() {
   const settings = useSettings();
   const { preferences, devices, update, available } = settings;

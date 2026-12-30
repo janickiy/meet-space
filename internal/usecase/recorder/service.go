@@ -21,22 +21,50 @@ import (
 
 // cardRepository reads metadata after conference-level authorization.
 type cardRepository interface {
+	// FindDetailsByUUID загружает подробные данные записи по UUID.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: строковый UUID записи.
 	FindDetailsByUUID(context.Context, string) (records.RecordDetails, error)
 }
 
 // workerRepository only reads persisted recording metadata before dispatch.
 type workerRepository interface {
+	// FindByUUID находит запись по UUID.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: строковый UUID записи.
 	FindByUUID(context.Context, string) (records.Record, error)
 }
 
 // recordingCommandHandler executes validated commands for the SFU recording pipeline.
 type recordingCommandHandler interface {
+	// HandleCommand передаёт команду запуска или остановки исполнителю записи.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: команда запуска или остановки с UUID записи.
+	//   - arg3: сведения о записи конференции.
 	HandleCommand(context.Context, records.Command, records.Record) error
 }
 
 // conferenceLock binds a conference to the current recording across workers.
 type conferenceLock interface {
+	// Acquire пытается получить блокировку записи конференции.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор конференции.
+	//   - arg3: идентификатор записи, владеющей блокировкой.
 	Acquire(context.Context, string, string) (bool, error)
+	// Release освобождает блокировку конференции от имени записи-владельца.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор конференции.
+	//   - arg3: идентификатор записи, владеющей блокировкой.
 	Release(context.Context, string, string) error
 }
 
@@ -52,22 +80,30 @@ type WorkerService struct {
 	composite  recordingCommandHandler
 }
 
-// NewService creates a recording reader. repository supplies authorized metadata;
-// s3 signs temporary URLs for stored recording artifacts.
+// NewService создаёт службу чтения записей с выдачей временных ссылок на файлы.
+//
+// @Parameters:
+//   - repository: источник метаданных записей с проверкой доступа.
+//   - s3: клиент хранилища для выпуска временных ссылок.
 func NewService(repository cardRepository, s3 *s3storage.Client) *Service {
 	return &Service{repository: repository, s3: s3}
 }
 
-// NewWorkerService creates a command dispatcher. repository supplies stored
-// recording metadata; composite owns capture, finalization, and publication.
+// NewWorkerService создаёт обработчик команд записи для фонового процесса.
+//
+// @Parameters:
+//   - repository: источник сохранённых сведений о записи.
+//   - composite: исполнитель захвата, сборки и публикации записи.
 func NewWorkerService(repository workerRepository, composite recordingCommandHandler) *WorkerService {
 	return &WorkerService{repository: repository, composite: composite}
 }
 
-// HandleCommand validates command and its persisted recording before dispatch.
-// ctx bounds database access and command handling. command contains the record
-// UUID and start/stop operation received from the private queue. Unsupported
-// recordings return an error without changing their metadata or stored files.
+// HandleCommand проверяет команду и сохранённую запись перед запуском или остановкой. Для
+// неподдерживаемой записи возвращает ошибку, сохраняя её метаданные и файлы.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - command: команда запуска или остановки с UUID записи.
 func (s *WorkerService) HandleCommand(ctx context.Context, command records.Command) error {
 	id, err := uuid.Parse(command.RecordID)
 	if err != nil {

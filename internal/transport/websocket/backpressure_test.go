@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package websocket
 
 import (
@@ -9,12 +17,16 @@ import (
 	domain "github.com/janickiy/meet-space/internal/domain/realtime"
 )
 
-// queueClient creates an unconnected client for deterministic queue ownership checks.
+// queueClient создаёт клиента без подключения для воспроизводимой проверки ограничений очереди.
 func queueClient() *client {
 	return newClient(nil, &Handler{cfg: config.RealtimeConfig{QueueSize: 2, OutboundBytes: 1024}}, domain.Session{}, time.Time{})
 }
 
-// TestCriticalQueueOverflowStopsClient verifies the slow-consumer bound for signaling.
+// TestCriticalQueueOverflowStopsClient проверяет остановку медленного клиента при переполнении
+// очереди критических сигналов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCriticalQueueOverflowStopsClient(t *testing.T) {
 	c := queueClient()
 	event := domain.Event("media.answer", "", nil)
@@ -39,7 +51,11 @@ func TestCriticalQueueOverflowStopsClient(t *testing.T) {
 	}
 }
 
-// TestLowPriorityOverflowDoesNotStopMedia verifies recoverable chat events stay bounded.
+// TestLowPriorityOverflowDoesNotStopMedia проверяет ограничение очереди событий
+// чата без остановки медиасвязи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLowPriorityOverflowDoesNotStopMedia(t *testing.T) {
 	c := queueClient()
 	event := domain.Event("chat.message.created", "", nil)
@@ -61,7 +77,11 @@ func TestLowPriorityOverflowDoesNotStopMedia(t *testing.T) {
 	}
 }
 
-// TestOversizedOutboundEventStopsClient verifies the server-side allocation bound.
+// TestOversizedOutboundEventStopsClient проверяет остановку клиента при превышении
+// лимита объёма исходящего события.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestOversizedOutboundEventStopsClient(t *testing.T) {
 	c := queueClient()
 	if c.Offer(domain.Envelope{Type: "media.answer", Data: bytes.Repeat([]byte{'x'}, 1025)}) {

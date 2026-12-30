@@ -40,15 +40,44 @@ type Manifest = {
 const partSize = 880 * 1024;
 const maxParts = 20000;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+/**
+ * Строит адрес API записей комнаты.
+ *
+ * @param room — Идентификатор конференции.
+ * @param id — Идентификатор защищённой записи.
+ */
 const path = (room: string, id?: string) => {
   if (!uuid.test(room) || (id !== undefined && !uuid.test(id))) throw invalid();
   return "/conferences/" + room + "/e2ee/recordings" + (id ? "/" + id : "");
 };
+/** Создаёт ошибку проверки защищённой записи. */
 const invalid = () =>
   new Error("Не удалось проверить целостность зашифрованной записи.");
+/**
+ * Формирует привязку записи к конференции.
+ *
+ * @param room — Идентификатор конференции.
+ * @param id — Идентификатор защищённой записи.
+ */
 const identity = (room: string, id: string) => room + "/" + id;
+/**
+ * Формирует аутентифицируемые данные части записи.
+ *
+ * @param room — Идентификатор конференции.
+ * @param id — Идентификатор защищённой записи.
+ * @param index — Порядковый номер части записи.
+ */
 const aad = (room: string, id: string, index: number) =>
   utf8(["meetspace/recording-part/v1", room, id, index].join("\n"));
+/**
+ * Собирает подписываемый заголовок записи из метаданных и количества частей.
+ *
+ * @param room — Идентификатор конференции.
+ * @param id — Идентификатор защищённой записи.
+ * @param device — Идентификаторы автора и устройства, создавшего запись.
+ * @param parts — Число частей записи.
+ * @param data — Защищённые данные описания записи.
+ */
 const header = (
   room: string,
   id: string,
@@ -67,6 +96,12 @@ const header = (
     data,
   ].join("\n");
 
+/**
+ * Загружает доступные записи с возможностью фильтрации по комнате.
+ *
+ * @param signal — Сигнал отмены операции.
+ * @param room — Идентификатор конференции.
+ */
 export async function listRecordings(signal: AbortSignal, room?: string) {
   const list = await request<{ items: EncryptedRecording[] }>(
     room ? path(room) : "/e2ee/recordings",
@@ -74,9 +109,24 @@ export async function listRecordings(signal: AbortSignal, room?: string) {
   );
   return (list.items ?? []).map((item) => ({ ...item, local: false }));
 }
+/**
+ * Формирует ключ локального заголовка записи.
+ *
+ * @param id — Идентификатор защищённой записи.
+ */
 const localHeader = (id: string) => "local-recordings/" + id;
+/**
+ * Возвращает префикс локальных частей записи.
+ *
+ * @param id — Идентификатор защищённой записи.
+ */
 const localPart = (id: string) => "local-recording-parts/" + id + "/";
 const localMarker = "meetspace/local-recording/v1";
+/**
+ * Перечисляет записи в хранилище браузера.
+ *
+ * @param userId — Идентификатор пользователя.
+ */
 export async function listLocalRecordings(userId: string) {
   return withVault(userId, async (vault) => {
     const ids = await vault.list("local-recordings/");
@@ -92,6 +142,13 @@ export async function listLocalRecordings(userId: string) {
   });
 }
 
+/**
+ * Загружает локальную часть записи по порядковому номеру.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param id — Идентификатор защищённой записи.
+ * @param index — Порядковый номер части записи.
+ */
 async function loadLocalPart(userId: string, id: string, index: number) {
   const value = await withVault(userId, (vault) =>
     vault.get<string>(localPart(id) + index),
@@ -100,6 +157,11 @@ async function loadLocalPart(userId: string, id: string, index: number) {
   return bytes(value);
 }
 
+/**
+ * Удаляет запись из соответствующего хранилища.
+ *
+ * @param item — Сведения о зашифрованной записи.
+ */
 export function removeRecording(item: EncryptedRecording) {
   if (item.local) {
     if (!uuid.test(item.id)) throw invalid();
@@ -112,6 +174,12 @@ export function removeRecording(item: EncryptedRecording) {
   }
   return request(path(item.conferenceId, item.id), { method: "DELETE" });
 }
+/**
+ * Включает очередной фрагмент в цепочку контрольных сумм.
+ *
+ * @param previous — Контрольная сумма предыдущего шага.
+ * @param part — Байты очередной части записи.
+ */
 async function chainHash(previous: string, part: Uint8Array) {
   const data = new Uint8Array(previous.length + part.length);
   data.set(utf8(previous));
@@ -121,6 +189,12 @@ async function chainHash(previous: string, part: Uint8Array) {
 
 // Part indexes are immutable. Retry with the identical encrypted File, even
 // when the server accepted the first upload but the acknowledgement was lost.
+/**
+ * Повторяет операцию с фрагментом после временной ошибки.
+ *
+ * @param signal — Сигнал отмены операции.
+ * @param operation — Операция для выполнения.
+ */
 async function retryPart<T>(signal: AbortSignal, operation: () => Promise<T>) {
   for (let n = 0; ; n++) {
     signal.throwIfAborted();
@@ -139,6 +213,7 @@ async function retryPart<T>(signal: AbortSignal, operation: () => Promise<T>) {
       )
         throw error;
       await new Promise<void>((resolve, reject) => {
+        /** Прерывает ожидание перед повтором. */
         const cancel = () => {
           clearTimeout(timer);
           reject(signal.reason);
@@ -156,6 +231,16 @@ async function retryPart<T>(signal: AbortSignal, operation: () => Promise<T>) {
   }
 }
 
+/**
+ * Создаёт сеанс защищённой записи для выбранных получателей.
+ *
+ * @param room — Идентификатор конференции.
+ * @param device — Данные устройства.
+ * @param mime — Тип и формат медиаданных.
+ * @param targets — Устройства, для которых защищается ключ записи.
+ * @param audience — Состав участников, которым предназначена запись.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function beginRecording(
   room: string,
   device: LocalDevice,
@@ -191,6 +276,11 @@ export async function beginRecording(
   let parts = 0,
     size = 0,
     chain = "";
+  /**
+   * Сохраняет текущую или окончательную версию описания записи.
+   *
+   * @param finish — Является ли сохраняемая версия записи последней.
+   */
   async function commit(finish: boolean): Promise<EncryptedRecording> {
     const manifest: Manifest = { v: 1, mime, keys, audience, size, chain };
     const data = base64(
@@ -260,10 +350,16 @@ export async function beginRecording(
     // Renew only the public indicator. Its signed marker never contains a
     // chunk, key envelope, content digest or recording manifest.
     renew: local ? () => commit(false) : undefined,
+    /** Отменяет запись и удаляет незавершённые данные. */
     async cancel() {
       if (local) await removeRecording({ ...notice, local: true });
       await removeRecording(notice);
     },
+    /**
+     * Добавляет зашифрованный фрагмент в запись.
+     *
+     * @param blob — Очередной фрагмент записи от браузера.
+     */
     async append(blob: Blob) {
       for (let offset = 0; offset < blob.size; offset += partSize) {
         if (parts >= maxParts)
@@ -301,6 +397,7 @@ export async function beginRecording(
         parts++;
       }
     },
+    /** Завершает публикацию записи. */
     finish() {
       if (!parts) throw new Error("Нет данных для записи.");
       return retryPart(signal, () => commit(true));
@@ -308,6 +405,14 @@ export async function beginRecording(
   };
 }
 
+/**
+ * Проверяет и расшифровывает части записи для воспроизведения.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param item — Сведения о зашифрованной записи.
+ * @param signal — Сигнал отмены операции.
+ * @param progress — Обработчик прогресса загрузки записи.
+ */
 export async function openRecording(
   userId: string,
   item: EncryptedRecording,

@@ -20,7 +20,11 @@ import (
 	"testing"
 )
 
-// Воспроизводим ошибку пробы одного закрытого сегмента в середине записи.
+// TestFinalizeRejectsUnreadableCompletedSegment проверяет отказ сборки записи при нечитаемом
+// завершённом сегменте в середине.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestFinalizeRejectsUnreadableCompletedSegment(t *testing.T) {
 	for _, audio := range []bool{false, true} {
 		mode := "composite"
@@ -56,6 +60,11 @@ func TestFinalizeRejectsUnreadableCompletedSegment(t *testing.T) {
 	}
 }
 
+// TestFinalizeRejectsTruncatedSegmentWithIntactHeader проверяет отклонение обрезанного
+// сегмента с корректным заголовком.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestFinalizeRejectsTruncatedSegmentWithIntactHeader(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -120,6 +129,11 @@ func TestFinalizeRejectsTruncatedSegmentWithIntactHeader(t *testing.T) {
 	}
 }
 
+// TestPreviewRetryReplacesExistingCoverForShortVideo проверяет замену обложки короткого видео при
+// повторном создании предпросмотра.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestPreviewRetryReplacesExistingCoverForShortVideo(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -150,6 +164,12 @@ func TestPreviewRetryReplacesExistingCoverForShortVideo(t *testing.T) {
 	}
 }
 
+// runFixtureFFmpeg запускает FFmpeg с аргументами для подготовки тестовых медиафайлов.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - ffmpeg: Путь к исполняемому файлу FFmpeg.
+//   - args: Параметры запуска FFmpeg.
 func runFixtureFFmpeg(t *testing.T, ffmpeg string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), ffmpeg, append([]string{"-v", "error", "-nostdin", "-y"}, args...)...)
@@ -158,6 +178,11 @@ func runFixtureFFmpeg(t *testing.T, ffmpeg string, args ...string) {
 	}
 }
 
+// TestOnlyIncompleteSegmentsAreSkipped проверяет пропуск только незавершённых
+// сегментов при сборке записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestOnlyIncompleteSegmentsAreSkipped(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "segment_000001.partial.mp4"), nil, 0600); err != nil {
@@ -175,6 +200,11 @@ func TestOnlyIncompleteSegmentsAreSkipped(t *testing.T) {
 	}
 }
 
+// TestConcatUsesListDirectoryForRelativeStorage проверяет разрешение относительных путей
+// от каталога списка сегментов.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestConcatUsesListDirectoryForRelativeStorage(t *testing.T) {
 	t.Chdir(t.TempDir())
 	dir := filepath.Join("record data", "test")

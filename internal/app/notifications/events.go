@@ -124,6 +124,12 @@ type persistentVerifier interface {
 	// @returns:
 	//   - result1: nil в случае успешного выполнения; в противном случае — ошибка проверки, доступа, передачи или сохранения.  //
 	AuthorizeSession(context.Context, string, string) error
+	// AuthorizeLegacyToken проверяет доступ по токену старого формата с учётом отзыва.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: идентификатор аккаунта, от имени которого выполняется запрос.
+	//   - arg3: хеш предъявленного JWT старого формата.
 	AuthorizeLegacyToken(context.Context, string, string) error
 }
 
@@ -236,6 +242,10 @@ func (s *eventStreams) serve(c *gin.Context) {
 func (s *eventStreams) pump(ctx context.Context, writer gin.ResponseWriter, identity streamIdentity, messages <-chan *goredis.Message) {
 	controller := http.NewResponseController(writer)
 	defer controller.SetWriteDeadline(time.Time{})
+	// write отправляет данные в поток SSE и сообщает, удалось ли выполнить запись.
+	//
+	// @Parameters:
+	//   - value: подготовленный фрагмент потока SSE.
 	write := func(value string) bool {
 		// Оболочка Gin не всегда поддерживает ограничение времени записи.  Ограниченная очередь
 		// SSE не позволяет медленному считывающему устройству блокировать передачу сигналов о

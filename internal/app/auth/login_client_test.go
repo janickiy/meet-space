@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package authapp
 
 import (
@@ -11,6 +19,10 @@ import (
 	"github.com/janickiy/meet-space/internal/domain/users"
 )
 
+// TestLoginClientHints проверяет определение браузера и операционной системы по User-Agent.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLoginClientHints(t *testing.T) {
 	for _, test := range []struct{ agent, browser, platform string }{
 		{"Mozilla/5.0 (Windows NT 10.0; Win64) Chrome/133.0.0.0 Safari/537.36 Edg/133.0.3.4", "Edge 133.0.3.4", "Windows"},
@@ -19,6 +31,15 @@ func TestLoginClientHints(t *testing.T) {
 		{"Mozilla/5.0 (iPad; CPU OS 16_3_1 like Mac OS X) CriOS/132.0.3.5 Safari/604.1", "Chrome 132.0.3.5", "iPadOS 16.3.1"},
 		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/137.0", "Firefox 137.0", "macOS 10.15.7"},
 		{"Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0 YaBrowser/24.1.3.4 Safari/537.36", "Яндекс Браузер 24.1.3.4", "Linux"},
+		{"Mozilla/5.0 (X11; CrOS x86_64 16151.44.0) Chrome/130.0.0.0 Safari/537.36", "Chrome 130.0.0.0", "ChromeOS 16151.44.0"},
+		{"Mozilla/5.0 (Windows NT 10.0) Chrome/64.0.3282.140 Safari/537.36 Edge/17.17134", "Edge 17.17134", "Windows"},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) OPiOS/5.2 Mobile Safari/605.1", "Opera 5.2", "iOS 18.2"},
+		{"MeetSpace-Android/0.3.0-beta", "", "Android"},
+		{"MeetSpace-Android (Android 16)", "", "Android 16"},
+		{"MeetSpace-iOS (iOS 18.4)", "", "iOS 18.4"},
+		{"MeetSpace-iOS (iPad; CPU OS 18_4)", "", "iPadOS 18.4"},
+		{"MeetSpace-iOS/1.2.3 (iOS 18.4)", "", "iOS 18.4"},
+		{"MeetSpace-iOS/1.2.3", "", "iOS"},
 		{"unknown custom device secret", "", ""},
 		{"Chrome/13.5-injected-text", "Chrome 13.5", ""},
 	} {
@@ -36,11 +57,21 @@ type ldapLoginClientStub struct {
 	client *users.LoginClient
 }
 
+// LDAPLogin сохраняет сведения о клиенте, переданные через контекст входа по LDAP.
+//
+// @Parameters:
+//   - ctx: Контекст с данными устройства.
+//   - arg2: Данные для входа в каталог.
 func (s *ldapLoginClientStub) LDAPLogin(ctx context.Context, _ users.LDAPLoginRequest) (users.LoginResponse, error) {
 	s.client = users.LoginClientFromContext(ctx)
 	return users.LoginResponse{}, nil
 }
 
+// TestLDAPLoginClientIgnoresUntrustedForwarding проверяет обработку заголовков прокси при входе
+// через LDAP с недоверенного адреса.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLDAPLoginClientIgnoresUntrustedForwarding(t *testing.T) {
 	svc := &ldapLoginClientStub{}
 	router := gin.New()

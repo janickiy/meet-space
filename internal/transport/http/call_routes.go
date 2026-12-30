@@ -34,12 +34,7 @@ func RegisterCallRoutes(router gin.IRouter, h *app.Handler, auth, accountOnly gi
 	for _, action := range []string{"accept", "decline", "cancel", "end", "heartbeat"} {
 		rules = append(rules, middleware.Rule{Method: "POST", Path: APIV1Prefix + "/calls/:id/" + action, Scope: "call_" + action, Limit: 60, Window: time.Minute, Key: middleware.UserID})
 	}
-	private := func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Next()
-	}
-	g := router.Group(APIV1Prefix+"/calls", private, auth, accountOnly, middleware.RateLimit(limiter, middleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
+	g := router.Group(APIV1Prefix+"/calls", privateResponse, auth, accountOnly, middleware.RateLimit(limiter, middleware.RateLimitConfig{Enabled: limiter != nil, Rules: rules}))
 	g.POST("", h.Create)
 	g.GET("/active", h.Active)
 	g.GET("/:id", h.Get)

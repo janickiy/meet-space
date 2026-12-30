@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -14,8 +22,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// Model chats created before migration 113 in tests that need plaintext
-// history or exercise the transition from plaintext to an encrypted session.
+// legacyChatFixture воссоздаёт состояние чатов до миграции 113 для проверки открытой
+// истории и перехода к шифрованию.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - ids: Идентификаторы чатов с прежними настройками.
 func legacyChatFixture(t *testing.T, db *gorm.DB, ids ...string) {
 	t.Helper()
 	result := db.Exec("UPDATE conversations SET e2ee_enabled=false WHERE id IN ? AND e2ee_session_id IS NULL", ids)
@@ -24,6 +37,10 @@ func legacyChatFixture(t *testing.T, db *gorm.DB, ids ...string) {
 	}
 }
 
+// TestAuditNewChatEncryptionDefaults проверяет включение шифрования по умолчанию в новых чатах.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditNewChatEncryptionDefaults(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -92,6 +109,10 @@ func TestAuditNewChatEncryptionDefaults(t *testing.T) {
 	}
 }
 
+// TestAuditSoloGroupEncryption проверяет шифрование группы с единственным участником.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditSoloGroupEncryption(t *testing.T) {
 	db := auditDatabase(t)
 	ctx := context.Background()
@@ -136,6 +157,9 @@ func TestAuditSoloGroupEncryption(t *testing.T) {
 	if _, _, err := svc.Send(ctx, owner, group.ID, send); !errors.Is(err, apperrors.ErrConflict) {
 		t.Fatalf("reused solo session after adding member: %v", err)
 	}
+
+	// checkRecipients проверяет, что для создания сеанса шифрования группы нужен полный список
+	// получателей.
 	checkRecipients := func() {
 		t.Helper()
 		full := testSessionRequest(t, db, group.ID, device)
@@ -157,6 +181,11 @@ func TestAuditSoloGroupEncryption(t *testing.T) {
 	checkRecipients()
 }
 
+// TestAuditChatDefaultMigrationPreservesExistingChats проверяет сохранение режима существующих
+// чатов после смены настроек по умолчанию.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestAuditChatDefaultMigrationPreservesExistingChats(t *testing.T) {
 	db := auditDatabase(t, 0)
 	if err := RunMigrations(db, copyTableMigrations(t, 112)); err != nil {

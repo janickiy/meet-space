@@ -32,6 +32,11 @@ export const hpke = new CipherSuite({
 });
 const info = utf8(protocol).buffer;
 
+/**
+ * Проверяет срок действия предложения подключения.
+ *
+ * @param expires — Время окончания действия.
+ */
 export function checkTime(expires: number) {
   const now = Date.now();
   if (
@@ -44,6 +49,11 @@ export function checkTime(expires: number) {
     );
 }
 
+/**
+ * Проверяет название подключаемого устройства.
+ *
+ * @param label — Отображаемое название устройства.
+ */
 export function validLabel(label: string) {
   return (
     label &&
@@ -53,6 +63,11 @@ export function validLabel(label: string) {
   );
 }
 
+/**
+ * Вычисляет код сверки для предложения подключения.
+ *
+ * @param qr — Содержимое QR-кода устройства.
+ */
 export async function fingerprint(qr: string) {
   const hex = Array.from(bytes(await digest(qr)).subarray(0, 4), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -62,6 +77,13 @@ export async function fingerprint(qr: string) {
   return hex.slice(0, 4) + " " + hex.slice(4);
 }
 
+/**
+ * Создаёт запрос для показа на подключаемом устройстве.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param name — Название подключаемого устройства.
+ */
 export async function makeOffer(userId: string, rootKey: string, name: string) {
   const label = name.trim();
   if (!validLabel(label)) throw new Error("Проверьте название устройства.");
@@ -100,6 +122,12 @@ export async function makeOffer(userId: string, rootKey: string, name: string) {
   };
 }
 
+/**
+ * Проверяет данные запроса из QR-кода.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param qr — Содержимое QR-кода устройства.
+ */
 export async function scanOffer(userId: string, qr: string) {
   const invalid = new Error(
     "Откройте QR-код подключения в своём аккаунте MeetSpace на новом устройстве.",
@@ -164,6 +192,15 @@ export async function scanOffer(userId: string, qr: string) {
   };
 }
 
+/**
+ * Проверяет связь отправителя и получателя с аккаунтом.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param senderId — Идентификатор устройства отправителя.
+ * @param targetId — Идентификатор устройства получателя.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function checkSender(
   userId: string,
   rootKey: string,
@@ -187,6 +224,14 @@ export async function checkSender(
 
 // Called only after the user compares the fingerprint and confirms on the
 // trusted device. The relay receives a signed envelope, no secret or history.
+/**
+ * Подписывает подтверждение для нового устройства.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param code — Резервный код восстановления доступа.
+ * @param qr — Содержимое QR-кода устройства.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function approveOffer(
   userId: string,
   code: string,
@@ -242,6 +287,12 @@ export async function approveOffer(
 
 // A missing relay message is the only normal retry. Consumed or invalid replies
 // must never be treated as an invitation to register without verification.
+/**
+ * Получает ответ доверенного устройства и завершает подключение.
+ *
+ * @param offer — Запрос на подтверждение входа.
+ * @param signal — Сигнал отмены операции.
+ */
 export async function receiveOffer(
   offer: Awaited<ReturnType<typeof makeOffer>>,
   signal: AbortSignal,

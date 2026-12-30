@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { captureErrorMessage } from "./prejoinDevices";
 
-/** Предварительный просмотр только для локального использования. Каждому эффекту принадлежат свои треки, включая результаты позднего разрешения. */
+/**
+ * Предварительный просмотр только для локального использования. Каждому эффекту принадлежат свои треки, включая результаты позднего разрешения.
+ *
+ * @param kind — Вид устройства захвата или воспроизведения.
+ * @param enabled — Включено ли действие.
+ * @param deviceId — Идентификатор устройства.
+ * @param noiseSuppression — Включить подавление шума.
+ * @param onUnavailable — Обработчик недоступности микрофона или камеры.
+ */
 export function useCallPreview(
   kind: "audio" | "video",
   enabled: boolean,
@@ -18,12 +26,19 @@ export function useCallPreview(
     if (!enabled) return;
     let disposed = false;
     let owned: MediaStream | undefined;
+    /** Обрабатывает завершение захвата перед звонком. */
     const ended = () => {
       if (!disposed) onUnavailable();
     };
+    /** Запрашивает поток предварительного просмотра. */
     const capture = async () => {
       setError("");
       try {
+        /**
+         * Учитывает выбранное устройство при запросе потока.
+         *
+         * @param preferred — Использовать предпочтительные устройства.
+         */
         const constraints = (preferred: string): MediaStreamConstraints => ({
           audio: kind === "audio" && {
             ...(preferred ? { deviceId: { exact: preferred } } : {}),
@@ -69,6 +84,7 @@ export function useCallPreview(
         if (!disposed) setLoading(false);
       }
     };
+    /** Освобождает дорожки предварительного просмотра. */
     const release = () => {
       disposed = true;
       owned?.getTracks().forEach((track) => {

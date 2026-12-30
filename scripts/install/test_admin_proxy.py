@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(os.environ.get('RUN_ADMIN_PROXY_TESTS') == '1', 'opt-in Docker proxy test')
 class AdminProxyTest(unittest.TestCase):
+    # setUp готовит временные сертификаты и файлы для проверки прокси в Docker.
     def setUp(self):
         if not shutil.which('docker') or not shutil.which('openssl'):
             self.skipTest('docker and openssl are required')
@@ -37,6 +38,11 @@ class AdminProxyTest(unittest.TestCase):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         (self.path / 'index.html').write_text('<h1>Admin fixture</h1>')
 
+    # start_proxy запускает изолированный контейнер Nginx и ожидает готовности прокси.
+    #
+    # @args
+    #   - enabled: значение переключателя ADMIN_ENABLED.
+    #   - origin: подключать ли тестовый сервер записей.
     def start_proxy(self, enabled, *, origin=False):
         config = (ROOT / 'dockers/production/nginx.conf').read_text()
         routes = (ROOT / 'dockers/production/routes.conf').read_text()
@@ -82,6 +88,11 @@ class AdminProxyTest(unittest.TestCase):
         logs = subprocess.run(['docker', 'logs', self.name], capture_output=True, text=True)
         self.fail('Nginx did not become ready: ' + logs.stdout + logs.stderr)
 
+    # http_status получает HTTP-статус ответа тестового прокси.
+    #
+    # @args
+    #   - port: порт внутри контейнера.
+    #   - path: путь запроса.
     def http_status(self, port, path):
         result = subprocess.run(['docker', 'exec', self.name, 'wget', '--no-check-certificate',
                                  '--server-response', '-T', '2', '-O', '/dev/null',
@@ -89,6 +100,7 @@ class AdminProxyTest(unittest.TestCase):
         statuses = re.findall(r'HTTP/\d(?:\.\d)? (\d{3})', result.stderr)
         return int(statuses[-1]) if statuses else None
 
+    # Проверяет изоляцию включённой панели администратора от публичного API.
     def test_enabled_admin_is_separate_from_public_api(self):
         self.start_proxy('true')
         self.assertEqual(self.http_status(8081, '/'), 200)
@@ -111,6 +123,7 @@ class AdminProxyTest(unittest.TestCase):
         subprocess.run(['docker', 'exec', self.name, 'nginx', '-t'], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    # Проверяет конфигурацию Nginx до запуска хранилища.
     def test_nginx_config_is_valid_before_storage_starts(self):
         image = os.environ.get('ADMIN_PROXY_TEST_IMAGE') or 'nginx:1.30.9-alpine'
         for config in ('production/nginx.conf', 'production/nginx-external-tls.conf', 'https/nginx.conf'):
@@ -127,6 +140,7 @@ class AdminProxyTest(unittest.TestCase):
                 result = subprocess.run([*args, image, '-t'], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    # Проверяет сохранение метода чтения и подписанного пути при проксировании записей.
     def test_recording_proxy_preserves_read_method_and_signed_request_target(self):
         self.start_proxy('false', origin=True)
         path = '/recordings/fixtures/sample%20clip.mp4?part=one%2Ftwo&fixture=1'
@@ -146,6 +160,7 @@ class AdminProxyTest(unittest.TestCase):
                     self.assertIn('X-Fixture-URI: ' + path, headers)
                     self.assertIn('X-Fixture-Host: fixture.invalid', headers)
 
+    # Проверяет отсутствие приватных ссылок в журнале прокси.
     def test_private_links_are_absent_from_proxy_logs(self):
         self.start_proxy('false')
         self.assertEqual(self.http_status(443, '/public-log-check'), 502)
@@ -160,6 +175,7 @@ class AdminProxyTest(unittest.TestCase):
         self.assertIn('/public-log-check', logs.stdout)
         self.assertNotIn(marker, logs.stdout + logs.stderr)
 
+    # Проверяет отключение административного порта при сохранении запрета на публичном порту.
     def test_disabled_admin_has_no_listener_but_public_denial_remains(self):
         self.start_proxy('false')
         self.assertIsNone(self.http_status(8081, '/'))
@@ -171,6 +187,7 @@ class AdminProxyTest(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('RUN_ADMIN_PROXY_TESTS') == '1', 'opt-in Docker infrastructure test')
 class TurnEntrypointTest(unittest.TestCase):
+    # Проверяет требование непустых и доступных для чтения TLS-файлов для TURN.
     def test_turn_requires_readable_nonempty_tls_material(self):
         image = 'nginx:1.30.9-alpine'
         with tempfile.TemporaryDirectory(prefix='meetspace-turn-') as name:

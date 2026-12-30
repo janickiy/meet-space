@@ -18,12 +18,36 @@ import (
 )
 
 type adminDirectoryResources interface {
+	// DirectoryStatus возвращает состояние синхронизации с каталогом LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	DirectoryStatus(context.Context) (directory.SyncStatus, error)
+	// DirectoryTest запускает проверку настроек LDAP от имени администратора.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ожидаемая версия настроек каталога.
+	//   - arg3: сведения об инициаторе и запросе для журнала аудита.
 	DirectoryTest(context.Context, int64, admin.AuditInput) (directory.TestResult, error)
+	// DirectorySync ставит в очередь ручную синхронизацию с каталогом LDAP.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
+	//   - arg2: ожидаемая версия настроек каталога.
+	//   - arg3: сведения об инициаторе и запросе для журнала аудита.
 	DirectorySync(context.Context, int64, admin.AuditInput) error
 }
 
+// registerDirectory регистрирует маршруты состояния, проверки и синхронизации LDAP.
+//
+// @Parameters:
+//   - group: группа административных маршрутов Gin.
 func (h *adminHandler) registerDirectory(group *gin.RouterGroup) {
+	// resource получает службы управления каталогом или сообщает об их недоступности.
+	//
+	// @Parameters:
+	//   - c: контекст запроса администратора для отправки ответа об ошибке.
 	resource := func(c *gin.Context) (adminDirectoryResources, bool) {
 		r, ok := h.resources.(adminDirectoryResources)
 		if !ok {
@@ -59,6 +83,10 @@ func (h *adminHandler) registerDirectory(group *gin.RouterGroup) {
 	})
 }
 
+// directoryRevision разбирает обязательную ревизию настроек каталога в запросе.
+//
+// @Parameters:
+//   - c: контекст HTTP-запроса и ответа Gin.
 func directoryRevision(c *gin.Context) (int64, bool) {
 	var input struct {
 		Revision *int64 `json:"revision"`

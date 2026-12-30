@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package postgres
 
 import (
@@ -9,8 +17,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// Library uses the recording read ACL, without the meeting timeline's status or
-// chat-left filters. An owner still needs readable membership, exactly as Read.
+// Library проверяет доступ к каждой записи независимо от статуса встречи и видимости её в ленте.
+// Владелец также должен иметь право на чтение.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - userID: идентификатор аккаунта, от имени которого выполняется запрос.
+//   - query: размер страницы библиотеки и курсор.
 func (r *ConferenceRecordingRepository) Library(ctx context.Context, userID string, query records.LibraryQuery) ([]records.LibraryRecord, error) {
 	if err := query.Validate(); err != nil {
 		return nil, err

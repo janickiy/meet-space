@@ -1,9 +1,20 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package httpmiddleware
 
 import "testing"
 
-// TestGuestScopeCannotCrossResourceBoundaries protects canonical route-prefix
-// checks against another meeting, similarly prefixed IDs and account routes.
+// TestGuestScopeCannotCrossResourceBoundaries проверяет границы гостевого доступа для другой
+// встречи, похожих префиксов идентификаторов и маршрутов аккаунта.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestGuestScopeCannotCrossResourceBoundaries(t *testing.T) {
 	const meeting = "00000000-0000-4000-8000-000000000001"
 	for _, tc := range []struct {

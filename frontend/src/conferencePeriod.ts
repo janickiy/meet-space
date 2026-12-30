@@ -1,9 +1,10 @@
 export type ConferencePeriod = "all" | "7" | "30" | "90";
 
 /**
- * Returns inclusive local calendar dates for a quick meeting filter.
- * @param period Number of days including today, or all to clear both bounds.
- * @param now Local reference date, injectable for deterministic tests.
+ * Вычисляет включительные границы периода по местным календарным датам.
+ *
+ * @param period — Число дней с учётом сегодняшнего дня или весь период.
+ * @param now — Текущий момент для расчёта.
  */
 export function conferencePeriodRange(
   period: ConferencePeriod,
@@ -15,7 +16,11 @@ export function conferencePeriodRange(
   return { from: localDate(start), to: localDate(now) };
 }
 
-/** Formats a local date for date inputs without shifting it through UTC. */
+/**
+ * Форматирует местную дату для поля ввода без перевода в UTC.
+ *
+ * @param date — Дата в местном часовом поясе.
+ */
 function localDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }

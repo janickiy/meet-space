@@ -18,6 +18,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestLeaseRecoveryBatchCanReachTheFirstAvailableRecording проверяет поиск первой доступной записи
+// при заполненной арендованными записями выборке.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestLeaseRecoveryBatchCanReachTheFirstAvailableRecording(t *testing.T) {
 	db := auditDatabase(t)
 	seedActiveLeases(t, db, 101)
@@ -43,6 +48,12 @@ func TestLeaseRecoveryBatchCanReachTheFirstAvailableRecording(t *testing.T) {
 	}
 }
 
+// seedActiveLeases создаёт записи с действующей арендой обработки.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
+//   - count: Количество записей.
 func seedActiveLeases(t *testing.T, db *gorm.DB, count int) {
 	t.Helper()
 	owner := uuid.NewString()
@@ -59,6 +70,11 @@ func seedActiveLeases(t *testing.T, db *gorm.DB, count int) {
 	}
 }
 
+// TestRecordingClaimRejectsStaleStateOrOwner проверяет отклонение захвата записи при
+// изменении состояния или владельца.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestRecordingClaimRejectsStaleStateOrOwner(t *testing.T) {
 	db := auditDatabase(t)
 	seedActiveLeases(t, db, 1)
@@ -84,7 +100,11 @@ func TestRecordingClaimRejectsStaleStateOrOwner(t *testing.T) {
 	}
 }
 
-// Решение о компенсации должно ждать исхода транзакции, изменяющей ссылку на файл.
+// TestArtifactVerificationWaitsForPublicationCommit проверяет, что решение о компенсации ожидает
+// завершения транзакции публикации ссылки на файл.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestArtifactVerificationWaitsForPublicationCommit(t *testing.T) {
 	db := auditDatabase(t)
 	seedActiveLeases(t, db, 1)

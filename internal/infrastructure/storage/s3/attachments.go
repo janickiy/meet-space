@@ -63,8 +63,13 @@ func (c *Client) PutAttachment(ctx context.Context, key string, reader io.Reader
 	return err
 }
 
-// CopyAttachment creates an independent private object, retaining the original
-// MIME and checksum metadata for the normal finalization checks.
+// CopyAttachment создаёт независимую закрытую копию вложения с сохранением MIME-типа и контрольной
+// суммы.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - source: ключ исходного объекта в хранилище.
+//   - destination: ключ создаваемой копии вложения в хранилище.
 func (c *Client) CopyAttachment(ctx context.Context, source, destination string) error {
 	if !attachmentKey(source) || !attachmentKey(destination) || source == destination {
 		return fmt.Errorf("invalid attachment copy keys")

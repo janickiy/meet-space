@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package app
 
 import (
@@ -12,6 +20,10 @@ import (
 
 type smtpSettings interface {
 	domainsettings.Reader
+	// SMTP возвращает действующие настройки SMTP для отправки почты.
+	//
+	// @Parameters:
+	//   - arg1: контекст отмены и предельного времени операции.
 	SMTP(context.Context) (domainsettings.SMTPConfig, error)
 }
 type settingsEmail struct {
@@ -20,6 +32,10 @@ type settingsEmail struct {
 	fallbackMode string
 }
 
+// Mode определяет текущий режим отправки электронной почты.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (p settingsEmail) Mode(ctx context.Context) (string, error) {
 	values, err := p.settings.Snapshot(ctx)
 	if err != nil {
@@ -33,6 +49,12 @@ func (p settingsEmail) Mode(ctx context.Context) (string, error) {
 	}
 	return "noop", nil
 }
+
+// Send отправляет письмо с действующими параметрами почтовой службы.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - message: письмо с получателем и содержимым.
 func (p settingsEmail) Send(ctx context.Context, message integrations.EmailMessage) error {
 	values, err := p.settings.SMTP(ctx)
 	if err != nil {

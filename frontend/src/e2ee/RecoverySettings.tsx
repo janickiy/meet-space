@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { Check, Copy, Fingerprint, KeyRound, QrCode } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Copy, Fingerprint, KeyRound } from "lucide-react";
 import { Button, ErrorNotice } from "../components/ui";
 import {
   register,
@@ -14,11 +14,16 @@ import {
 import { defaultLabel } from "./bootstrap";
 import { listSync, deleteSync } from "./sync";
 import { createPasskey, loadPasskey, recoverPasskey } from "./passkey";
-import { ShowPairing, ApprovePairing } from "./Pairing";
+import { ShowPairing } from "./Pairing";
 import { SecurityRow } from "./SecurityRow";
-import { BackupSettings } from "./BackupSettings";
 import type { Operation } from "./EncryptionPanel";
 
+/**
+ * Показывает значение с кнопкой копирования.
+ *
+ * @param value — Значение для показа и копирования.
+ * @param label — Доступное название кнопки копирования.
+ */
 function CopyCode({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -42,11 +47,23 @@ function CopyCode({ value, label }: { value: string; label: string }) {
   );
 }
 
+/**
+ * Управляет восстановлением через Passkey и резервный ключ.
+ *
+ * @param userId — Идентификатор пользователя.
+ * @param rootKey — Открытый корневой ключ аккаунта.
+ * @param connected — Подключён ли текущий браузер.
+ * @param inChat — Открыта ли панель из переписки.
+ * @param active — Список действующих устройств.
+ * @param auth — Локальные полномочия для управления устройствами.
+ * @param run — Функция запуска действия с обработкой результата.
+ * @param busy — Признак выполняющейся операции.
+ */
 export function RecoverySettings({
   userId,
   rootKey,
   connected,
-  startPairing,
+  inChat,
   active,
   auth,
   run,
@@ -55,7 +72,7 @@ export function RecoverySettings({
   userId: string;
   rootKey: string;
   connected: boolean;
-  startPairing: boolean;
+  inChat: boolean;
   active: Device[];
   auth?: Authority;
   run: Operation;
@@ -64,14 +81,6 @@ export function RecoverySettings({
   const [label, setLabel] = useState(defaultLabel);
   const [code, setCode] = useState("");
   const [reveal, setReveal] = useState(false);
-  const transfer = useQuery<string>({
-    queryKey: ["e2ee-transfer", userId],
-    queryFn: skipToken,
-  });
-  const pairing =
-    startPairing ||
-    location.hash.startsWith("#ms-request=") ||
-    location.hash.startsWith("#ms-pair=");
   const [replace, setReplace] = useState("");
   const full = !connected && active.length >= 5;
   const target = active.find((d) => d.deviceId === replace);
@@ -80,6 +89,11 @@ export function RecoverySettings({
     queryKey: ["e2ee-recovery", userId, rootKey],
     retry: false,
     gcTime: 0,
+    /**
+     * Загружает записи восстановления для текущего корневого ключа.
+     *
+     * @param signal — Сигнал отмены операции.
+     */
     queryFn: async ({ signal }) => {
       const list = await listSync("recovery", signal);
       return Promise.all(
@@ -90,6 +104,7 @@ export function RecoverySettings({
   useEffect(() => {
     if (!reveal) return;
     const timer = setTimeout(() => setReveal(false), 60_000);
+    /** Скрывает показанный ключ при уходе с вкладки. */
     const hide = () => {
       if (document.hidden) setReveal(false);
     };
@@ -99,6 +114,12 @@ export function RecoverySettings({
       document.removeEventListener("visibilitychange", hide);
     };
   }, [reveal]);
+  /**
+   * Восстанавливает права управления или регистрирует браузер.
+   *
+   * @param secret — Проверяемый резервный код.
+   * @param signal — Сигнал отмены операции.
+   */
   async function recover(secret: string, signal: AbortSignal) {
     if (connected) await rememberAuthority(userId, rootKey, secret, signal);
     else {
@@ -119,7 +140,7 @@ export function RecoverySettings({
       await register(userId, rootKey, label, secret, undefined, signal);
     }
     setCode("");
-    return "Доступ восстановлен. Для старых сообщений выберите копию в разделе «История сообщений».";
+    return "Доступ восстановлен.";
   }
 
   return (
@@ -150,7 +171,7 @@ export function RecoverySettings({
                 ))}
               </select>
             </label>
-          ) : (
+          ) : inChat ? (
             <>
               <p>
                 Покажите QR-код доверенному устройству. Доступная на нём история
@@ -170,36 +191,15 @@ export function RecoverySettings({
                 />
               )}
             </>
+          ) : (
+            <p>Для подключения по QR-коду откройте «Мои устройства».</p>
           )}
         </>
-      )}
-      {transfer.data && <p role="status">{transfer.data}</p>}
-      {auth && (
-        <div className="security-group">
-          <SecurityRow
-            icon={QrCode}
-            title="Подключить устройство по QR-коду"
-            description="Вход и перенос истории сообщений"
-            initiallyOpen={pairing}
-          >
-            {active.length >= 5 ? (
-              <p>
-                Откройте «Мои устройства» и отключите одно из пяти устройств.
-              </p>
-            ) : (
-              <ApprovePairing
-                userId={userId}
-                rootKey={rootKey}
-                code={auth.code}
-              />
-            )}
-          </SecurityRow>
-        </div>
       )}
       <div className="security-recovery">
         <h3>{auth ? "Восстановление доступа" : "Восстановить доступ"}</h3>
         {!auth && connected && (
-          <p>Чтобы управлять устройствами и копиями, восстановите доступ.</p>
+          <p>Чтобы управлять устройствами, восстановите доступ.</p>
         )}
         {auth && !passkeys.data?.length && (
           <p>
@@ -208,7 +208,7 @@ export function RecoverySettings({
           </p>
         )}
       </div>
-      <div className="security-group">
+      <div className="recovery-options">
         {(auth || !!passkeys.data?.length) && (
           <SecurityRow
             icon={Fingerprint}
@@ -281,7 +281,7 @@ export function RecoverySettings({
                   void run(async (signal) => {
                     await createPasskey(userId, auth, signal);
                     await dismissRecoveryReminder(userId);
-                    return "Ключ доступа готов. Для истории включите резервное копирование.";
+                    return "Ключ доступа готов.";
                   })
                 }
               >
@@ -298,6 +298,7 @@ export function RecoverySettings({
         )}
         {auth ? (
           <SecurityRow
+            className="recovery-key"
             icon={KeyRound}
             title="Сохранить резервный ключ"
             description="На случай потери устройства"
@@ -316,6 +317,7 @@ export function RecoverySettings({
           </SecurityRow>
         ) : (
           <SecurityRow
+            className="recovery-key"
             icon={KeyRound}
             title="Использовать резервный ключ"
             description="Введите ранее сохранённый ключ"
@@ -338,15 +340,6 @@ export function RecoverySettings({
               Восстановить по ключу
             </Button>
           </SecurityRow>
-        )}
-        {auth && (
-          <BackupSettings
-            userId={userId}
-            auth={auth}
-            run={run}
-            busy={busy}
-            active={active}
-          />
         )}
       </div>
     </>

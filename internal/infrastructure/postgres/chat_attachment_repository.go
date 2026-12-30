@@ -20,8 +20,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// The conversation lock acquired by authorize serializes every upload step
-// with activation of encryption, including retries of pre-activation uploads.
+// checkAttachmentMode сверяет вид вложения с режимом шифрования под блокировкой чата на каждом
+// этапе загрузки, включая повторы.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - id: идентификатор переписки.
+//   - filename: имя вложения с расширением.
+//   - mimeType: заявленный MIME-тип вложения.
 func (r *ChatRepository) checkAttachmentMode(tx *gorm.DB, id, filename, mimeType string) error {
 	encrypted := false
 	if r.direct {

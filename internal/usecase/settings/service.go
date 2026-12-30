@@ -1,3 +1,11 @@
+// MeetSpace
+// Copyright 2026 Alexander Yanitskiy
+// Author: Alexander Yanitskiy
+// Email: janickiy@mail.ru
+// Telegram: @janickiy (https://t.me/janickiy)
+// Website: https://janickiy.com/
+// Licensed under the Apache License, Version 2.0.
+
 package settings
 
 import (
@@ -21,7 +29,17 @@ const smtpPasswordBinding = "meetspace:platform-settings:smtp-password:v1"
 const ldapBindPasswordBinding = "meetspace:platform-settings:ldap-bind-password:v1"
 
 type Cipher interface {
+	// Encrypt шифрует секрет с привязкой к назначению значения.
+	//
+	// @Parameters:
+	//   - value: секрет в открытом виде.
+	//   - binding: назначение секрета, используемое как дополнительные аутентифицируемые данные.
 	Encrypt(value, binding string) (string, error)
+	// Decrypt расшифровывает секрет с проверкой привязки к его назначению.
+	//
+	// @Parameters:
+	//   - value: зашифрованное значение в Base64.
+	//   - binding: назначение секрета, используемое как дополнительные аутентифицируемые данные.
 	Decrypt(value, binding string) (string, error)
 }
 
@@ -33,6 +51,14 @@ type Service struct {
 	publicURL           string
 }
 
+// NewService создаёт службу настроек с исходными значениями и защитой секретов.
+//
+// @Parameters:
+//   - repo: репозиторий версий настроек платформы.
+//   - defaults: настройки до применения сохранённых изменений.
+//   - defaultSMTPPassword: исходный пароль SMTP из конфигурации сервера.
+//   - cipher: компонент шифрования и расшифровки служебных секретов.
+//   - publicURL: необязательный публичный адрес приложения.
 func NewService(repo domain.Repository, defaults domain.Values, defaultSMTPPassword string, cipher Cipher, publicURL ...string) *Service {
 	if defaults.LDAPMode == "" {
 		defaults.LDAPMode = directory.ModeAD
@@ -68,8 +94,11 @@ func NewService(repo domain.Repository, defaults domain.Values, defaultSMTPPassw
 	return s
 }
 
-// Snapshot does one indexed singleton read. Database errors are never replaced
-// by defaults: callers must not silently reopen a disabled/limited operation.
+// Snapshot загружает текущий снимок одним запросом по индексу. При сбое БД не подменяет значения
+// настройками по умолчанию, чтобы не снять ограничения.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) Snapshot(ctx context.Context) (domain.Values, error) {
 	state, err := s.repository.Load(ctx)
 	if err != nil {
@@ -78,7 +107,11 @@ func (s *Service) Snapshot(ctx context.Context) (domain.Values, error) {
 	return s.merge(state)
 }
 
-// LDAPEnabled читает только публичный флаг; отсутствие ключа шифрования не ломает выбор входа.
+// LDAPEnabled читает только публичный флаг LDAP. Выбор способа входа доступен и без ключа
+// шифрования.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) LDAPEnabled(ctx context.Context) (bool, error) {
 	values, err := s.Snapshot(ctx)
 	if err != nil {
@@ -86,6 +119,11 @@ func (s *Service) LDAPEnabled(ctx context.Context) (bool, error) {
 	}
 	return values.LDAPEnabled, nil
 }
+
+// merge объединяет сохранённые переопределения со значениями по умолчанию.
+//
+// @Parameters:
+//   - state: сохранённая версия настроек и переопределённые значения.
 func (s *Service) merge(state domain.State) (domain.Values, error) {
 	values := s.defaults
 	var overrides map[string]json.RawMessage
@@ -105,6 +143,11 @@ func (s *Service) merge(state domain.State) (domain.Values, error) {
 	}
 	return values, nil
 }
+
+// SMTP читает текущие настройки SMTP с расшифровкой пароля для отправки писем.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) SMTP(ctx context.Context) (domain.SMTPConfig, error) {
 	state, err := s.repository.Load(ctx)
 	if err != nil {
@@ -134,7 +177,11 @@ func (s *Service) SMTP(ctx context.Context) (domain.SMTPConfig, error) {
 	return out, nil
 }
 
-// LDAP возвращает конфигурацию только серверному коду; bind пароль расшифровывается с отдельным AAD.
+// LDAP возвращает конфигурацию LDAP только серверному коду. Пароль для привязки к каталогу
+// расшифровывается с отдельными связанными данными (AAD).
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) LDAP(ctx context.Context) (directory.Config, error) {
 	state, err := s.repository.Load(ctx)
 	if err != nil {
@@ -161,6 +208,11 @@ func (s *Service) LDAP(ctx context.Context) (directory.Config, error) {
 	}
 	return config, nil
 }
+
+// Admin возвращает доступное администратору описание действующих настроек.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
 func (s *Service) Admin(ctx context.Context) (admin.Settings, error) {
 	values, err := s.Snapshot(ctx)
 	if err != nil {
@@ -169,6 +221,10 @@ func (s *Service) Admin(ctx context.Context) (admin.Settings, error) {
 	return describe(values), nil
 }
 
+// DecodePatch разбирает ревизию и перечень изменений настроек из JSON.
+//
+// @Parameters:
+//   - data: JSON с ожидаемой ревизией и изменениями настроек.
 func DecodePatch(data json.RawMessage) (domain.Patch, error) {
 	var input struct {
 		Revision *int64                     `json:"revision"`
@@ -185,12 +241,23 @@ func DecodePatch(data json.RawMessage) (domain.Patch, error) {
 	}
 	return domain.Patch{Revision: *input.Revision, Changes: input.Changes}, nil
 }
+
+// encryptionUnavailable формирует ошибку недоступности шифрования секретов.
 func encryptionUnavailable() error {
 	return apperrors.New(apperrors.ErrInvalidInput, "Для изменения SMTP настройте PROVIDER_TOKEN_ENCRYPTION_KEY на сервере.")
 }
+
+// ldapEncryptionUnavailable формирует ошибку недоступности шифрования данных LDAP.
 func ldapEncryptionUnavailable() error {
 	return apperrors.New(apperrors.ErrInvalidInput, "Для изменения пароля LDAP bind настройте PROVIDER_TOKEN_ENCRYPTION_KEY на сервере.")
 }
+
+// Update проверяет изменения настроек и сохраняет новую версию с событием аудита.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - input: изменения настроек и их ожидаемая ревизия.
+//   - audit: сведения об инициаторе и запросе для журнала аудита.
 func (s *Service) Update(ctx context.Context, input domain.Patch, audit admin.AuditInput) (admin.Settings, error) {
 	if input.Revision < 0 || len(input.Changes) == 0 {
 		return admin.Settings{}, apperrors.ErrInvalidInput

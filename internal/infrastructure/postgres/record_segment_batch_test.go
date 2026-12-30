@@ -25,6 +25,13 @@ type recordSegmentQueryLog struct {
 	calls int
 }
 
+// Trace подсчитывает SQL-запросы к сегментам записей.
+//
+// @Parameters:
+//   - arg1: Контекст вызова тестовой реализации.
+//   - arg2: Время начала запроса.
+//   - sql: Функция получения SQL и числа строк.
+//   - arg4: Ошибка выполнения.
 func (l *recordSegmentQueryLog) Trace(_ context.Context, _ time.Time, sql func() (string, int64), _ error) {
 	query, _ := sql()
 	if strings.Contains(query, `"record_segment"`) {
@@ -32,6 +39,11 @@ func (l *recordSegmentQueryLog) Trace(_ context.Context, _ time.Time, sql func()
 	}
 }
 
+// TestCompositePublicationWritesSegmentsInBatches проверяет пакетную запись сегментов при
+// публикации составной записи.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCompositePublicationWritesSegmentsInBatches(t *testing.T) {
 	db := auditDatabase(t)
 	record := seedCompositePublication(t, db)
@@ -72,6 +84,11 @@ func TestCompositePublicationWritesSegmentsInBatches(t *testing.T) {
 	}
 }
 
+// TestCompositePublicationRollsBackEarlierSegmentBatch проверяет откат предыдущей партии
+// сегментов при ошибке публикации.
+//
+// @Parameters:
+//   - t: Объект теста для проверок и сообщений об ошибках.
 func TestCompositePublicationRollsBackEarlierSegmentBatch(t *testing.T) {
 	db := auditDatabase(t)
 	record := seedCompositePublication(t, db)
@@ -98,6 +115,12 @@ func TestCompositePublicationRollsBackEarlierSegmentBatch(t *testing.T) {
 	}
 }
 
+// seedCompositePublication подготавливает арендованную запись на стадии
+// загрузки для проверки публикации.
+//
+// @Parameters:
+//   - t: Объект вызывающего теста для регистрации ошибок.
+//   - db: Подключение к тестовой базе PostgreSQL.
 func seedCompositePublication(t *testing.T, db *gorm.DB) records.Record {
 	t.Helper()
 	seedActiveLeases(t, db, 1)

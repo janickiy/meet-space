@@ -24,10 +24,10 @@ import { Switch } from "./Switch";
 import "./meeting-modals.css";
 
 /**
- * Show the created meeting, its invitation link and a locally generated QR code.
+ * Показывает созданную встречу, ссылку приглашения и локально сформированный QR-код.
  *
- * @param conference The created meeting whose invitation is shared.
- * @param onClose Close the dialog and return to the originating page.
+ * @param conference — Данные выбранной встречи.
+ * @param onClose — Обработчик закрытия.
  */
 export function ShareConference({
   conference,
@@ -115,8 +115,7 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
     /**
      * mutationFn выполняет изменяющий запрос по переданным параметрам действия.
      *
-     *
-     * @returns вычисленные данные текущего шага, которые использует вызывающая операция.
+     * @returns Ответ API с данными созданной встречи.
      */
     mutationFn: () =>
       api.create({
@@ -135,8 +134,6 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
      *
      * @args
      *   - объект параметров: item — элемент списка, который обрабатывает текущий шаг.
-     *
-     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
      */
     onSuccess: ({ item }) => {
       void client.invalidateQueries({ queryKey: ["conferences"] });
@@ -145,9 +142,6 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
   });
   /**
    * close закрывает форму или соединение с предусмотренной очисткой.
-   *
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   function close() {
     if (mutation.isPending) return;
@@ -159,8 +153,6 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
    *
    * @args
    *   - event (SubmitEvent<HTMLFormElement>) — событие отправки формы.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -303,7 +295,8 @@ export function CreateConference({ onClose }: { onClose?: () => void }) {
  * EditSchedule редактирует однозначное время и длительность ещё запланированной встречи.
  *
  * @args
- *   - объект параметров: conference — свойство текущего компонента; onClose — обработчик закрытия формы или диалога.
+ *   - conference — встреча, для которой меняют расписание.
+ *   - onClose — обработчик закрытия формы или диалога.
  *
  * @returns JSX-представление компонента для текущих свойств и состояния.
  */
@@ -312,12 +305,7 @@ export function EditSchedule({
   onClose,
 }: {
   conference: Conference;
-  onClose: /**
-   * Вложенный обработчик выполняет шаг «Вложенный обработчик» в конференциях, расписании и истории.
-   *
-   *
-   * @returns void — значение не возвращается; функция выполняет описанные действия.
-   */ () => void;
+  onClose: /** Закрывает окно изменения расписания. */ () => void;
 }) {
   const client = useQueryClient();
   const [date, setDate] = useState(
@@ -336,8 +324,7 @@ export function EditSchedule({
     /**
      * mutationFn выполняет изменяющий запрос по переданным параметрам действия.
      *
-     *
-     * @returns вычисленное значение: api.schedule( conference.id, localSchedule(date)!, duration ? Number(duration) : null, ).
+     * @returns Ответ сервера после изменения расписания встречи.
      */
     mutationFn: () =>
       api.schedule(
@@ -347,9 +334,6 @@ export function EditSchedule({
       ),
     /**
      * onSuccess обрабатывает соответствующее событие интерфейса и изменяет состояние текущего действия.
-     *
-     *
-     * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
      */
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["conference"] });
@@ -438,12 +422,7 @@ export function EditSchedule({
 export function JoinByLink({
   onClose,
 }: {
-  onClose: /**
-   * Вложенный обработчик выполняет шаг «Вложенный обработчик» в конференциях, расписании и истории.
-   *
-   *
-   * @returns void — значение не возвращается; функция выполняет описанные действия.
-   */ () => void;
+  onClose: /** Закрывает форму входа по приглашению. */ () => void;
 }) {
   const navigate = useNavigate();
   const [value, setValue] = useState("");
@@ -453,8 +432,6 @@ export function JoinByLink({
    *
    * @args
    *   - event (SubmitEvent<HTMLFormElement>) — событие отправки формы.
-   *
-   * @returns значение не возвращается; функция выполняет описанные действия и обновляет нужное состояние.
    */
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

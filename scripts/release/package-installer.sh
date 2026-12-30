@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-# usage describes the publication inputs; this tool never deploys the application.
+# usage выводит параметры подготовки установщика к публикации без развёртывания приложения.
 usage() {
   printf '%s\n' \
     'Usage: bash scripts/release/package-installer.sh --commit FULL_SHA --output /absolute/new-directory --base-url https://host/downloads' \
@@ -33,7 +33,7 @@ for dependency in python3 curl git; do command -v "$dependency" >/dev/null || fa
 
 umask 077
 staging=$(mktemp -d "$(dirname "$output")/.meetspace-source-publication.XXXXXX")
-# Only this invocation's private mktemp directory is removed, never the output.
+# cleanup удаляет только временный каталог текущего запуска и сохраняет готовую сборку.
 cleanup() { [[ -z "$staging" || ! -d "$staging" ]] || rm -rf -- "$staging"; }
 trap cleanup EXIT
 mkdir "$staging/public"

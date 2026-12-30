@@ -41,9 +41,15 @@ export function buildMetadataPlugin(metadata: BuildMetadata): Plugin {
   const source = JSON.stringify(metadata) + "\n";
   return {
     name: "public-build-metadata",
+    /** Включает файл version.json в артефакты сборки. */
     generateBundle() {
       this.emitFile({ type: "asset", fileName: "version.json", source });
     },
+    /**
+     * Выдаёт актуальные метаданные сборки по маршруту /version.json без кеширования.
+     *
+     * @param server — сервер разработки Vite.
+     */
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         if (request.url?.split("?")[0] !== "/version.json") return next();

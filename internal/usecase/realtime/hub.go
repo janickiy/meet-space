@@ -214,27 +214,6 @@ type Store interface {
 	Subscribe(context.Context) (domain.Subscription, error)
 }
 
-// Socket определяет заменяемый контракт зависимости для физических сеансов и доставки событий в
-// режиме реального времени.
-type Socket interface {
-	// Offer помещает событие в ограниченную очередь сокета в соответствии с его приоритетом и
-	// сообщает, было ли оно принято.
-	//
-	// @Parameters:
-	//   - arg1: Доверенное событие для публикации или обработки.
-	//
-	// @returns:
-	//   - result1: Указывает, выполняется ли задокументированное условие операции и
-	//   произошло ли успешное изменение ее условного состояния.
-	Offer(domain.Envelope) bool
-	// Stop останавливает работу активного физического сеанса и освобождает принадлежащие ему
-	// ресурсы.
-	//
-	// @Parameters:
-	//   - arg1: Ограниченный код причины, отправляемый при закрытии сокета.
-	Stop(string)
-}
-
 // DisconnectObserver определяет заменяемый контракт зависимости для физических сеансов и
 // доставки событий в режиме реального времени.
 type DisconnectObserver interface {
@@ -264,14 +243,6 @@ func (observers DisconnectObservers) Disconnected(ctx context.Context, session d
 			observer.Disconnected(ctx, session)
 		}
 	}
-}
-
-// localSocket привязывает локальный транспорт к физическому сеансу и состоянию его жизненного
-// цикла.
-type localSocket struct {
-	session domain.Session
-	socket  Socket
-	ready   bool
 }
 
 // Hub координирует работу локальных сокетов, распределенное присутствие и доставку событий с
@@ -646,7 +617,13 @@ func (h *Hub) Broadcast(ctx context.Context, event domain.Envelope) error {
 	return h.store.Publish(ctx, domain.Bus{Kind: "event", ConferenceID: event.ConferenceID, Event: &event})
 }
 
-// BroadcastMessageReactionsUpdated invalidates a message in its conference room.
+// BroadcastMessageReactionsUpdated уведомляет участников конференции об изменении реакций на
+// сообщение.
+//
+// @Parameters:
+//   - ctx: контекст отмены и предельного времени операции.
+//   - conferenceID: идентификатор конференции.
+//   - messageID: идентификатор сообщения, реакции на которое изменились.
 func (h *Hub) BroadcastMessageReactionsUpdated(ctx context.Context, conferenceID, messageID string) error {
 	return h.Broadcast(ctx, domain.Event(domain.MessageReactionsUpdated, conferenceID, domain.MessageReactionsUpdate{MessageID: messageID}))
 }
@@ -741,8 +718,14 @@ func (h *Hub) state(ctx context.Context, session domain.Session) (domain.State, 
 		return domain.State{}, err
 	}
 	connectionsByParticipant := map[string][]string{}
+	handRaisedAt := map[string]int64{}
 	for _, activeSession := range activeSessions {
-		connectionsByParticipant[activeSession.ParticipantID] = append(connectionsByParticipant[activeSession.ParticipantID], activeSession.ConnectionID)
+		id := activeSession.ParticipantID
+		connectionsByParticipant[id] = append(connectionsByParticipant[id], activeSession.ConnectionID)
+		// Вкладки одного участника занимают одно место в очереди.
+		if at := activeSession.HandRaisedAt; at > 0 && (handRaisedAt[id] == 0 || at < handRaisedAt[id]) {
+			handRaisedAt[id] = at
+		}
 	}
 	state := domain.State{ConnectionID: session.ConnectionID, ParticipantID: session.ParticipantID, Status: status, Participants: make([]domain.Presence, 0, len(roster))}
 	for _, participant := range roster {
@@ -751,7 +734,11 @@ func (h *Hub) state(ctx context.Context, session domain.Session) (domain.State, 
 			connectionIDs = []string{}
 		}
 		sort.Strings(connectionIDs)
-		state.Participants = append(state.Participants, domain.Presence{ParticipantView: participant.View(), Online: len(connectionIDs) > 0, Connections: len(connectionIDs), ConnectionIDs: connectionIDs})
+		presence := domain.Presence{ParticipantView: participant.View(), Online: len(connectionIDs) > 0, Connections: len(connectionIDs), ConnectionIDs: connectionIDs}
+		if presence.Online && !participant.ChatLeft && status == conferences.Active {
+			presence.HandRaisedAt = handRaisedAt[participant.ID]
+		}
+		state.Participants = append(state.Participants, presence)
 	}
 	return state, nil
 }
@@ -857,14 +844,9 @@ func (h *Hub) breakBroker(generation uint64) {
 	}
 	h.unavailable = true
 	sub := h.sub
-	entries := make([]*localSocket, 0, len(h.local))
-	for _, entry := range h.local {
-		entries = append(entries, entry)
-	}
+	entries := h.allSocketsLocked()
 	h.mu.Unlock()
-	for _, entry := range entries {
-		entry.socket.Stop("broker_unavailable")
-	}
+	stopLocalSockets(entries, "broker_unavailable")
 	_ = sub.Close() // Прерывает прием, чтобы его единственный обработчик начал восстановление.
 }
 
@@ -922,30 +904,6 @@ func (h *Hub) receiveLowPriority() {
 			h.deliver(bus)
 		}
 	}
-}
-
-// entries копирует записи локальных сокетов, удерживая блокировку реестра.
-//
-// @Parameters:
-//   - conferenceID: Идентификатор конференции, ограничивающий область действия операции.
-//
-// @returns:
-//   - result1: Собранные значения локальных сокетов.
-func (h *Hub) entries(conferenceID string) []*localSocket {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	capacity := 0
-	if conferenceID == "" {
-		capacity = len(h.local)
-	}
-	// Событие одной комнаты не резервирует память под сокеты всех конференций.
-	rows := make([]*localSocket, 0, capacity)
-	for _, entry := range h.local {
-		if entry.ready && (conferenceID == "" || entry.session.ConferenceID == conferenceID) {
-			rows = append(rows, entry)
-		}
-	}
-	return rows
 }
 
 // deliver проверяет текущие права доступа получателя непосредственно перед доставкой
@@ -1121,24 +1079,6 @@ func (h *Hub) closeMissingSessions(ctx context.Context, rows []domain.Session) {
 	}
 }
 
-// stopSockets закрывает выбранные физические сокеты после изменения их состояния доступа или
-// состояния конференции.
-//
-// @Parameters:
-//   - reason: Ограниченный жизненный цикл или причина сбоя.
-func (h *Hub) stopSockets(reason string) {
-	h.mu.Lock()
-	h.closing = true
-	entries := make([]*localSocket, 0, len(h.local))
-	for _, e := range h.local {
-		entries = append(entries, e)
-	}
-	h.mu.Unlock()
-	for _, e := range entries {
-		e.socket.Stop(reason)
-	}
-}
-
 // Shutdown останавливает выполнение новых задач и ожидает завершения закрытия ресурсов,
 // принадлежащих компоненту.
 func (h *Hub) Shutdown() {
@@ -1179,13 +1119,6 @@ func (h *Hub) ShutdownContext(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-
-// LocalCount возвращает количество локально зарегистрированных сокетов, находящихся под
-// блокировкой реестра.
-//
-// @returns:
-//   - result1: Возвращает количество, размер или числовое значение.
-func (h *Hub) LocalCount() int { h.mu.Lock(); defer h.mu.Unlock(); return len(h.local) }
 
 // log — записывает в журнал ограниченную диагностику компонента без использования приватных
 // сигнальных данных.

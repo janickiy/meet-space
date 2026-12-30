@@ -235,8 +235,14 @@ func attachedGroupAsset(tx *gorm.DB, conversation, id string) (assets.Asset, err
 	return item, nil
 }
 
-// encryptedDirectAsset keeps encrypted downloads on the application origin and
-// applies the same per-member history boundary as ordinary direct downloads.
+// encryptedDirectAsset находит зашифрованное вложение для скачивания через приложение с учётом
+// доступной участнику истории.
+//
+// @Parameters:
+//   - tx: текущая транзакция PostgreSQL.
+//   - user: идентификатор пользователя, от имени которого выполняется запрос.
+//   - conversation: идентификатор личной переписки.
+//   - id: идентификатор зашифрованного вложения.
 func encryptedDirectAsset(tx *gorm.DB, user, conversation, id string) (assets.Asset, error) {
 	var item assets.Asset
 	repo := NewDirectChatRepository(tx)
